@@ -387,10 +387,12 @@
           [fundingOptions]="data.options().funding"
           [statusOptions]="data.options().status"
           [fundingSelected]="data.selection().funding"
+          [originOptions]="data.options().origin"
           [statusSelected]="data.selection().status"
+          [originSelected]="data.selection().origin"
           [disabled]="data.filtersPending()"
           (toggled)="data.toggleValue($event.dimension, $event.value)"
-          (cleared)="data.clearDimension('funding'); data.clearDimension('status')" />
+          (cleared)="data.clearDimension('funding'); data.clearDimension('status'); data.clearDimension('origin')" />
       </app-portfolio-results-detail>
     }
     </div>

@@ -632,7 +632,8 @@ describe('PortfolioOverviewService — global filters (GLF-T-3)', () => {
     center: new Set(over.center ?? []),
     typology: new Set(over.typology ?? []),
     status: new Set(over.status ?? []),
-    funding: new Set(over.funding ?? [])
+    funding: new Set(over.funding ?? []),
+    origin: new Set(over.origin ?? [])
   });
 
   const ids = () => service.filteredRows().map(r => r.id);
@@ -747,6 +748,139 @@ describe('PortfolioOverviewService — global filters (GLF-T-3)', () => {
       const first = service.selection();
       service.toggleValue('program', 'SP01');
       expect(first.program.size).toBe(0);
+    });
+  });
+
+  describe('PSB-R-1 Origin as a global filter on the service (PSB-T-1)', () => {
+    // Wire shapes of is_replicated (P-10): 1, '1', true = Replicated; 0 and null = New. W1/W2 and W3 mixed.
+    const ORIGIN_FIXTURE: RawResult[] = [
+      raw({ id: 1, source_name: 'W1/W2', status_id: 1, status_name: 'Editing', is_replicated: 1 }),
+      raw({ id: 2, source_name: 'W1/W2', status_id: 3, status_name: 'Submitted', is_replicated: '1' }),
+      raw({ id: 3, source_name: 'W3/Bilaterals', status_id: 5, status_name: 'Pending Review', is_replicated: true }),
+      raw({ id: 4, source_name: 'W3/Bilaterals', status_id: 5, status_name: 'Pending Review', is_replicated: 0 }),
+      raw({ id: 5, source_name: 'W3/Bilaterals', status_id: 1, status_name: 'Editing', is_replicated: null })
+    ];
+
+    beforeEach(() => {
+      setup(ORIGIN_FIXTURE);
+      service.load();
+    });
+
+    it('S-1.1: the filtered total under Origin = New is 2 (rows 4, 5) and equals the deck New figure; Replicated is 3', () => {
+      const deck = service.kpiTotals();
+      expect(deck.w1w2New + deck.bilateralNew).toBe(2);
+      expect(deck.w1w2Replicated + deck.bilateralReplicated).toBe(3);
+      service.setSelection(sel({ origin: ['new'] }));
+      expect(service.filteredTotal()).toBe(2);
+      expect(service.filteredTotal()).toBe(deck.w1w2New + deck.bilateralNew);
+      expect(ids()).toEqual([4, 5]);
+      service.setSelection(sel({ origin: ['replicated'] }));
+      expect(service.filteredTotal()).toBe(3);
+      expect(ids()).toEqual([1, 2, 3]);
+    });
+
+    it('S-1.3 (falsifier e): both origins give the same rows as no origin', () => {
+      const before = ids();
+      service.setSelection(sel({ origin: ['new', 'replicated'] }));
+      expect(ids()).toEqual(before);
+      expect(ids()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('S-1.2: reconcile drops an unknown origin value and keeps the known one', () => {
+      service.setSelection(sel({ origin: ['foo', 'new'] }));
+      expect([...service.selection().origin]).toEqual(['new']);
+      service.setSelection(sel({ origin: ['foo'] }));
+      expect(service.selection().origin.size).toBe(0);
+    });
+
+    it('PSB-R-5 parity: with no filter the deck splits, status segments and rows are the pre-change values', () => {
+      const k = service.kpiTotals();
+      expect(k.totalResults).toBe(5);
+      expect([k.w1w2New, k.w1w2NewSubmitted, k.w1w2NewEditing, k.w1w2Replicated]).toEqual([0, 0, 0, 2]);
+      expect([k.bilateralNew, k.bilateralReplicated]).toEqual([2, 1]);
+      expect(k.bilateralNewSplit.map(p => [p.key, p.count])).toEqual([
+        ['submitted', 1],
+        ['approved', 0],
+        ['editing', 1]
+      ]);
+      expect(k.bilateralReplicatedSplit.map(p => [p.key, p.count])).toEqual([
+        ['submitted', 1],
+        ['approved', 0],
+        ['editing', 0]
+      ]);
+      expect(service.statusSegments().map(s => [s.key, s.count])).toEqual([
+        ['editing', 2],
+        ['in-qa', 0],
+        ['submitted', 3],
+        ['approved', 0],
+        ['rejected', 0],
+        ['discontinued', 0]
+      ]);
+      expect(service.filteredRows()).toBe(service.openRows());
+    });
+  });
+
+  describe('PSB-R-2 S-2.5 toggleFromW3Block: one write, Funding becomes W3/Bilateral on a press that turns a value on (OD-1)', () => {
+    beforeEach(() => {
+      setup();
+      service.load();
+    });
+
+    const writes = () => jest.spyOn(service.selection, 'set');
+
+    it('falsifier c: status on with Funding {w1w2} -> Funding exactly {bilateral}, status set, ONE selection.set', () => {
+      service.setSelection(sel({ funding: ['w1w2'] }));
+      const spy = writes();
+      service.toggleFromW3Block('status', 'submitted');
+      expect([...service.selection().funding]).toEqual(['bilateral']);
+      expect([...service.selection().status]).toEqual(['submitted']);
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('Funding empty -> Funding {bilateral}; New then Pending review keep both and one write per press (Nicoleta path, S-2.1)', () => {
+      const spy = writes();
+      service.toggleFromW3Block('origin', 'new');
+      service.toggleFromW3Block('status', 'submitted');
+      expect([...service.selection().origin]).toEqual(['new']);
+      expect([...service.selection().status]).toEqual(['submitted']);
+      expect([...service.selection().funding]).toEqual(['bilateral']);
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('Funding {w1w2, bilateral} turning a value on -> Funding exactly {bilateral}', () => {
+      service.setSelection(sel({ funding: ['w1w2', 'bilateral'] }));
+      service.toggleFromW3Block('origin', 'replicated');
+      expect([...service.selection().funding]).toEqual(['bilateral']);
+    });
+
+    it('Funding already exactly {bilateral} stays so, and the value is added in one write', () => {
+      service.setSelection(sel({ funding: ['bilateral'] }));
+      const spy = writes();
+      service.toggleFromW3Block('status', 'in-qa');
+      expect([...service.selection().funding]).toEqual(['bilateral']);
+      expect([...service.selection().status]).toEqual(['in-qa']);
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('falsifier d, BUT: turning a value OFF leaves Funding unchanged (even {bilateral, w1w2})', () => {
+      service.setSelection(sel({ funding: ['bilateral', 'w1w2'], status: ['submitted'], origin: ['new'] }));
+      service.toggleFromW3Block('status', 'submitted');
+      expect([...service.selection().status]).toEqual([]);
+      expect([...service.selection().funding]).toEqual(['bilateral', 'w1w2']);
+      service.toggleFromW3Block('origin', 'new');
+      expect([...service.selection().origin]).toEqual([]);
+      expect([...service.selection().funding]).toEqual(['bilateral', 'w1w2']);
+    });
+
+    it('keeps every other dimension and never mutates a previously read selection', () => {
+      service.setSelection(sel({ program: ['SP01'], center: ['CENTER-03'], typology: ['policy change'] }));
+      const first = service.selection();
+      service.toggleFromW3Block('status', 'submitted');
+      expect([...service.selection().program]).toEqual(['SP01']);
+      expect([...service.selection().center]).toEqual(['CENTER-03']);
+      expect([...service.selection().typology]).toEqual(['policy change']);
+      expect(first.status.size).toBe(0);
+      expect(first.funding.size).toBe(0);
     });
   });
 
