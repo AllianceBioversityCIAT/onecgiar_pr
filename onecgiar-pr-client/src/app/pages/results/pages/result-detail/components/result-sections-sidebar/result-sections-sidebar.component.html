@@ -195,5 +195,11 @@
         This result is part of a QA process and cannot be un-submitted for editing.
       </p>
     }
+
+    @if (sectionsSE.showAdminQaNotice) {
+      <p class="m-0 text-[12px] font-normal text-[var(--pr-text-secondary)]" data-testid="result-sections-admin-qa-notice">
+        {{ adminQaNotice }}
+      </p>
+    }
   </div>
 </aside>

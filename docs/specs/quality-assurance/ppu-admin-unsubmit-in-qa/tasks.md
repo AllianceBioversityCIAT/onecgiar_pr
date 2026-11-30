@@ -105,6 +105,8 @@
 
 ### `PAU-T-5` — Sidebar buttons, AI review and admin notice
 
+- [x] **Status:** done 2026-11-30, Reviewer PASS (see `execution.md`)
+
 - **Type:** client
 - **Description:** First step: settle P-12 — repo-wide search for `app-panel-menu`; if used, stop and report (scope change). Then in `result-sections.service.ts` make `lockedByQa` and `aiReviewDisabled` skip both the util and the `inQA && globalVariablesSE.get.in_qa` branch for an admin (DD-7b). Add `showAdminQaNotice` (In QA and admin) and the text "Under QA review. As admin you can unsubmit to apply the PPU changes; submit again when done." in the sidebar (i18n file per project rule), shown instead of the non-admin notice.
 - **Implements:** PAU-R-4 (both scenarios, incl. "BUT not the non-admin text" for admin)

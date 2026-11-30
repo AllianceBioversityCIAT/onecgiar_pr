@@ -123,3 +123,47 @@ None of these names a blocker or owes work. No continuation was needed.
 **spawns:** implementer 52 calls, 173,699 tokens, ended complete; reviewer not reported by host, ended complete
 
 **Running totals vs budget:** tasks 3/7 (tripwire 9) · LOC +605 / −74 (345 T-4 + 80 T-6 + 180 T-1, code + tests) (tripwire ~650) · review rounds 3 (tripwire 11)
+
+### PAU-T-5 — Sidebar buttons, AI review and admin notice
+
+| Field | Value |
+|---|---|
+| Final status | PASS |
+| Date | 2026-11-30 |
+| Attempts | 1 |
+| Skills / effort | `angular-developer` (task list) · effort `medium` |
+| Requirements covered | PAU-R-4 (admin view, "BUT not the non-admin text", member view), DD-7b, DD-9; P-12 settled |
+
+**Attempt 1**
+
+- P-12 settled. `grep -rIl "app-panel-menu" --include=*.html --include=*.ts` under `onecgiar-pr-client/src` finds only the selector definition in `panel-menu.component.ts`. `PanelMenuComponent` is only declared in `result-detail.module.ts` and imported in `result-detail.component.spec.ts`. It is never rendered, so the legacy locks are dead code and the scope does not change
+- files changed: `onecgiar-pr-client/src/app/pages/results/pages/result-detail/components/result-sections-sidebar/result-sections.service.ts` + `.spec.ts`, `result-sections-sidebar.component.ts` / `.html` / `.spec.ts`, `result-sections-sidebar/CLAUDE.md` (`Verified:` stamp); new `src/app/internationalization/result-sections.copy.ts`
+- Red: no red run before the code was written (Implementer deviation, the code came first). The falsifier ran against the post-change code: with the admin guard in `lockedByQa` removed, `Tests: 2 failed, 61 passed, 63 total`. "admin: Unsubmit enabled, admin notice shown, non-admin notice absent" `Expected: false Received: true`; "admin + Editing: Submit and AI review are not blocked by QA" `Expected: false Received: true`. Restored
+- Implementer verification: `npx jest result-sections --no-coverage` → `Tests: 87 passed, 87 total`; `npm run build` exit 0
+- Evidence re-run (Leader inline, non-author): same jest → `Test Suites: 2 passed, 2 total` / `Tests: 87 passed, 87 total` → **VERIFIED**
+- Reviewer (opus): **PASS**. The Reviewer traced the falsifiers itself. Leaving the global `in_qa` branch in place, or calling the util without the flag, each turns an admin test red, because every admin case runs with the global `in_qa` on. `aiReviewDisabled` stays locked for non-admins. The notice text matches requirements.md character for character. The non-admin notice is hidden for an admin, and non-admins fail closed. The i18n and folder-docs rules are met
+
+**ADVISORY (4R, recorded only)**
+
+- Readability: two lines in `result-sections-sidebar/CLAUDE.md` are stale. The Trampas line "El lock de QA necesita las dos banderas…" has been wrong since P2-3912 and now also omits the admin exception. The Contrato line on `RolesService.isAdmin` could mention the QA escape (DD-7b).
+- Readability: `showAdminQaNotice` repeats the `lockedByQa` predicate. A shared private getter would stop the two drifting apart.
+- Reliability: the admin notice also shows for an In QA result in Editing or Quality Assessed, where "you can unsubmit" does not apply. PAU-R-4 sets no status condition, so this is not a violation.
+- Risk: the client path only affects the UI. Authorization comes from the server tasks (PAU-T-2, PAU-T-3).
+
+**spawns:** implementer 28 calls, 138,518 tokens, ended complete; reviewer not reported by host, ended complete
+
+**Running totals vs budget:** tasks 4/7 (tripwire 9) · LOC **+707** / −78 (tripwire ~650, **exceeded**) · review rounds 4 (tripwire 11)
+
+## Budget tripwire: after PAU-T-4, PAU-T-6, PAU-T-1, PAU-T-5
+
+| Measure | Budget (design § 12) | Tripwire | Actual after 4 of 7 tasks |
+|---|---|---|---|
+| Tasks | 7 | 9 | 4 done, 3 pending (PAU-T-2, PAU-T-3, PAU-T-7) |
+| LOC (code + tests) | ~480 | ~650 | **+707 / −78** (T-4 345, T-1 180, T-5 102, T-6 80) |
+| Review rounds | 8 | 11 | 4 |
+
+Cause: the tests run larger than estimated. PAU-T-4 alone is +345 lines, of which about 2/3 are specs for the deferred role-refresh race, as DD-8 and the disqualifier require. PAU-T-1 has 120 spec lines for the 12 predicate cases. Every task passed on its first attempt, so rework is not the cause.
+
+Projection: PAU-T-2 and PAU-T-3 (both size M, server, with specs on both unsubmit paths and the guard) likely add 300–450 lines, for a final total of about 1,000–1,150. PAU-T-7 is manual.
+
+Status: **stopped for the user** (budget tripwire; the user's "continue to the end" covers routine gates only). PAU-T-2 and PAU-T-3 have not started.

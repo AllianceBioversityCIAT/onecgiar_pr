@@ -590,6 +590,57 @@ describe('ResultSectionsService', () => {
       expect(service.unsubmitTooltip).toBe(QA_REVIEW_LOCK_REASON);
     });
 
+    // PAU-R-4 / DD-7b: global in_qa ON (the branch that used to survive the util), In QA + open phase.
+    describe('admin on a result In QA (global in_qa on)', () => {
+      const inQa = (status: number) => {
+        dataControl.currentResult.status_id = status;
+        dataControl.currentResult.inQA = 1;
+        dataControl.currentResult.is_phase_open = 1;
+        api.globalVariablesSE.get.in_qa = true;
+      };
+
+      it('admin: Unsubmit enabled, admin notice shown, non-admin notice absent', () => {
+        inQa(3);
+        roles.isAdmin = true;
+        build();
+
+        expect(service.showUnsubmit).toBe(true);
+        expect(service.unsubmitDisabled).toBe(false);
+        expect(service.showAdminQaNotice).toBe(true);
+        expect(service.showInQaNotice).toBe(false);
+      });
+
+      it('member: Unsubmit disabled, non-admin notice shown, admin notice absent', () => {
+        inQa(3);
+        roles.isAdmin = false;
+        build();
+
+        expect(service.unsubmitDisabled).toBe(true);
+        expect(service.showInQaNotice).toBe(true);
+        expect(service.showAdminQaNotice).toBe(false);
+      });
+
+      it('admin + Editing: Submit and AI review are not blocked by QA', () => {
+        inQa(1);
+        roles.isAdmin = true;
+        greenChecks.submit = true;
+        build();
+
+        expect(service.submitDisabled).toBe(false);
+        expect(service.aiReviewDisabled).toBe(false);
+      });
+
+      it('member + Editing: Submit and AI review stay blocked by QA', () => {
+        inQa(1);
+        roles.isAdmin = false;
+        greenChecks.submit = true;
+        build();
+
+        expect(service.submitDisabled).toBe(true);
+        expect(service.aiReviewDisabled).toBe(true);
+      });
+    });
+
     it('explains that a quality assessed result (status 2) cannot be un-submitted', () => {
       dataControl.currentResult.status_id = 2;
       build();
