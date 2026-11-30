@@ -12,6 +12,7 @@ import { DataControlService } from '../../../../shared/services/data-control.ser
 import { ExportTablesService } from '../../../../shared/services/export-tables.service';
 import { CentersService } from '../../../../shared/services/global/centers.service';
 import { PortfolioCentersBlockComponent } from './components/centers-block/centers-block.component';
+import { PortfolioSelectionBreakdownComponent } from './components/selection-breakdown/selection-breakdown.component';
 import { PortfolioTocKpiBlockComponent } from './components/toc-kpi-block/toc-kpi-block.component';
 import { PortfolioProjectsBlockComponent } from './components/projects-block/projects-block.component';
 import { PORTFOLIO_OVERVIEW_COPY as COPY } from '../../../../internationalization/portfolio-overview.copy';
@@ -1163,6 +1164,36 @@ describe('PortfolioOverviewComponent', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('[data-testid="portfolio-active-filter"]')).toBeTruthy();
       expect(fixture.nativeElement.querySelector(LINK)).toBeNull();
+    });
+  });
+
+  describe('Selection breakdown wiring (PSB-T-7, PSB-DD-6)', () => {
+    const BLOCK = 'app-portfolio-selection-breakdown';
+
+    it('(f) it sits between Contribution requests and Results detail', () => {
+      build(OPEN_PHASE);
+      const root: HTMLElement = fixture.nativeElement;
+      const contributions = root.querySelector('app-portfolio-contribution-requests-block') as Element;
+      const block = root.querySelector(BLOCK) as Element;
+      const detail = root.querySelector('app-portfolio-results-detail') as Element;
+      expect(contributions && block && detail).toBeTruthy();
+      expect(contributions.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(block.compareDocumentPosition(detail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('(f) it is absent with the no-match panel', () => {
+      build(OPEN_PHASE);
+      component.data.setSelection({ ...component.data.selection(), program: new Set(['SP06']), status: new Set(['rejected']) });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="portfolio-no-match"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector(BLOCK)).toBeNull();
+    });
+
+    it('(f) (toggled) calls data.toggleValue with the emitted dimension and value', () => {
+      build(OPEN_PHASE);
+      const spy = jest.spyOn(component.data, 'toggleValue');
+      fixture.debugElement.query(By.directive(PortfolioSelectionBreakdownComponent)).componentInstance.toggled.emit({ dimension: 'program', value: 'SP01' });
+      expect(spy).toHaveBeenCalledWith('program', 'SP01');
     });
   });
 

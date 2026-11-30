@@ -192,6 +192,23 @@ export const PORTFOLIO_OVERVIEW_COPY = {
     retry: 'Retry',
     loading: 'Loading contribution requests'
   },
+  // Selection breakdown (spec changes/portfolio-selection-breakdown, PSB-R-4)
+  breakdown: {
+    title: 'Selection breakdown',
+    note: 'Counts use the lead Center of each result. Selecting a Center also keeps results that Center contributes to.',
+    centersHeading: 'By lead Center',
+    projectsHeading: 'By project',
+    programsHeading: 'By lead Program / Accelerator',
+    distinctProjects: (n: number) => (n === 1 ? '1 distinct project' : `${n} distinct projects`),
+    empty: 'No W3/Bilateral results in this selection.',
+    loading: 'Loading the breakdown',
+    unavailable: 'Unavailable',
+    showAll: (n: number) => `Show all (${n})`,
+    showFewer: 'Show fewer',
+    noLeadCenter: 'No lead Center',
+    noProject: 'No project',
+    noLeadProgram: 'No lead P/A'
+  },
   // Results detail (spec changes/portfolio-overview-revamp/filtered-detail-export, FDE-R-1..R-10)
   detail: {
     title: 'Results detail',
