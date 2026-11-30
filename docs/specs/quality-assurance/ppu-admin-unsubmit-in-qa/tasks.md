@@ -21,6 +21,8 @@
 
 ### `PAU-T-1` — One "active global admin" helper (server)
 
+- [x] **Status:** done 2026-11-30, Reviewer PASS (see `execution.md`)
+
 - **Type:** server
 - **Description:** Add one exported helper that answers "is this user an active global admin?" for any executor with `.query` (repository or `DataSource`): user active, and among the user's **active** `role_by_user` rows with no initiative, action area and center, the lowest `role` is 1 (design DD-1). Document next to the QA lock constant that it is the only definition for the QA lock bypass.
 - **Implements:** PAU-NFR-1; enables PAU-R-1, PAU-R-2

@@ -85,3 +85,41 @@ None of these names a blocker or owes work. No continuation was needed.
 **spawns:** implementer 13 calls, 103,417 tokens, ended complete; reviewer not reported by host, ended complete
 
 **Running totals vs budget:** tasks 2/7 (tripwire 9) · LOC +425 / −74 (tripwire ~650) · review rounds 2 (tripwire 11)
+
+### PAU-T-1 — One "active global admin" helper (server)
+
+| Field | Value |
+|---|---|
+| Final status | PASS |
+| Date | 2026-11-30 |
+| Attempts | 1 |
+| Skills / effort | `nestjs-expert`, `tdd` (task list) · effort `high` (authorization predicate). Wave 1, in parallel with PAU-T-4 |
+| Requirements covered | PAU-NFR-1, DD-1 (enables PAU-R-1, PAU-R-2) |
+
+**Attempt 1**
+
+- runtime events: spawn failure ×1 (agent type `akili-implementer` not found) → rung 1 (fallback sub-prompt, same T2 model)
+- decisions made: the brief narrowed the test design. The predicate may run in TypeScript over rows fetched with bound params, so the falsifier is observable with a stub executor. The Implementer chose that
+- files changed: `onecgiar-pr-server/src/shared/constants/qa-review-lock.constant.ts` (adds `QueryExecutor` and `isActiveGlobalAdmin(executor, userId): Promise<boolean>`, doc comment "THE ONLY definition"), `qa-review-lock.constant.spec.ts` (new, 12 cases)
+- Red (Implementer, stub returning false): `Tests: 4 failed, 8 passed, 12 total`. (a) `Expected: true / Received: false`; (e) same; (g) `Expected number of calls: 1 / Received number of calls: 0`; string/boolean case `Expected: true / Received: false`
+- Falsifier mutations (temporary, restored, verified with `cmp`):
+  - M1, drop `rbu_active > 0` → (b) and "inactive role-1 + active role-2" fail (2 failed)
+  - M2, drop the null-scope check → (c) ×3 and "role 1 only on a scoped row" fail (4 failed)
+  - M3, drop user-active → (d) fails (1 failed)
+- Implementer verification: `Tests: 12 passed, 12 total`; `npm run build` exit 0; `npx eslint "src/shared/**/*.ts" --quiet` exit 0
+- Evidence re-run (Leader inline, non-author): `npx jest --testPathPattern "qa-review-lock.constant" --coverage=false` → `Tests: 12 passed, 12 total` → **VERIFIED**
+- Reviewer (opus): **PASS**, no issues. The helper matches DD-1 term by term. INNER vs LEFT JOIN gives the same answer. NULL scope columns and NULL role both fail closed, as in the reference. The SQL binds the user id, and the helper only adds the `rbu.active` filter on top of the `validationRolePermissions` admin branch, so it leaks no authorization
+
+**Implementer assumptions / issues:**
+- The tasks.md red command `npx jest src/shared --testPathPattern qa-review-lock` matches the whole `src/shared` suite: the positional pattern is OR'd with the flag. The Implementer used `npx jest --testPathPattern "qa-review-lock.constant" --coverage=false`.
+- A missing or null `userId` yields no rows and returns false. The DD-3 fail-closed check on `request.user` stays with PAU-T-2 and PAU-T-3.
+
+**ADVISORY (4R, recorded only)**
+
+- Reliability: no test pins `role: null` → false (it depends on `Number(null) === 0`).
+- Risk: the server coverage config excludes `*.constant.ts`, so this authorization helper never shows in coverage or Sonar gates. The placement follows design § 4.
+- Readability: `rows ?? []` would throw on a non-array result. TypeORM always returns an array for SELECT.
+
+**spawns:** implementer 52 calls, 173,699 tokens, ended complete; reviewer not reported by host, ended complete
+
+**Running totals vs budget:** tasks 3/7 (tripwire 9) · LOC +605 / −74 (345 T-4 + 80 T-6 + 180 T-1, code + tests) (tripwire ~650) · review rounds 3 (tripwire 11)
