@@ -123,6 +123,8 @@
 
 ### `PAU-T-6` — Follow-up query for unsubmitted results In QA
 
+- [x] **Status:** done 2026-11-30, Reviewer PASS (see `execution.md`)
+
 - **Type:** docs
 - **Description:** Add `follow-up-query.sql` in this folder: read-only SELECT of results with `in_qa = 1`, open version, `status_id = 1`, with the user and date of their latest `submission` row (the unsubmit). Header comment: TEST/production read-only, purpose, how to read it.
 - **Implements:** PAU-R-5 (scenario incl. "AND a resubmitted result is NOT listed")

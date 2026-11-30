@@ -56,3 +56,32 @@ None of these names a blocker or owes work. No continuation was needed.
 **spawns:** implementer ~68 calls, 184,733 tokens, ended partial (Not Done / Assumptions, no owed item); reviewer 11 calls, 122,535 tokens, ended complete
 
 **Running totals vs budget (design § 12):** tasks 1/7 (tripwire 9) · LOC +345 / −74 (tripwire ~650) · review rounds 1 (tripwire 11)
+
+### PAU-T-6 — Follow-up query for unsubmitted results In QA
+
+| Field | Value |
+|---|---|
+| Final status | PASS |
+| Date | 2026-11-30 |
+| Attempts | 1 |
+| Skills / effort | none (task list) · effort `medium`. Wave 2, in parallel with PAU-T-1 and PAU-T-5 (disjoint files) |
+| Requirements covered | PAU-R-5 (incl. "a resubmitted result is NOT listed"), DD-10 |
+
+**Attempt 1**
+
+- files changed: `docs/specs/quality-assurance/ppu-admin-unsubmit-in-qa/follow-up-query.sql` (new, 80 lines)
+- Implementer verification: inspection, one SELECT, no INSERT/UPDATE/DELETE/DDL. Tables and columns are cited against the TypeORM entities (`result.entity.ts`, `version.entity.ts`, `submission.entity.ts`, `user.entity.ts`) and the unsubmit write (`submissions.service.ts:229-234, 294-299`). Falsifier reasoned, not run (no DB): `status_id = 3` selects resubmitted results and drops the unsubmitted one
+- Evidence re-run (Leader inline, non-author): `grep -v '^\s*--' follow-up-query.sql | grep -iE 'insert|update|delete|drop|alter|create|truncate|replace'` returned no hits → **VERIFIED**
+- Reviewer (opus): **PASS**. "A single read-only SELECT that does what PAU-R-5 and DD-10 ask for." Table and column names were checked against the entities. `v.status = 1` matches the lock's open-version test. "Latest row = MAX(id), status_id 1" matches how submit and unsubmit write rows. A resubmitted result is not listed. IPSR unsubmits are listed (same `submission` row keyed on the package's `result.id`)
+- Review intensity: not skip-eligible (no executed falsifier), so a full review ran
+
+**Implementer assumptions:** "latest submission row" means `MAX(submission.id)` among active rows, and that row must have `status_id = 1`.
+
+**ADVISORY (4R, recorded only)**
+
+- Reliability: the latest-row-is-1 test is stricter than "Editing with the last unsubmit". A result reset to Editing without a `submission` row is not listed. That happens if the unsubmit's save fails after its UPDATE (no transaction), or if some path bypasses `submissions.service`. Optional companion check for PAU-T-7: LEFT JOIN and list In-QA Editing results with no unsubmit row.
+- Readability: on qatest the query returns rows only after PAU-T-2 is deployed.
+
+**spawns:** implementer 13 calls, 103,417 tokens, ended complete; reviewer not reported by host, ended complete
+
+**Running totals vs budget:** tasks 2/7 (tripwire 9) · LOC +425 / −74 (tripwire ~650) · review rounds 2 (tripwire 11)
