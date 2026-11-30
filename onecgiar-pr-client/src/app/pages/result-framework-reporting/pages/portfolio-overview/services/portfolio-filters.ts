@@ -13,13 +13,13 @@ import { PORTFOLIO_STATUS_SLOTS, resolveStatusSlot } from './portfolio-status-sl
 export type FilterRow = RawResult & { id?: number | string | null };
 
 /** Dimensions in bar order (GLF-R-1). Every list of dimensions in this file follows it. */
-export const FILTER_DIMENSIONS = ['program', 'project', 'center', 'typology', 'status', 'funding'] as const;
+export const FILTER_DIMENSIONS = ['program', 'project', 'center', 'typology', 'status', 'funding', 'origin'] as const;
 export type FilterDimension = (typeof FILTER_DIMENSIONS)[number];
 
 /**
  * The selection, one set per dimension. Values: `program` = P/A code, `project` = project id as a string,
  * `center` = CLARISA Center code, `typology` = a level key (`output`/`outcome`/`impact`/`unclassified`) or a
- * normalized type name, `status` = status slot key, `funding` = `w1w2` | `bilateral`.
+ * normalized type name, `status` = status slot key, `funding` = `w1w2` | `bilateral`, `origin` = `new` | `replicated`.
  */
 export type PortfolioFilterSelection = { readonly [D in FilterDimension]: ReadonlySet<string> };
 
@@ -29,7 +29,8 @@ export const EMPTY_SELECTION: PortfolioFilterSelection = {
   center: new Set<string>(),
   typology: new Set<string>(),
   status: new Set<string>(),
-  funding: new Set<string>()
+  funding: new Set<string>(),
+  origin: new Set<string>()
 };
 
 /** With a dimension: that dimension has a value. Without: any dimension has one. */
@@ -63,6 +64,28 @@ export function fundingOf(row: { source_name?: unknown }): FundingSource {
   return text(row.source_name) === W3_SOURCE_NAME ? 'bilateral' : 'w1w2';
 }
 
+/**
+ * Origin of a row: ONE rule for the KPI deck, the Origin filter and the Centers block (PSB-DD-1, P-10).
+ * `is_replicated` arrives as `1`, `'1'` or `true` for a replicated result; every other value (0, '0', false,
+ * null, missing) is a new one.
+ */
+export type RowOrigin = 'new' | 'replicated';
+export const ORIGIN_OPTIONS: readonly RowOrigin[] = ['new', 'replicated'];
+export function originOf(row: { is_replicated?: unknown }): RowOrigin {
+  const value = row.is_replicated;
+  return value === 1 || value === '1' || value === true ? 'replicated' : 'new';
+}
+
+/**
+ * Label of a status slot as the global Status filter shows it (option and chip, PSB-DD-2): the override in
+ * `copy.filters.statusOptionLabels` first, the slot's own label as fallback. `PORTFOLIO_STATUS_SLOTS` is not
+ * renamed: the Results detail Status column and the export read it and keep their labels (PSB-R-3).
+ */
+export function statusSlotLabel(key: string): string {
+  const overrides: Readonly<Partial<Record<string, string>>> = PORTFOLIO_OVERVIEW_COPY.filters.statusOptionLabels;
+  return overrides[key] ?? PORTFOLIO_STATUS_SLOTS.find(slot => slot.key === key)?.label ?? key;
+}
+
 /** Same normalisation `typology.aggregate.ts` applies to type names (kept local: it is a string rule, not the level map). */
 const normalizeType = (value: unknown): string => text(value).replace(/\s+/g, ' ').toLowerCase();
 
@@ -93,7 +116,7 @@ const intersects = (linked: ReadonlySet<string> | undefined, selected: ReadonlyS
 };
 
 /**
- * AND across dimensions, OR inside one. Program, Typology and Status are decided from the row alone, so a
+ * AND across dimensions, OR inside one. Program, Typology, Status, Funding and Origin are decided from the row alone, so a
  * definite miss there wins. Project and Center go ONLY through the index (DD-2); with no index the answer is
  * `'unknown'`, never a match or a miss (DD-5): the caller shows a pending state.
  */
@@ -109,6 +132,8 @@ export function matchesRow(row: FilterRow, selection: PortfolioFilterSelection, 
   if (selection.status.size > 0 && !selection.status.has(resolveStatusSlot(row))) return 'miss';
 
   if (selection.funding.size > 0 && !selection.funding.has(fundingOf(row))) return 'miss';
+
+  if (selection.origin.size > 0 && !selection.origin.has(originOf(row))) return 'miss';
 
   if (selection.center.size === 0 && selection.project.size === 0) return 'match';
   if (!index) return 'unknown';
@@ -144,6 +169,7 @@ export interface PortfolioFilterOptions {
   typology: TypologyOptionGroup[];
   status: FilterOption[];
   funding: FilterOption[];
+  origin: FilterOption[];
 }
 
 export const TYPOLOGY_LEVEL_LABELS: Record<TypologyLevel, string> = {
@@ -156,7 +182,7 @@ export const TYPOLOGY_LEVEL_LABELS: Record<TypologyLevel, string> = {
 const byLabel = (a: FilterOption, b: FilterOption): number => a.label.localeCompare(b.label) || a.value.localeCompare(b.value);
 
 /**
- * The five option lists from the page data. Project and Center need the map: without it they are empty.
+ * The option lists from the page data. Project and Center need the map: without it they are empty.
  * Projects: only those in `w3ProjectIds` (S-3.1). Centers: only those linked to a page row.
  */
 export function buildOptions(rows: readonly FilterRow[], map?: PortfolioResultDimensions | null): PortfolioFilterOptions {
@@ -223,8 +249,9 @@ export function buildOptions(rows: readonly FilterRow[], map?: PortfolioResultDi
     project,
     center,
     typology,
-    status: PORTFOLIO_STATUS_SLOTS.map(slot => ({ value: slot.key, label: slot.label })),
-    funding: FUNDING_OPTIONS.map(value => ({ value, label: PORTFOLIO_OVERVIEW_COPY.filters.fundingOptions[value] }))
+    status: PORTFOLIO_STATUS_SLOTS.map(slot => ({ value: slot.key, label: statusSlotLabel(slot.key) })),
+    funding: FUNDING_OPTIONS.map(value => ({ value, label: PORTFOLIO_OVERVIEW_COPY.filters.fundingOptions[value] })),
+    origin: ORIGIN_OPTIONS.map(value => ({ value, label: PORTFOLIO_OVERVIEW_COPY.filters.originOptions[value] }))
   };
 }
 
@@ -242,7 +269,8 @@ export function sanitize(selection: PortfolioFilterSelection, options: Portfolio
     center: keep(selection.center, new Set(options.center.map(o => o.value))),
     typology: keep(selection.typology, typologyValues),
     status: keep(selection.status, new Set(options.status.map(o => o.value))),
-    funding: keep(selection.funding, new Set(options.funding.map(o => o.value)))
+    funding: keep(selection.funding, new Set(options.funding.map(o => o.value))),
+    origin: keep(selection.origin, new Set(options.origin.map(o => o.value)))
   };
 }
 
@@ -309,7 +337,15 @@ export function parseQueryParams(input: string | Readonly<Record<string, ParamVa
     params = { ...input };
   }
   const read = (dimension: FilterDimension): ReadonlySet<string> => new Set(pieces(params[dimension]));
-  return { program: read('program'), project: read('project'), center: read('center'), typology: read('typology'), status: read('status'), funding: read('funding') };
+  return {
+    program: read('program'),
+    project: read('project'),
+    center: read('center'),
+    typology: read('typology'),
+    status: read('status'),
+    funding: read('funding'),
+    origin: read('origin')
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

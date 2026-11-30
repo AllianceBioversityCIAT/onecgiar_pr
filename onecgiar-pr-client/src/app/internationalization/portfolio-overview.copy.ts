@@ -68,8 +68,12 @@ export const PORTFOLIO_OVERVIEW_COPY = {
   },
   // Global filters group (design 6.7); GLF-T-4 adds its keys here (spec changes/portfolio-overview-revamp/global-filters, GLF-R-7, GLF-R-9)
   filters: {
-    dimensions: { program: 'Program', project: 'Project', center: 'Center', typology: 'Typology', status: 'Status', funding: 'Funding source' },
+    dimensions: { program: 'Program', project: 'Project', center: 'Center', typology: 'Typology', status: 'Status', funding: 'Funding source', origin: 'Origin' },
     fundingOptions: { w1w2: 'W1/W2', bilateral: 'W3/Bilateral' },
+    // Origin (spec changes/portfolio-selection-breakdown, PSB-R-1): `new` | `replicated`, the Centers block's wording.
+    originOptions: { new: 'New', replicated: 'Replicated' },
+    // Status option and chip label overrides (PSB-R-3, DD-2); a slot without one keeps its `PORTFOLIO_STATUS_SLOTS` label.
+    statusOptionLabels: { submitted: 'Submitted / Pending review' },
     notAffected: (labels: string) => `Not affected by: ${labels}`,
     totalsWholePortfolio: 'Totals cover the whole portfolio',
     // Filter bar (GLF-T-4, design 6.4 / 6.7)
@@ -209,6 +213,7 @@ export const PORTFOLIO_OVERVIEW_COPY = {
       triggerName: (n: number) => (n > 0 ? `Filters, ${n} selected` : 'Filters'),
       funding: 'Funding',
       status: 'Status',
+      origin: 'Origin',
       hint: 'These filters also filter the whole page.',
       clear: 'Clear'
     },

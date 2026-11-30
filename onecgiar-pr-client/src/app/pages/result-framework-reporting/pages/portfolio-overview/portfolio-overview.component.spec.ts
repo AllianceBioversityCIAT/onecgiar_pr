@@ -863,7 +863,7 @@ describe('PortfolioOverviewComponent', () => {
       expect(commands).toEqual([]);
       expect(extras.replaceUrl).toBe(true);
       expect(extras.queryParamsHandling).toBe('merge');
-      expect(extras.queryParams).toEqual({ program: 'SP06', status: 'editing', project: null, center: null, typology: null, funding: null });
+      expect(extras.queryParams).toEqual({ program: 'SP06', status: 'editing', project: null, center: null, typology: null, funding: null, origin: null });
       expect(extras.queryParams).not.toHaveProperty('foo');
     });
 
@@ -1308,6 +1308,18 @@ describe('PortfolioOverviewComponent', () => {
       expect(component.data.selection().funding.size).toBe(0);
       expect(component.data.selection().status.size).toBe(0);
       expect([...component.data.selection().program]).toEqual(['SP01']);
+    });
+
+    it('PSB-R-1: Clear also clears Origin through clearDimension', () => {
+      build(DATA);
+      const spy = jest.spyOn(component.data, 'clearDimension');
+      component.data.toggleValue('origin', 'new');
+      refresh();
+      openPanel();
+      q<HTMLButtonElement>('[data-testid="detail-filters-clear"]')!.click();
+      refresh();
+      expect(spy).toHaveBeenCalledWith('origin');
+      expect(component.data.selection().origin.size).toBe(0);
     });
 
     it('PRE-R-5: Filters pending disables the button', () => {

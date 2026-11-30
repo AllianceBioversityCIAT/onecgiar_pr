@@ -50,6 +50,11 @@ export class FilterBarComponent {
     put('center', options.center);
     put('status', options.status);
     put('funding', options.funding);
+    // New / Replicated are ambiguous alone, so the chip carries the dimension: "Origin: New" (PSB-R-1 S-1.1).
+    put(
+      'origin',
+      options.origin.map(o => ({ ...o, label: `${this.copy.dimensions.origin}: ${o.label}` }))
+    );
     for (const group of options.typology) {
       map.set(`typology:${group.value}`, group.label);
       put('typology', group.types);
