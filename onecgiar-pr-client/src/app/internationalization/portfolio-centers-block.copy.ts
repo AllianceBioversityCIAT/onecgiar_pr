@@ -18,7 +18,6 @@ export const PORTFOLIO_CENTERS_BLOCK_COPY = {
   resultsWord: 'results',
   statusTitle: 'Reporting status',
   activeFilter: 'Active filter:',
-  viewInResultsCenter: 'View in Results Center',
   clearFilter: 'Clear filter',
   centersStillLoading: 'Some Centers are still loading; figures update as they arrive.',
   // PCA V-1 gate: W3 results the deck counts that no Center returns.
@@ -28,5 +27,7 @@ export const PORTFOLIO_CENTERS_BLOCK_COPY = {
   filterSeparator: ' · ',
   // GLF-R-9: the line shown when an active global dimension is not honoured by this block.
   dimensions: { program: 'Program', project: 'Project', center: 'Center', typology: 'Typology', status: 'Status', funding: 'Funding source', origin: 'Origin' },
-  notAffected: (labels: string): string => `Not affected by: ${labels}`
+  notAffected: (labels: string): string => `Not affected by: ${labels}`,
+  // PSB-R-5 (JD-2): the KPI card is the Origin control, so an active Origin does not narrow it.
+  cardNotAffected: 'Not affected by: Origin'
 } as const;

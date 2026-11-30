@@ -1,5 +1,5 @@
-import { EMPTY_SELECTION, buildDimensionIndex, type PortfolioFilterSelection } from '../../services/portfolio-filters';
-import { CENTER_BASE_STATUS_IDS, CENTER_STATUS_IDS, applyGlobal, buildCenterRow, byOrigin, hasLeadProgram, isReplicatedRow, isW3Row, originCounts, dedupeById } from './centers-block.aggregate';
+import { EMPTY_SELECTION, buildDimensionIndex, originOf, type PortfolioFilterSelection } from '../../services/portfolio-filters';
+import { CENTER_BASE_STATUS_IDS, CENTER_STATUS_IDS, applyGlobal, buildCenterRow, byOrigin, effectiveOrigin, hasLeadProgram, isReplicatedRow, isW3Row, originCounts, dedupeById } from './centers-block.aggregate';
 
 describe('centers-block.aggregate (P2-3858, moved by P2-3928)', () => {
   describe('buildCenterRow', () => {
@@ -63,6 +63,12 @@ describe('centers-block.aggregate (P2-3858, moved by P2-3928)', () => {
 
     it.each([0, '0', false, null, undefined])('treats %p as new', value => {
       expect(isReplicatedRow({ is_replicated: value } as any)).toBe(false);
+    });
+
+    it('PSB-DD-1: agrees with originOf on every encoding the wire carries (one rule)', () => {
+      [0, 1, '0', '1', true, false, null, undefined].forEach(value => {
+        expect(isReplicatedRow({ is_replicated: value } as any)).toBe(originOf({ is_replicated: value }) === 'replicated');
+      });
     });
 
     it('treats a missing key as new', () => {
@@ -139,62 +145,99 @@ describe('centers-block.aggregate (P2-3858, moved by P2-3928)', () => {
     const ids = (out: any[]) => out.map(r => r.id);
 
     it('an empty selection returns every row', () => {
-      expect(ids(applyGlobal(rows, EMPTY_SELECTION, null, true))).toEqual([1, 2, 3, 4]);
+      expect(ids(applyGlobal(rows, EMPTY_SELECTION, null, true, 'card'))).toEqual([1, 2, 3, 4]);
     });
 
     it('typology matches the level token: only Output rows, and new + replicated = total', () => {
-      const out = applyGlobal(rows, sel({ typology: ['output'] }), null, true);
+      const out = applyGlobal(rows, sel({ typology: ['output'] }), null, true, 'card');
       expect(ids(out)).toEqual([1, 2, 4]);
       const counts = originCounts(out);
       expect(counts.new + counts.replicated).toBe(counts.total);
     });
 
     it('typology also matches a type token', () => {
-      expect(ids(applyGlobal(rows, sel({ typology: ['policy change'] }), null, true))).toEqual([3]);
+      expect(ids(applyGlobal(rows, sel({ typology: ['policy change'] }), null, true, 'card'))).toEqual([3]);
     });
 
     it('program matches through the row submitter', () => {
-      expect(ids(applyGlobal(rows, sel({ program: ['SP02'] }), null, true))).toEqual([3, 4]);
+      expect(ids(applyGlobal(rows, sel({ program: ['SP02'] }), null, true, 'card'))).toEqual([3, 4]);
     });
 
     it('status resolves through the status slot', () => {
-      expect(ids(applyGlobal(rows, sel({ status: ['approved', 'rejected'] }), null, true))).toEqual([2, 4]);
+      expect(ids(applyGlobal(rows, sel({ status: ['approved', 'rejected'] }), null, true, 'card'))).toEqual([2, 4]);
     });
 
     it('project goes through the index by row id when honoured', () => {
-      expect(ids(applyGlobal(rows, sel({ project: ['10'] }), index, true))).toEqual([1, 2]);
+      expect(ids(applyGlobal(rows, sel({ project: ['10'] }), index, true, 'card'))).toEqual([1, 2]);
     });
 
     it('project is ignored when not honoured (between cycles)', () => {
-      expect(ids(applyGlobal(rows, sel({ project: ['10'] }), index, false))).toEqual([1, 2, 3, 4]);
+      expect(ids(applyGlobal(rows, sel({ project: ['10'] }), index, false, 'card'))).toEqual([1, 2, 3, 4]);
     });
 
     it('PFF-R-4: funding is not a row rule here (rows carry no source_name): bilateral and w1w2 both return every row', () => {
-      expect(ids(applyGlobal(rows, sel({ funding: ['bilateral'] }), null, true))).toEqual([1, 2, 3, 4]);
-      expect(ids(applyGlobal(rows, sel({ funding: ['w1w2'] }), null, true))).toEqual([1, 2, 3, 4]);
-      expect(ids(applyGlobal(rows, sel({ funding: ['w1w2', 'bilateral'] }), null, true))).toEqual([1, 2, 3, 4]);
+      expect(ids(applyGlobal(rows, sel({ funding: ['bilateral'] }), null, true, 'card'))).toEqual([1, 2, 3, 4]);
+      expect(ids(applyGlobal(rows, sel({ funding: ['w1w2'] }), null, true, 'card'))).toEqual([1, 2, 3, 4]);
+      expect(ids(applyGlobal(rows, sel({ funding: ['w1w2', 'bilateral'] }), null, true, 'card'))).toEqual([1, 2, 3, 4]);
     });
 
     it('PFF-R-4: funding + program still narrows by program', () => {
-      expect(ids(applyGlobal(rows, sel({ funding: ['bilateral'], program: ['SP02'] }), null, true))).toEqual([3, 4]);
-      expect(ids(applyGlobal(rows, sel({ funding: ['w1w2'], program: ['SP01'] }), null, true))).toEqual([1, 2]);
+      expect(ids(applyGlobal(rows, sel({ funding: ['bilateral'], program: ['SP02'] }), null, true, 'card'))).toEqual([3, 4]);
+      expect(ids(applyGlobal(rows, sel({ funding: ['w1w2'], program: ['SP01'] }), null, true, 'card'))).toEqual([1, 2]);
     });
 
     it('honoured project without an index is pending: no row is claimed as a match', () => {
-      expect(applyGlobal(rows, sel({ project: ['10'] }), null, true)).toEqual([]);
+      expect(applyGlobal(rows, sel({ project: ['10'] }), null, true, 'card')).toEqual([]);
     });
 
     it('dimensions compose with AND', () => {
-      expect(ids(applyGlobal(rows, sel({ program: ['SP01'], status: ['approved'] }), null, true))).toEqual([2]);
+      expect(ids(applyGlobal(rows, sel({ program: ['SP01'], status: ['approved'] }), null, true, 'card'))).toEqual([2]);
+    });
+
+    describe('PSB-DD-3 modes: tiles ignore the status and origin they control, the card ignores the origin', () => {
+      it('tiles: a status selection does not narrow the rows; card: it does', () => {
+        expect(ids(applyGlobal(rows, sel({ status: ['approved'] }), null, true, 'tiles'))).toEqual([1, 2, 3, 4]);
+        expect(ids(applyGlobal(rows, sel({ status: ['approved'] }), null, true, 'card'))).toEqual([2]);
+      });
+
+      it('tiles: the effective origin narrows the rows (New = 1, 3; Replicated = 2, 4)', () => {
+        expect(ids(applyGlobal(rows, sel({ origin: ['new'] }), null, true, 'tiles'))).toEqual([1, 3]);
+        expect(ids(applyGlobal(rows, sel({ origin: ['replicated'] }), null, true, 'tiles'))).toEqual([2, 4]);
+      });
+
+      it('tiles: both origins, like none, do not narrow', () => {
+        expect(ids(applyGlobal(rows, sel({ origin: ['new', 'replicated'] }), null, true, 'tiles'))).toEqual([1, 2, 3, 4]);
+      });
+
+      it('card: the origin never narrows, with or without a status', () => {
+        expect(ids(applyGlobal(rows, sel({ origin: ['new'] }), null, true, 'card'))).toEqual([1, 2, 3, 4]);
+        expect(ids(applyGlobal(rows, sel({ origin: ['new'], status: ['approved'] }), null, true, 'card'))).toEqual([2]);
+      });
+
+      it('both modes keep honouring the other dimensions (Program here)', () => {
+        expect(ids(applyGlobal(rows, sel({ program: ['SP01'], status: ['approved'] }), null, true, 'tiles'))).toEqual([1, 2]);
+        expect(ids(applyGlobal(rows, sel({ program: ['SP02'], origin: ['replicated'] }), null, true, 'tiles'))).toEqual([4]);
+      });
+    });
+
+    describe('effectiveOrigin (PSB §5)', () => {
+      it.each([
+        [[], 'all'],
+        [['new'], 'new'],
+        [['replicated'], 'replicated'],
+        [['new', 'replicated'], 'all']
+      ])('selection %p reads %p', (values, expected) => {
+        expect(effectiveOrigin(sel({ origin: values as string[] }))).toBe(expected);
+      });
     });
 
     it('the center dimension is not applied to rows (it limits Centers, not rows)', () => {
-      expect(ids(applyGlobal(rows, sel({ center: ['CENTER-03'] }), index, true))).toEqual([1, 2, 3, 4]);
+      expect(ids(applyGlobal(rows, sel({ center: ['CENTER-03'] }), index, true, 'card'))).toEqual([1, 2, 3, 4]);
     });
 
     it('does not mutate its input', () => {
       const copy = [...rows];
-      applyGlobal(rows, sel({ program: ['SP01'] }), null, true);
+      applyGlobal(rows, sel({ program: ['SP01'] }), null, true, 'card');
       expect(rows).toEqual(copy);
     });
   });

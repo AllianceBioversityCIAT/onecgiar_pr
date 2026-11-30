@@ -52,6 +52,19 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
     return fixture;
   }
 
+  const selOf = (patch: Partial<Record<keyof PortfolioFilterSelection, string[]>>): PortfolioFilterSelection => ({
+    ...EMPTY_SELECTION,
+    ...Object.fromEntries(Object.entries(patch).map(([key, values]) => [key, new Set(values)]))
+  });
+  /** The page owns the selection: a press changes it there and the block gets it back through its input. */
+  const select = (
+    fixture: { componentRef: { setInput: (name: string, value: unknown) => void }; detectChanges: () => void },
+    patch: Partial<Record<keyof PortfolioFilterSelection, string[]>>
+  ) => {
+    fixture.componentRef.setInput('selection', selOf(patch));
+    fixture.detectChanges();
+  };
+
   beforeEach(() => {
     phases = [
       { id: 30, phase_name: 'Reporting 2025', phase_year: 2025, status: false, obj_portfolio: { acronym: 'P25' } },
@@ -113,23 +126,6 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
     const fixture = await create();
     expect(fixture.componentInstance.centersListState()).toBe('error');
     expect(fixture.nativeElement.querySelector('[data-testid="centers-error"]')).not.toBeNull();
-  });
-
-  it('RCP-3: a status tile filters, shows the Results Center link with ?status=, and a second tap clears it', async () => {
-    const fixture = await create();
-    const component = fixture.componentInstance;
-    const tile = () => fixture.nativeElement.querySelector('[data-testid="status-tile-5"]') as HTMLButtonElement;
-    tile().click();
-    fixture.detectChanges();
-    expect(component.selectedStatus()).toBe(5);
-    expect(tile().getAttribute('aria-pressed')).toBe('true');
-    expect(component.resultsCenterParams()).toEqual({ funding: 'bilateral', status: 5 });
-    expect(fixture.nativeElement.querySelector('[data-testid="active-filter"]')?.textContent).toContain('Pending review');
-    expect(fixture.nativeElement.querySelector('[data-testid="active-filter"] a')?.getAttribute('href')).toContain('status=5');
-    tile().click();
-    fixture.detectChanges();
-    expect(component.selectedStatus()).toBeNull();
-    expect(fixture.nativeElement.querySelector('[data-testid="active-filter"]')).toBeNull();
   });
 
   it('the Centers ranking card is gone (no ranking-modes switch)', async () => {
@@ -199,54 +195,18 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       expect(component.segments().map(segment => segment.count)).toEqual([1, 1, 3, 2, 2]);
     });
 
-    it('2: origin Replicated restricts segments() and statusTotals() while kpis() stays identical to origin All', async () => {
+    it('2: selection origin Replicated restricts segments() and statusTotals() while kpis() stays identical to origin All (PSB-DD-3)', async () => {
       centerResults = mixedResults();
-      const component = (await create()).componentInstance;
+      const fixture = await create();
+      const component = fixture.componentInstance;
       const kpisAll = component.kpis();
-      component.toggleOrigin('replicated');
+      select(fixture, { origin: ['replicated'] });
       expect(component.statusTotals()).toEqual({ total: 4, counts: [0, 1, 0, 1, 2] });
       expect(component.segments().map(segment => segment.count)).toEqual([0, 1, 0, 1, 2]);
       expect(component.kpis()).toEqual(kpisAll);
-      component.toggleOrigin('new');
+      select(fixture, { origin: ['new'] });
       expect(component.statusTotals()).toEqual({ total: 5, counts: [1, 3, 1, 0] });
       expect(component.kpis()).toEqual(kpisAll);
-    });
-
-    it('3: status and origin compose, and clearFilters() clears both', async () => {
-      centerResults = mixedResults();
-      const component = (await create()).componentInstance;
-      component.toggleStatus(5);
-      component.toggleOrigin('new');
-      expect(component.selectedStatus()).toBe(5);
-      expect(component.origin()).toBe('new');
-      expect(component.activeFilterLabel()).toBe('New · Pending review');
-      component.toggleOrigin('replicated');
-      component.toggleStatus(6);
-      expect(component.origin()).toBe('replicated');
-      expect(component.selectedStatus()).toBe(6);
-      component.clearFilters();
-      expect(component.origin()).toBe('all');
-      expect(component.selectedStatus()).toBeNull();
-      expect(component.activeFilterLabel()).toBeNull();
-    });
-
-    it('4: toggleOrigin("new") twice returns to "all"', async () => {
-      const component = (await create()).componentInstance;
-      component.toggleOrigin('new');
-      expect(component.origin()).toBe('new');
-      component.toggleOrigin('new');
-      expect(component.origin()).toBe('all');
-    });
-
-    it('5: the Results Center link is hidden under an origin filter and shown under All + a status', async () => {
-      const component = (await create()).componentInstance;
-      expect(component.showResultsCenterLink()).toBe(false);
-      component.toggleStatus(5);
-      expect(component.showResultsCenterLink()).toBe(true);
-      component.toggleOrigin('new');
-      expect(component.showResultsCenterLink()).toBe(false);
-      component.toggleOrigin('new');
-      expect(component.showResultsCenterLink()).toBe(true);
     });
 
     it('6: a Center with only W1/W2 rows adds nothing to the figures', async () => {
@@ -256,10 +216,10 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       expect(component.kpis()).toEqual({ bilateral: 9, bilateralNew: 5, bilateralReplicated: 4 });
     });
 
-    it('7: under origin New, retryFailedCenters() recovers a Center with only its new W3 rows, one request', async () => {
+    it('7: under selection origin New, retryFailedCenters() recovers a Center with only its new W3 rows, one request', async () => {
       centerResults = jest.fn((code: string) => (code === 'CENTER-13' ? throwError(() => new Error('503')) : of({ response: mixed[code] })));
-      const component = (await create()).componentInstance;
-      component.toggleOrigin('new');
+      const fixture = await create({ selection: selOf({ origin: ['new'] }) });
+      const component = fixture.componentInstance;
       expect(component.statusTotals().total).toBe(3);
       centerResults.mockClear();
       centerResults.mockImplementation(() => of({ response: mixed['CENTER-13'] }));
@@ -305,7 +265,7 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       centerResults = jest.fn((code: string) => of({ response: mixed[code] ?? [] }));
     });
 
-    it('1: the card renders total, New and Replicated; clicking Replicated flips aria-pressed and changes the tile counts', async () => {
+    it('1: the card renders total, New and Replicated; selecting Replicated presses its button and changes the tile counts, not the card', async () => {
       const fixture = await create();
       const root = fixture.nativeElement as HTMLElement;
       expect(text(root, 'kpi-bilateral')).toBe('9');
@@ -315,8 +275,7 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       expect(replicated().getAttribute('aria-pressed')).toBe('false');
       const tileCount = () => text(root, 'status-tile-5');
       const before = tileCount();
-      replicated().click();
-      fixture.detectChanges();
+      select(fixture, { origin: ['replicated'] });
       expect(replicated().getAttribute('aria-pressed')).toBe('true');
       expect(tileCount()).not.toBe(before);
       expect(text(root, 'kpi-bilateral')).toBe('9');
@@ -327,22 +286,6 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       const root = (await create()).nativeElement as HTMLElement;
       expect(root.querySelector('[data-testid="origin-new"]')?.tagName).toBe('BUTTON');
       expect(root.querySelector('[data-testid="origin-replicated"]')?.tagName).toBe('BUTTON');
-    });
-
-    it('3: with both filters the strip reads "New · Pending review", the link is absent and Clear filter removes the strip', async () => {
-      const fixture = await create();
-      const root = fixture.nativeElement as HTMLElement;
-      (root.querySelector('[data-testid="origin-new"]') as HTMLButtonElement).click();
-      (root.querySelector('[data-testid="status-tile-5"]') as HTMLButtonElement).click();
-      fixture.detectChanges();
-      const strip = root.querySelector('[data-testid="active-filter"]') as HTMLElement;
-      expect(strip.textContent).toContain('New · Pending review');
-      expect(strip.querySelector('a')).toBeNull();
-      (strip.querySelector('[data-testid="clear-filter"]') as HTMLButtonElement).click();
-      fixture.detectChanges();
-      expect(root.querySelector('[data-testid="active-filter"]')).toBeNull();
-      expect(fixture.componentInstance.origin()).toBe('all');
-      expect(fixture.componentInstance.selectedStatus()).toBeNull();
     });
 
     it('4: the rendered block text has neither "Center Overview shows" nor "same numbers"', async () => {
@@ -383,15 +326,14 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       expect(text(root, 'status-tile-5')).toContain('1');
     });
 
-    it('origin and status filters compose over the deduped rows', async () => {
-      const fixture = await create();
+    it('origin and status selections compose over the deduped rows', async () => {
+      const fixture = await create({ selection: selOf({ origin: ['replicated'] }) });
       const component = fixture.componentInstance;
-      component.toggleOrigin('replicated');
       expect(component.segments().map(segment => segment.count)).toEqual([0, 1, 0, 0]);
-      component.toggleStatus(5);
-      expect(component.activeFilterLabel()).toBe('Replicated · Pending review');
-      component.toggleOrigin('replicated');
-      component.toggleOrigin('new');
+      select(fixture, { origin: ['replicated'], status: ['submitted'] });
+      expect(component.activeFilterLabel()).toBe('Replicated · Submitted / Pending review');
+      expect(component.segments().map(segment => segment.count)).toEqual([0, 0, 1, 0, 0]);
+      select(fixture, { origin: ['new'] });
       expect(component.segments().map(segment => segment.count)).toEqual([1, 0, 1, 0]);
       expect(component.kpis()).toEqual({ bilateral: 3, bilateralNew: 2, bilateralReplicated: 1 });
     });
@@ -564,10 +506,11 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       expect(c.statusTotals().total).toBe(3);
     });
 
-    it('selecting the local origin "replicated" never changes kpis()', async () => {
-      const c = (await create({ selection: sel({ typology: ['output'] }) })).componentInstance;
+    it('selecting the origin "replicated" never changes kpis()', async () => {
+      const fixture = await create({ selection: sel({ typology: ['output'] }) });
+      const c = fixture.componentInstance;
       const before = c.kpis();
-      c.toggleOrigin('replicated');
+      select(fixture, { typology: ['output'], origin: ['replicated'] });
       expect(c.kpis()).toEqual(before);
       expect(c.statusTotals().total).toBe(1);
     });
@@ -633,10 +576,11 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       expect(fixture.nativeElement.querySelector('[data-testid="centers-not-affected"]')).toBeNull();
     });
 
-    it('the local origin refines inside the global selection', async () => {
-      const c = (await create({ selection: sel({ program: ['SP01'] }) })).componentInstance;
+    it('the origin refines inside the global selection', async () => {
+      const fixture = await create({ selection: sel({ program: ['SP01'] }) });
+      const c = fixture.componentInstance;
       expect(c.statusTotals().total).toBe(4);
-      c.toggleOrigin('replicated');
+      select(fixture, { program: ['SP01'], origin: ['replicated'] });
       expect(c.statusTotals().total).toBe(2);
       expect(c.kpis().bilateral).toBe(4);
     });
@@ -693,12 +637,10 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       const fixture = await create();
       const root = fixture.nativeElement as HTMLElement;
       const component = fixture.componentInstance;
-      component.toggleOrigin('new');
-      fixture.detectChanges();
+      select(fixture, { origin: ['new'] });
       expect(tileSum(root)).toBe(8);
       expect(tileSum(root)).toBe(component.kpis().bilateralNew);
-      component.toggleOrigin('replicated');
-      fixture.detectChanges();
+      select(fixture, { origin: ['replicated'] });
       expect(tileSum(root)).toBe(9);
       expect(tileSum(root)).toBe(component.kpis().bilateralReplicated);
     });
@@ -730,34 +672,217 @@ describe('PortfolioCentersBlockComponent (P2-3858, moved by P2-3928)', () => {
       [2, 3, 4].forEach(id => expect(root.querySelector(`[data-testid="status-tile-${id}"]`)).toBeNull());
     });
 
-    it('R-3 AND IT MUST: a selected extra tile stays (count 0, aria-pressed) after a filter empties it', async () => {
+    it('R-3 AND IT MUST: a selected extra tile stays (count 0, aria-pressed) after the origin empties it', async () => {
       serve([...many(2, 4, 1), ...many(3, 1, 0)]);
-      const fixture = await create();
+      const fixture = await create({ selection: selOf({ status: ['discontinued'] }) });
       const root = fixture.nativeElement as HTMLElement;
-      (root.querySelector('[data-testid="status-tile-4"]') as HTMLButtonElement).click();
-      fixture.detectChanges();
-      fixture.componentInstance.toggleOrigin('new');
-      fixture.detectChanges();
+      expect(tileCount(root, 4)).toBe(2);
+      select(fixture, { status: ['discontinued'], origin: ['new'] });
       const tile = root.querySelector('[data-testid="status-tile-4"]') as HTMLButtonElement;
       expect(tile).not.toBeNull();
       expect(tileCount(root, 4)).toBe(0);
       expect(tile.getAttribute('aria-pressed')).toBe('true');
     });
 
-    it('R-4: clicking the Discontinued tile selects it, labels the strip and links with status=4; Editing links status=1', async () => {
+    it('R-4: the Discontinued tile emits the discontinued slot and the Editing tile emits editing; the block links nowhere (PSB-DD-4)', async () => {
       serve([mk(1), mk(4)]);
       const fixture = await create();
       const root = fixture.nativeElement as HTMLElement;
-      const component = fixture.componentInstance;
+      const emitted: unknown[] = [];
+      fixture.componentInstance.toggled.subscribe(event => emitted.push(event));
       (root.querySelector('[data-testid="status-tile-4"]') as HTMLButtonElement).click();
-      fixture.detectChanges();
-      expect(component.selectedStatus()).toBe(4);
-      expect((root.querySelector('[data-testid="status-tile-4"]') as HTMLElement).getAttribute('aria-pressed')).toBe('true');
-      expect(root.querySelector('[data-testid="active-filter"]')?.textContent).toContain('Discontinued');
-      expect(component.resultsCenterParams()).toEqual({ funding: 'bilateral', status: 4 });
       (root.querySelector('[data-testid="status-tile-1"]') as HTMLButtonElement).click();
-      fixture.detectChanges();
-      expect(component.resultsCenterParams()).toEqual({ funding: 'bilateral', status: 1 });
+      expect(emitted).toEqual([
+        { dimension: 'status', value: 'discontinued' },
+        { dimension: 'status', value: 'editing' }
+      ]);
+      expect(root.querySelector('a')).toBeNull();
+    });
+  });
+
+  describe('PSB-T-3: controlled block (PSB-DD-3, PSB-DD-4)', () => {
+    // 10 W3 rows. Status 1: 2 new. Status 3: 1 replicated. Status 5: 3 new + 1 replicated. Status 6: 1 new + 1 replicated. Status 7: 1 new.
+    // New = 7, replicated = 3. Tile 3 has no New row, so it reads 0 under origin New.
+    let nextId = 1;
+    const mk = (status_id: number, is_replicated: number) => ({ id: nextId++, status_id, source: 'API', submitter: 'SP01', is_replicated });
+    const rowsOf = (status_id: number, news: number, replicated: number) => [
+      ...Array.from({ length: news }, () => mk(status_id, 0)),
+      ...Array.from({ length: replicated }, () => mk(status_id, 1))
+    ];
+    const serve = () => {
+      nextId = 1;
+      const all = [...rowsOf(1, 2, 0), ...rowsOf(3, 0, 1), ...rowsOf(5, 3, 1), ...rowsOf(6, 1, 1), ...rowsOf(7, 1, 0)];
+      centerResults = jest.fn((code: string) => of({ response: code === 'CENTER-10' ? all : [] }));
+    };
+    const el = (root: HTMLElement, testId: string) => root.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
+    const tile = (root: HTMLElement, id: number) => el(root, `status-tile-${id}`) as HTMLButtonElement | null;
+    const tileCount = (root: HTMLElement, id: number) => Number(tile(root, id)?.querySelector('.pr-figure-sm')?.textContent?.trim());
+    const counts = (fixture: { componentInstance: PortfolioCentersBlockComponent }) => fixture.componentInstance.segments().map(segment => [segment.id, segment.count]);
+
+    beforeEach(serve);
+
+    it('(a) selection status={submitted} presses tiles 3 and 5, and keeps tile 3 rendered at count 0', async () => {
+      const fixture = await create({ selection: selOf({ status: ['submitted'] }) });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(tile(root, 3)?.getAttribute('aria-pressed')).toBe('true');
+      expect(tile(root, 5)?.getAttribute('aria-pressed')).toBe('true');
+      expect(tile(root, 1)?.getAttribute('aria-pressed')).toBe('false');
+      expect(tile(root, 6)?.getAttribute('aria-pressed')).toBe('false');
+
+      select(fixture, { status: ['submitted'], origin: ['new'] });
+      expect(tileCount(root, 3)).toBe(0);
+      expect(tile(root, 3)).not.toBeNull();
+      expect(tile(root, 3)?.getAttribute('aria-pressed')).toBe('true');
+      expect(tile(root, 5)?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('(b) a Status selection never shrinks the donut and tiles: the counts equal the ones with no status', async () => {
+      const without = await create();
+      const baseline = counts(without);
+      TestBed.resetTestingModule();
+      const fixture = await create({ selection: selOf({ status: ['submitted'] }) });
+      expect(baseline).toEqual([[1, 2], [3, 1], [5, 4], [6, 2], [7, 1]]);
+      expect(counts(fixture)).toEqual(baseline);
+      expect(tileCount(fixture.nativeElement, 1)).toBe(2);
+      expect(fixture.componentInstance.statusTotals().total).toBe(10);
+    });
+
+    it('(c) selection origin={new}: tile counts are the New-only counts, the card keeps both origin counts', async () => {
+      const fixture = await create({ selection: selOf({ origin: ['new'] }) });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(counts(fixture)).toEqual([[1, 2], [5, 3], [6, 1], [7, 1]]);
+      expect(fixture.componentInstance.statusTotals().total).toBe(7);
+      expect(el(root, 'origin-new')?.getAttribute('aria-pressed')).toBe('true');
+      expect(el(root, 'origin-replicated')?.getAttribute('aria-pressed')).toBe('false');
+      expect(el(root, 'origin-new-count')?.textContent?.trim()).toBe('7');
+      expect(el(root, 'origin-replicated-count')?.textContent?.trim()).toBe('3');
+      expect(el(root, 'kpi-bilateral')?.textContent?.trim()).toBe('10');
+    });
+
+    it('both origins selected: both buttons pressed and the tiles are not narrowed (effective origin is "all")', async () => {
+      const fixture = await create({ selection: selOf({ origin: ['new', 'replicated'] }) });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(el(root, 'origin-new')?.getAttribute('aria-pressed')).toBe('true');
+      expect(el(root, 'origin-replicated')?.getAttribute('aria-pressed')).toBe('true');
+      expect(fixture.componentInstance.statusTotals().total).toBe(10);
+    });
+
+    it('the KPI card honours a Status selection (it is the origin control, not the status one)', async () => {
+      const fixture = await create({ selection: selOf({ status: ['submitted'] }) });
+      expect(fixture.componentInstance.kpis()).toEqual({ bilateral: 5, bilateralNew: 3, bilateralReplicated: 2 });
+    });
+
+    it('(d) a tile emits its slot key, the other controls emit their fixed keys, and Clear emits once', async () => {
+      const fixture = await create();
+      const root = fixture.nativeElement as HTMLElement;
+      const toggled: unknown[] = [];
+      const cleared = jest.fn();
+      fixture.componentInstance.toggled.subscribe(event => toggled.push(event));
+      fixture.componentInstance.cleared.subscribe(cleared);
+
+      tile(root, 5)!.click();
+      expect(toggled).toEqual([{ dimension: 'status', value: 'submitted' }]);
+      tile(root, 3)!.click();
+      expect(toggled[1]).toEqual({ dimension: 'status', value: 'submitted' });
+      (el(root, 'origin-replicated') as HTMLButtonElement).click();
+      expect(toggled[2]).toEqual({ dimension: 'origin', value: 'replicated' });
+      (el(root, 'origin-new') as HTMLButtonElement).click();
+      expect(toggled[3]).toEqual({ dimension: 'origin', value: 'new' });
+      fixture.componentInstance.onChartClick({ data: { statusId: 6 } });
+      expect(toggled[4]).toEqual({ dimension: 'status', value: 'approved' });
+      fixture.componentInstance.onChartClick({ seriesId: 'status-7' });
+      expect(toggled).toHaveLength(5);
+
+      select(fixture, { origin: ['new'] });
+      (el(root, 'clear-filter') as HTMLButtonElement).click();
+      expect(cleared).toHaveBeenCalledTimes(1);
+    });
+
+    it('(e) interactive=false: origin buttons and tiles are disabled, and nothing is emitted by a click, the donut or Clear', async () => {
+      const fixture = await create({ interactive: false, selection: selOf({ origin: ['new'] }) });
+      const root = fixture.nativeElement as HTMLElement;
+      const toggled = jest.fn();
+      const cleared = jest.fn();
+      fixture.componentInstance.toggled.subscribe(toggled);
+      fixture.componentInstance.cleared.subscribe(cleared);
+
+      const controls = [el(root, 'origin-new'), el(root, 'origin-replicated'), ...Array.from(root.querySelectorAll('[data-testid^="status-tile-"]')), el(root, 'clear-filter')] as HTMLButtonElement[];
+      expect(controls.length).toBeGreaterThan(5);
+      controls.forEach(button => {
+        expect(button.disabled).toBe(true);
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+        button.click();
+      });
+      fixture.componentInstance.onChartClick({ data: { statusId: 6 } });
+      expect(toggled).not.toHaveBeenCalled();
+      expect(cleared).not.toHaveBeenCalled();
+    });
+
+    it('interactive (the default) leaves the controls enabled with aria-disabled false', async () => {
+      const root = (await create()).nativeElement as HTMLElement;
+      const buttons = [el(root, 'origin-new'), tile(root, 5)] as HTMLButtonElement[];
+      buttons.forEach(button => {
+        expect(button.disabled).toBe(false);
+        expect(button.getAttribute('aria-disabled')).toBe('false');
+      });
+    });
+
+    it('(f) origin active: the KPI card says "Not affected by: Origin"; with no origin it does not', async () => {
+      const fixture = await create();
+      const root = fixture.nativeElement as HTMLElement;
+      const hint = () => root.querySelector('[data-testid="centers-kpis"] [data-testid="centers-not-affected"]');
+      expect(hint()).toBeNull();
+      select(fixture, { origin: ['replicated'] });
+      expect(hint()?.textContent?.trim()).toBe('Not affected by: Origin');
+      expect(fixture.componentInstance.cardNotAffectedText()).toBe('Not affected by: Origin');
+      select(fixture, { status: ['approved'] });
+      expect(hint()).toBeNull();
+    });
+
+    it('(g) no element in the block links to the Results Center', async () => {
+      const fixture = await create({ selection: selOf({ status: ['submitted'], origin: ['new'] }) });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('a')).toBeNull();
+      expect(root.querySelector('[routerlink], [ng-reflect-router-link]')).toBeNull();
+      expect(root.innerHTML).not.toContain('/result/results-outlet');
+      expect(root.textContent).not.toContain('View in Results Center');
+    });
+
+    it('(h) status={submitted, approved}: the strip lists both slot labels and the donut highlights ids 3, 5 and 6', async () => {
+      const fixture = await create({ selection: selOf({ status: ['approved', 'submitted'] }) });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(el(root, 'active-filter')?.textContent).toContain('Submitted / Pending review · Approved');
+      const data = (fixture.componentInstance.donutOption() as any).series[0].data as { statusId: number; itemStyle: { opacity: number } }[];
+      expect(data.filter(slice => slice.itemStyle.opacity === 1).map(slice => slice.statusId)).toEqual([3, 5, 6]);
+      expect(data.filter(slice => slice.itemStyle.opacity < 1).map(slice => slice.statusId)).toEqual([1, 7]);
+    });
+
+    it('the strip reads origin first, then the slot labels, and is absent with an empty selection', async () => {
+      const fixture = await create();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(el(root, 'active-filter')).toBeNull();
+      expect(fixture.componentInstance.activeFilterLabel()).toBeNull();
+      select(fixture, { origin: ['new'], status: ['submitted'] });
+      expect(fixture.componentInstance.activeFilterLabel()).toBe('New · Submitted / Pending review');
+      expect(el(root, 'active-filter')?.textContent).toContain('New · Submitted / Pending review');
+    });
+
+    it('with an empty selection nothing is pressed and the donut has no faded slice (parity)', async () => {
+      const fixture = await create();
+      const root = fixture.nativeElement as HTMLElement;
+      root.querySelectorAll('button[data-testid^="status-tile-"], button[data-testid^="origin-"]').forEach(button => expect(button.getAttribute('aria-pressed')).toBe('false'));
+      const data = (fixture.componentInstance.donutOption() as any).series[0].data as { itemStyle: { opacity: number } }[];
+      expect(data.every(slice => slice.itemStyle.opacity === 1)).toBe(true);
+    });
+
+    it('the typed outputs of the block only ever carry the fixed keys', async () => {
+      const fixture = await create();
+      const root = fixture.nativeElement as HTMLElement;
+      const toggled: { dimension: string; value: string }[] = [];
+      fixture.componentInstance.toggled.subscribe(event => toggled.push(event));
+      root.querySelectorAll<HTMLButtonElement>('[data-testid^="status-tile-"], [data-testid="origin-new"], [data-testid="origin-replicated"]').forEach(button => button.click());
+      expect(toggled.filter(event => event.dimension === 'status').map(event => event.value)).toEqual(expect.arrayContaining(['editing', 'submitted', 'approved', 'rejected']));
+      toggled.forEach(event => expect(['new', 'replicated', 'editing', 'in-qa', 'submitted', 'approved', 'rejected', 'discontinued']).toContain(event.value));
     });
   });
 });
