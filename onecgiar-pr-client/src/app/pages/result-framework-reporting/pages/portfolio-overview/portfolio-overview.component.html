@@ -352,7 +352,10 @@
       [dimensionIndex]="data.dimensionIndex()"
       [dimensionsVersionId]="centersDimensionsVersionId()"
       [deckW3Total]="centersDeckW3Total()"
-      [deckVersionId]="data.versionId()" />
+      [deckVersionId]="data.versionId()"
+      [interactive]="hasFigures()"
+      (toggled)="onCentersToggled($event)"
+      (cleared)="onCentersCleared()" />
 
     <!-- ── W3/Bilateral projects (WPS-T-5): last section, own data path. Under !loading() but OUTSIDE hasFigures() (WPS-DD-7); no page skeleton (JD-10). ── -->
     @if (!data.loading()) {

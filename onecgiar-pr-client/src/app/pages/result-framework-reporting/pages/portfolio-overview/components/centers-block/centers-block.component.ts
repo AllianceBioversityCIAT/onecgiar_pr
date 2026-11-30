@@ -1,6 +1,5 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
 import { HlmSeparatorImports } from '@spartan/separator';
 import { take } from 'rxjs';
 import { PrVizChartComponent } from '../../../../../../shared/components/pr-viz-chart/pr-viz-chart.component';
@@ -22,8 +21,20 @@ import {
   statusIdFromChartEvent
 } from './centers-block.charts';
 import { BilateralCenterResult } from '../../../../../bilateral/services/bilateral-center-result.interface';
-import { DimensionIndex, EMPTY_SELECTION, PortfolioFilterSelection, isActive, notAffectedBy } from '../../services/portfolio-filters';
-import { CENTER_BASE_STATUS_IDS, CENTER_STATUS_IDS, CenterOrigin, applyGlobal, buildCenterRow, byOrigin, dedupeById, hasLeadProgram, isW3Row, originCounts } from './centers-block.aggregate';
+import { DimensionIndex, EMPTY_SELECTION, ORIGIN_OPTIONS, PortfolioFilterSelection, RowOrigin, isActive, notAffectedBy, statusSlotLabel } from '../../services/portfolio-filters';
+import { PORTFOLIO_STATUS_SLOTS, resolveStatusSlot } from '../../services/portfolio-status-slot';
+import type { RawResult } from '../../services/portfolio-overview.service';
+import {
+  CENTER_BASE_STATUS_IDS,
+  CENTER_STATUS_IDS,
+  GlobalMode,
+  applyGlobal,
+  buildCenterRow,
+  dedupeById,
+  hasLeadProgram,
+  isW3Row,
+  originCounts
+} from './centers-block.aggregate';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -43,15 +54,26 @@ function resolveCssColor(value: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() || value;
 }
 
+/** What a press of the block asks the page to toggle (PSB-DD-3). Values are fixed keys: `new` / `replicated`, or a status slot key. */
+export interface CentersBlockToggle {
+  dimension: 'origin' | 'status';
+  value: string;
+}
+
+/** The slot a tile id belongs to (PSB section 5, "Tile to slot"); total over the tile ids. */
+const slotOfStatusId = (statusId: number): string => resolveStatusSlot({ status_id: statusId } as RawResult);
+
 /**
  * P2-3928 — the CGIAR Centers (W3/Bilateral) block of the Portfolio overview. Built for P2-3858 as Admin ›
  * All P/As and Centers; moved here as one more section (Ángel, 7-Oct-2026: "La respuesta son las 3") with
  * the same figures and presentation: the KPI card and status donut + tiles, for the open P25 reporting phase.
  * Read-only: it only issues GETs. Admin-only because its host route (`portfolio-overview`) carries `CheckAdminGuard`.
+ * PSB-DD-3: controlled. The page owns the Status and Origin selection; the block shows it (`selection`) and reports presses
+ * (`toggled`, `cleared`). Its donut and tiles ignore the Status and Origin they control; its KPI card ignores the Origin.
  */
 @Component({
   selector: 'app-portfolio-centers-block',
-  imports: [RouterLink, PrVizChartComponent, HlmSeparatorImports],
+  imports: [PrVizChartComponent, HlmSeparatorImports],
   templateUrl: './centers-block.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -70,6 +92,11 @@ export class PortfolioCentersBlockComponent {
   /** V-1 gate: the deck's W3/Bilateral total (same selection) and the version it was read for; null while the deck cannot say. */
   readonly deckW3Total = input<number | null>(null);
   readonly deckVersionId = input<number | null>(null);
+  /** False while the page has no figures to filter (page `hasFigures()`): the controls render disabled and nothing is emitted. */
+  readonly interactive = input<boolean>(true);
+
+  readonly toggled = output<CentersBlockToggle>();
+  readonly cleared = output<void>();
 
   readonly phase = signal<Phases | null>(null);
   readonly phaseResolved = signal(false);
@@ -77,15 +104,22 @@ export class PortfolioCentersBlockComponent {
 
   readonly centersListState = signal<LoadState>('loading');
   readonly centerRows = signal<CenterRowState[]>([]);
-  /** PCA-R-4: every loaded Center's W3 rows under the global selection, one row per result (a shared result counts once). */
-  private readonly distinctRows = computed(() => dedupeById(this.globalCenters().flatMap(center => center.w3Rows)));
-  /** Status counts of the distinct rows of the selected origin (CNR-3), for the donut and the tiles. */
-  private readonly statusRow = computed(() => buildCenterRow('all', '', byOrigin(this.distinctRows(), this.origin())));
-  /** CBT-R-3 / DD-3: the base tiles always; Quality Assessed / Submitted / Discontinued when their count is > 0 or they are selected. Deck order. */
+  /** Status slots of the page selection (PSB-DD-3): the tiles and the donut read their pressed state from here. */
+  readonly selectedSlots = computed<ReadonlySet<string>>(() => this.selection().status);
+  /** PCA-R-4: the rows of the donut + tiles, one per result (a shared result counts once): the selection minus Status and Origin, then the effective origin. */
+  private readonly distinctTileRows = computed(() => dedupeById(this.scopedCenters('tiles').flatMap(center => center.w3Rows)));
+  /** PCA-R-4: the rows of the KPI card, one per result: the selection minus Origin (CNR-DD-4: the card is the Origin control). */
+  private readonly distinctCardRows = computed(() => dedupeById(this.scopedCenters('card').flatMap(center => center.w3Rows)));
+  /** Status counts of the donut + tiles rows (CNR-3). */
+  private readonly statusRow = computed(() => buildCenterRow('all', '', this.distinctTileRows()));
+  /** True when the tile of this status id belongs to a selected slot (`submitted` presses tiles 3 and 5). */
+  isSlotSelected(statusId: number): boolean {
+    return this.selectedSlots().has(slotOfStatusId(statusId));
+  }
+  /** CBT-R-3 / DD-3 / PSB-DD-3: the base tiles always; the others when their count is > 0 or their slot is selected. Deck order. */
   readonly visibleStatusIds = computed<number[]>(() => {
     const counts = this.statusRow().counts;
-    const selected = this.selectedStatus();
-    return CENTER_STATUS_IDS.filter((id, index) => CENTER_BASE_STATUS_IDS.includes(id) || counts[index] > 0 || id === selected);
+    return CENTER_STATUS_IDS.filter((id, index) => CENTER_BASE_STATUS_IDS.includes(id) || counts[index] > 0 || this.isSlotSelected(id));
   });
   /** Counts of the visible ids, in the same order (`buildSegments` pairs by index); `total` is the distinct row count, so the counts add up to it. */
   readonly statusTotals = computed(() => {
@@ -122,18 +156,15 @@ export class PortfolioCentersBlockComponent {
     const codes = this.selection().center;
     return codes.size > 0 ? this.centerRows().filter(center => codes.has(center.code)) : this.centerRows();
   });
-  /** Loaded Centers with their W3 rows under the global selection, before origin and status tile (DD-9). */
-  private readonly globalCenters = computed(() => {
+  /** Loaded Centers with their W3 rows under the global selection, for the figures of `mode` (DD-9, PSB-DD-3). */
+  private scopedCenters(mode: GlobalMode) {
     const selection = this.selection();
     const index = this.dimensionIndex();
     const honoursProject = this.honoursProject();
     return this.visibleCenterRows()
       .filter((center): center is CenterRowState & { w3Rows: BilateralCenterResult[] } => center.w3Rows !== null)
-      .map(center => ({ ...center, w3Rows: applyGlobal(center.w3Rows, selection, index, honoursProject) }));
-  });
-
-  readonly selectedStatus = signal<number | null>(null);
-  readonly origin = signal<CenterOrigin>('all');
+      .map(center => ({ ...center, w3Rows: applyGlobal(center.w3Rows, selection, index, honoursProject, mode) }));
+  }
 
   /** Status columns with the colour the charts paint. */
   readonly columns = computed<StatusColumn[]>(() =>
@@ -144,63 +175,57 @@ export class PortfolioCentersBlockComponent {
   private readonly donutPalette = computed(() => DONUT_PALETTE_TOKENS.map(token => resolveCssColor(`var(${token})`)));
 
   readonly activeState = computed<LoadState>(() =>
-    this.centersListState() === 'ready' && this.centersLoading() && !this.globalCenters().length ? 'loading' : this.centersListState()
+    this.centersListState() === 'ready' && this.centersLoading() && !this.scopedCenters('card').length ? 'loading' : this.centersListState()
   );
   readonly segments = computed(() => buildSegments(this.tileColumns(), this.statusTotals()));
 
-  /** CNR-DD-4: the KPI card reads ALL distinct W3 rows under the global selection, whatever the origin filter says. */
+  /** CNR-DD-4: the KPI card reads the distinct W3 rows under the global selection, whatever the origin says (it honours Status, PSB-DD-3). */
   readonly kpis = computed(() => {
-    const counts = originCounts(this.distinctRows());
+    const counts = originCounts(this.distinctCardRows());
     return { bilateral: counts.total, bilateralNew: counts.new, bilateralReplicated: counts.replicated };
   });
 
-  readonly donutOption = computed(() => buildStatusDonutOption(this.segments(), this.statusTotals().total, this.selectedStatus(), this.donutPalette()));
+  readonly donutOption = computed(() => buildStatusDonutOption(this.segments(), this.statusTotals().total, this.highlightedIds(), this.donutPalette()));
   readonly donutTable = computed(() => buildSegmentsTable(this.copy.statusTitle, this.segments()));
-  readonly selectedLabel = computed(() => {
-    const id = this.selectedStatus();
-    return id === null ? null : resultStatusLabel(id);
-  });
+  /** Every tile id whose slot is selected: the donut keeps these slices at full strength and fades the rest. */
+  private readonly highlightedIds = computed<ReadonlySet<number>>(() => new Set(CENTER_STATUS_IDS.filter(id => this.isSlotSelected(id))));
+  /** PSB-R-5 (JD-2): the Origin is the card's own control, so an active Origin selection does not narrow the card; it says so. */
+  readonly cardNotAffectedText = computed(() => (isActive(this.selection(), 'origin') ? this.copy.cardNotAffected : ''));
 
   /** Tile / dot colour of a status: the Portfolio overview's tile set. Bars use STATUS_CHART_TOKEN. */
   statusDot(statusId: number): string {
     return `var(${STATUS_TILE_TOKEN[statusId] ?? '--pr-text-subtle'})`;
   }
 
-  toggleStatus(statusId: number): void {
-    this.selectedStatus.update(current => (current === statusId ? null : statusId));
-  }
-
-  /** Selects an origin, or goes back to 'all' when it is already selected. Never touches the status (CNR-4). */
-  toggleOrigin(origin: CenterOrigin): void {
-    this.origin.update(current => (current === origin ? 'all' : origin));
-  }
-
-  clearFilters(): void {
-    this.selectedStatus.set(null);
-    this.origin.set('all');
-  }
-
-  /** Origin label and status label joined; null when neither filter is set. */
+  /** Origin labels, then the slot labels, joined; null when neither Origin nor Status is selected. */
   readonly activeFilterLabel = computed<string | null>(() => {
-    const origin = this.origin();
-    const parts = [origin === 'new' ? this.copy.originNew : origin === 'replicated' ? this.copy.originReplicated : null, this.selectedLabel()].filter(
-      (part): part is string => !!part
-    );
+    const { origin, status } = this.selection();
+    const origins = ORIGIN_OPTIONS.filter(value => origin.has(value)).map(value => (value === 'new' ? this.copy.originNew : this.copy.originReplicated));
+    const slots = PORTFOLIO_STATUS_SLOTS.filter(slot => status.has(slot.key)).map(slot => statusSlotLabel(slot.key));
+    const parts = [...origins, ...slots];
     return parts.length ? parts.join(this.copy.filterSeparator) : null;
   });
 
-  /** CNR-7: Results Center cannot filter by origin, so the link only exists when the origin is 'all'. */
-  readonly showResultsCenterLink = computed(() => this.selectedStatus() !== null && this.origin() === 'all');
+  /** A press of a tile asks the page to toggle the tile's slot (the page writes the selection, PSB-DD-3). */
+  pressTile(statusId: number): void {
+    this.emitToggle('status', slotOfStatusId(statusId));
+  }
+
+  pressOrigin(origin: RowOrigin): void {
+    this.emitToggle('origin', origin);
+  }
+
+  pressClear(): void {
+    if (this.interactive()) this.cleared.emit();
+  }
 
   onChartClick(event: unknown): void {
     const id = statusIdFromChartEvent(event as any);
-    if (id !== null) this.toggleStatus(id);
+    if (id !== null) this.pressTile(id);
   }
 
-  /** The Results Center reads `?status=` (results-list.component); `funding=bilateral` keeps it on W3/Bilateral results (CNR-7). */
-  resultsCenterParams(): Record<string, number | string> {
-    const id = this.selectedStatus();
-    return id === null ? {} : { funding: 'bilateral', status: id };
+  private emitToggle(dimension: CentersBlockToggle['dimension'], value: string): void {
+    if (this.interactive()) this.toggled.emit({ dimension, value });
   }
 
   constructor() {

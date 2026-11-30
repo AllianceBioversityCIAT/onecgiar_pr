@@ -66,11 +66,11 @@ export function buildSegments(columns: readonly StatusColumn[], totals: { total:
 const TOOLTIP_BASE = { confine: true, textStyle: { fontSize: 12 } };
 const FADED = 0.28;
 
-/** Donut of the status split. With a selected status the other slices fade, as in the Portfolio overview. */
+/** Donut of the status split. With a set of selected status ids (PSB-DD-3: every id of a selected slot) the other slices fade, as in the Portfolio overview. */
 export function buildStatusDonutOption(
   segments: readonly StatusSegment[],
   total: number,
-  selected: number | null,
+  selected: ReadonlySet<number>,
   palette: readonly string[] = []
 ): EChartsOption {
   return {
@@ -102,7 +102,7 @@ export function buildStatusDonutOption(
           statusId: segment.id,
           itemStyle: {
             color: palette.length ? palette[index % palette.length] : segment.color,
-            opacity: selected === null || selected === segment.id ? 1 : FADED
+            opacity: selected.size === 0 || selected.has(segment.id) ? 1 : FADED
           }
         }))
       }
