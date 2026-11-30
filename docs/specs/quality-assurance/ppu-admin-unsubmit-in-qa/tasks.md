@@ -6,7 +6,7 @@
 - **Linked spec:** `requirements.md` + `design.md` (r2, `judgment.md` APPROVED) in this folder
 - **Owner / driver:** Santi (business). Implementation: PRMS back + front
 - **Status:** `not-started`
-- **Budget (design § 12):** 7 tasks · ~480 LOC · 8 review rounds. Tripwire: 9 tasks, ~650 LOC, 11 rounds.
+- **Budget (design § 12):** 7 tasks · ~480 LOC · 8 review rounds. Tripwire: 9 tasks, ~650 LOC (re-baselined to ~1,200 on 2026-11-30, see `design.md` § 12), 11 rounds.
 - **Branch:** own branch from `staging` (per root `AGENTS.md`); never on `qa-development-2026-ss` with its uncommitted portfolio-overview work.
 
 ## 2. Pre-flight checklist
@@ -94,7 +94,7 @@
 - **Estimate:** M
 - **Design route:** existing screens, no visual change · `angular-developer`
 - **Review:** full — lock shared by W1/W2 and IPSR
-- **Tests:** util: (In QA, admin) → false; (In QA, non-admin) → true; (In QA, arg missing) → true. Services: role refresh resolved **deferred** (not synchronous) with admin → `readOnly` ends false; with non-admin → ends true; admin on a closed phase → stays read-only.
+- **Tests:** util: (In QA, admin) → false; (In QA, non-admin) → true; (In QA, arg missing) → true. Services: role refresh resolved **deferred** (not synchronous) with admin → `readOnly` ends false; with non-admin → ends true; non-admin on a closed phase → stays read-only; admin on a closed phase is unchanged (editable, existing rule). *(Amended 2026-11-30, user decision: spec tension found in execution.)*
 - **Verification:**
   - **Falsifier:** make the re-apply read `isAdmin` before awaiting the refresh → deferred admin case ends read-only → red.
   - **Red run:** `npx jest src/app/shared/utils/qa-review-lock.util.spec.ts src/app/shared/services` — predicted — greenfield artifact (observed in PAU-T-4)

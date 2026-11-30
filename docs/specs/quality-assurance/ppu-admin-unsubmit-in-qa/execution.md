@@ -167,3 +167,10 @@ Cause: the tests run larger than estimated. PAU-T-4 alone is +345 lines, of whic
 Projection: PAU-T-2 and PAU-T-3 (both size M, server, with specs on both unsubmit paths and the guard) likely add 300–450 lines, for a final total of about 1,000–1,150. PAU-T-7 is manual.
 
 Status: **stopped for the user** (budget tripwire; the user's "continue to the end" covers routine gates only). PAU-T-2 and PAU-T-3 have not started.
+
+**User decision (2026-11-30):** "Seguir con T-2 y T-3". The LOC overrun is accepted and the tripwire re-baselined to ~1,200 (`design.md` § 12, `tasks.md` § 1).
+
+**User decision on the PAU-T-4 spec tension (2026-11-30):** "Corregir la spec". Execute-time spec edits (they record the existing rule; no approved requirement changes meaning):
+- `tasks.md` PAU-T-4 Tests: "non-admin on a closed phase → stays read-only; admin on a closed phase is unchanged (editable, existing rule)".
+- `design.md` § 8 DD-8: the parenthetical now reads "discontinued, AVISA; the closed phase keeps its existing admin rule".
+- Carried to the next Reviewer brief as a named conformance check.
