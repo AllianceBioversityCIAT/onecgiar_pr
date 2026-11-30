@@ -138,33 +138,24 @@ export class ApiService {
       const roleCheck = this.rolesSE.validateReadOnly(response);
       this.dataControlSE.currentResult = response;
       this.dataControlSE.currentResultSignal.set(response);
-      const is_phase_open = response?.is_phase_open;
-
-      switch (is_phase_open) {
-        case 0:
-          this.rolesSE.readOnly = !this.rolesSE.isAdmin;
-          break;
-
-        case 1: {
-          if (this.dataControlSE.currentResult.status_id !== '1' && !this.rolesSE.isAdmin) this.rolesSE.readOnly = true;
-          const rt = Number(response?.result_type_id);
-          if (response?.is_discontinued && rt !== 7 && rt !== 2) {
-            this.rolesSE.readOnly = response?.is_discontinued;
-          }
-          break;
-        }
-      }
+      this.applyIpsrReadOnlyLock(response);
 
       // QA review lock: Innovation Packages enter QA too (the QA feed counts the IPSR versions of the
-      // year), and the server refuses their saves while QA holds them. Admins included.
+      // year), and the server refuses their saves while QA holds them, except to a global admin
+      // (PAU-R-4 / DD-7).
+      // `validateReadOnly` is async (it re-reads the roles over HTTP) and, for an admin or a member,
+      // ends by writing `readOnly = false` AFTER the first apply, which would undo the lock for a
+      // non-admin; and the first apply may have run with a stale / not-yet-known admin flag, which
+      // would leave an admin locked. So the lock is re-applied once the roles refresh settles, while
+      // this package is still the open one (same pattern as `CurrentResultService` for W1/W2).
       if (isResultLockedByQaReview(response)) {
-        this.rolesSE.readOnly = true;
-        // `validateReadOnly` is async (it re-reads the roles over HTTP) and, for an admin or a member,
-        // ends by writing `readOnly = false` AFTER this line, which would undo the lock. Re-apply it once
-        // the roles refresh settles, while this package is still the open one (same pattern as
-        // `CurrentResultService.applyResultLock` for W1/W2).
         Promise.resolve(roleCheck).then(() => {
-          if (this.ipsrDataControlSE.detailData === response) this.rolesSE.readOnly = true;
+          if (this.ipsrDataControlSE.detailData !== response) return;
+          // DD-8: `isAdmin` is read HERE, after the refresh, never before awaiting it. An admin gets
+          // `readOnly = false` first and the rules that still apply to everyone (closed phase,
+          // discontinued) run on top; a non-admin keeps the lock.
+          if (this.rolesSE.isAdmin) this.rolesSE.readOnly = false;
+          this.applyIpsrReadOnlyLock(response);
         });
       }
 
@@ -173,6 +164,28 @@ export class ApiService {
       this.ipsrDataControlSE.detailData = response;
       onDetailLoaded?.();
     });
+  }
+
+  /** Phase / status / discontinued / QA read-only lock for the open Innovation Package detail. */
+  private applyIpsrReadOnlyLock(response: any): void {
+    switch (response?.is_phase_open) {
+      case 0:
+        this.rolesSE.readOnly = !this.rolesSE.isAdmin;
+        break;
+
+      case 1: {
+        if (response.status_id !== '1' && !this.rolesSE.isAdmin) this.rolesSE.readOnly = true;
+        const rt = Number(response?.result_type_id);
+        if (response?.is_discontinued && rt !== 7 && rt !== 2) {
+          this.rolesSE.readOnly = response?.is_discontinued;
+        }
+        break;
+      }
+    }
+
+    if (isResultLockedByQaReview(response, this.rolesSE.isAdmin)) {
+      this.rolesSE.readOnly = true;
+    }
   }
 
   clearAll() {

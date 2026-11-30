@@ -423,8 +423,8 @@ describe('ApiService', () => {
       expect(rolesServiceSpy.readOnly).toBe(true);
     });
 
-    it('QA review lock: an admin gets the Innovation Package read-only while QA holds it', () => {
-      rolesServiceSpy.isAdmin = true;
+    it('QA review lock: a non-admin gets the Innovation Package read-only while QA holds it', () => {
+      rolesServiceSpy.isAdmin = false;
       rolesServiceSpy.readOnly = false;
       resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(
         of({
@@ -443,40 +443,114 @@ describe('ApiService', () => {
       expect(rolesServiceSpy.readOnly).toBe(true);
     });
 
-    it('QA review lock: the lock survives the roles refresh that resolves after the detail loads', async () => {
-      rolesServiceSpy.isAdmin = true;
-      rolesServiceSpy.readOnly = false;
-      let resolveRoles: () => void = () => undefined;
-      rolesServiceSpy.validateReadOnly.mockImplementationOnce(
-        () =>
-          new Promise<void>(resolve => {
-            resolveRoles = () => {
-              // What RolesService does for an admin / member when the refresh settles.
-              rolesServiceSpy.readOnly = false;
-              resolve();
-            };
-          })
-      );
-      resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(
+    // PAU-R-4 / DD-8. The role refresh resolves DEFERRED (a promise settled after the detail landed):
+    // that is the only way `isAdmin` can change between the first apply and the re-apply. A
+    // synchronous mock would not exercise the race.
+    describe('QA review lock with the roles refresh resolved deferred', () => {
+      const qaPackage = (extra: Record<string, unknown> = {}) =>
         of({
           response: {
             is_phase_open: 1,
             status_id: '3',
             inQA: 1,
             inititiative_id: 1,
-            initiative_official_code: 'SP05'
+            initiative_official_code: 'SP05',
+            ...extra
           }
-        })
-      );
+        });
 
-      service.GETInnovationPackageDetail();
-      expect(rolesServiceSpy.readOnly).toBe(true);
+      /** Defers the refresh; settling it writes what RolesService writes and then sets the flag it learned. */
+      const deferRoles = (isAdminAfterRefresh: boolean) => {
+        let settle: () => void = () => undefined;
+        rolesServiceSpy.validateReadOnly.mockImplementationOnce(
+          () =>
+            new Promise<void>(resolve => {
+              settle = () => {
+                // What RolesService does when the refresh settles: validateApplication writes readOnly from the flag.
+                rolesServiceSpy.isAdmin = isAdminAfterRefresh;
+                rolesServiceSpy.readOnly = !isAdminAfterRefresh;
+                resolve();
+              };
+            })
+        );
+        return async () => {
+          settle();
+          await Promise.resolve();
+          await Promise.resolve();
+        };
+      };
 
-      resolveRoles();
-      await Promise.resolve();
-      await Promise.resolve();
+      beforeEach(() => {
+        // Stale / unknown flag at first apply: fail closed.
+        rolesServiceSpy.isAdmin = false;
+        rolesServiceSpy.readOnly = false;
+      });
 
-      expect(rolesServiceSpy.readOnly).toBe(true);
+      it('ends read-only for a non-admin', async () => {
+        // A member's refresh also lands on editable: the lock must win again afterwards.
+        let release: () => void = () => undefined;
+        rolesServiceSpy.validateReadOnly.mockImplementationOnce(
+          () =>
+            new Promise<void>(resolve => {
+              release = () => {
+                rolesServiceSpy.readOnly = false;
+                resolve();
+              };
+            })
+        );
+        resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(qaPackage());
+
+        service.GETInnovationPackageDetail();
+        expect(rolesServiceSpy.readOnly).toBe(true);
+        release();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(rolesServiceSpy.readOnly).toBe(true);
+      });
+
+      it('ends editable for an admin although the first apply ran with the stale non-admin flag', async () => {
+        const settle = deferRoles(true);
+        resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(qaPackage());
+
+        service.GETInnovationPackageDetail();
+        expect(rolesServiceSpy.readOnly).toBe(true);
+        await settle();
+
+        expect(rolesServiceSpy.readOnly).toBe(false);
+      });
+
+      it('ends editable for an admin even when the refresh itself leaves readOnly untouched', async () => {
+        let release: () => void = () => undefined;
+        rolesServiceSpy.validateReadOnly.mockImplementationOnce(
+          () =>
+            new Promise<void>(resolve => {
+              release = () => {
+                rolesServiceSpy.isAdmin = true;
+                resolve();
+              };
+            })
+        );
+        resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(qaPackage());
+
+        service.GETInnovationPackageDetail();
+        expect(rolesServiceSpy.readOnly).toBe(true);
+        release();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(rolesServiceSpy.readOnly).toBe(false);
+      });
+
+      it('keeps an admin read-only when the package is discontinued', async () => {
+        const settle = deferRoles(true);
+        resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(qaPackage({ is_discontinued: true, result_type_id: 10 }));
+
+        service.GETInnovationPackageDetail();
+        await settle();
+
+        expect(rolesServiceSpy.readOnly).toBe(true);
+      });
     });
 
     it('QA review lock: an admin keeps a submitted Innovation Package editable once QA released it', () => {

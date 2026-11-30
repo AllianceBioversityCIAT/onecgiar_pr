@@ -372,6 +372,38 @@ describe('SectionBottomBarComponent', () => {
       expect(q('[data-testid="section-bottom-bar-save"]')).toBeTruthy();
     });
 
+    // PAU-R-4 / DD-7: the QA review lock gives way to a global admin, nobody else.
+    describe('QA review lock and the admin flag', () => {
+      const QA_REASON = 'This result is under QA review, so it can only be viewed until QA releases it.';
+      const openInQa = async (isAdmin: boolean | undefined) => {
+        rolesMock.readOnly = false;
+        if (isAdmin !== undefined) rolesMock.isAdmin = isAdmin;
+        dataControlMock.currentResult = { id: 1234, inQA: 1, is_phase_open: 1 };
+        await build();
+      };
+
+      it('cannot save and explains the QA review for a non-admin, even when the form is not read-only', async () => {
+        await openInQa(false);
+
+        expect(component.canSave).toBe(false);
+        expect(component.viewOnlyReason()).toBe(QA_REASON);
+      });
+
+      it('can save and does not show the QA reason for an admin', async () => {
+        await openInQa(true);
+
+        expect(component.canSave).toBe(true);
+        expect(component.viewOnlyReason()).not.toBe(QA_REASON);
+      });
+
+      it('stays locked when the roles service has no admin flag (fails closed)', async () => {
+        await openInQa(undefined);
+
+        expect(component.canSave).toBe(false);
+        expect(component.viewOnlyReason()).toBe(QA_REASON);
+      });
+    });
+
     it('provides the syncSlot element for teleporting the sync button', async () => {
       await build();
       TestBed.flushEffects();

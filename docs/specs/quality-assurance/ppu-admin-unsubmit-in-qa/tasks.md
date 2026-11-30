@@ -81,6 +81,8 @@
 
 ### `PAU-T-4` — Client lock util and form read-only follow the admin flag
 
+- [x] **Status:** done 2026-11-30, Reviewer PASS (see `execution.md`)
+
 - **Type:** client
 - **Description:** `isResultLockedByQaReview(result, isAdmin?)` returns false when `isAdmin` is true (missing = today). Pass `rolesSE.isAdmin` from `current-result.service.ts`, `api.service.ts` (IPSR), `section-bottom-bar.component.ts` (`viewOnlyReason`, `canSave`), `innovation-package-detail.component.ts`. Both post-refresh re-applies (`current-result.service.ts:60-75`, `api.service.ts:162-168`) read `isAdmin` after the refresh: non-admin → `readOnly = true`; admin → `readOnly = false` unless closed phase, discontinued or AVISA keeps it read-only. Update the "admins included" comments (3 sites).
 - **Implements:** PAU-R-4 (form part), DD-7, DD-8
