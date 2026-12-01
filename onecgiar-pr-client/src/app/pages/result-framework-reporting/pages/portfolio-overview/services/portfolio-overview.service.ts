@@ -11,6 +11,7 @@ import {
   fundingOf,
   isActive,
   matchesRow,
+  originOf,
   sanitize,
   type DimensionIndex,
   type FilterDimension,
@@ -278,8 +279,7 @@ export class PortfolioOverviewService {
     const bilateralRows = allRows.filter(r => fundingOf(r) === 'bilateral');
     const bilateralCount = bilateralRows.length;
 
-    const isReplicated = (r: RawResult): boolean =>
-      r.is_replicated === 1 || r.is_replicated === '1' || r.is_replicated === true;
+    const isReplicated = (r: RawResult): boolean => originOf(r) === 'replicated';
     const tally = (rows: RawResult[]) => {
       let newRows = 0;
       let newEditing = 0;
@@ -559,6 +559,21 @@ export class PortfolioOverviewService {
     const values = new Set(this.selection()[dimension]);
     if (!values.delete(value)) values.add(value);
     this.selection.set({ ...this.selection(), [dimension]: values });
+  }
+
+  /**
+   * A press in the Centers block (PSB-DD-3, OD-1): toggles `value` in Origin or Status and, when that turns a
+   * value ON, sets Funding to exactly W3/Bilateral, in ONE write (one URL update). Turning a value OFF never
+   * touches Funding.
+   */
+  toggleFromW3Block(dimension: 'origin' | 'status', value: string): void {
+    const current = this.selection();
+    const values = new Set(current[dimension]);
+    const turnedOn = !values.delete(value);
+    if (turnedOn) values.add(value);
+    const funding = current.funding;
+    const needsFunding = turnedOn && !(funding.size === 1 && funding.has('bilateral'));
+    this.selection.set({ ...current, [dimension]: values, ...(needsFunding ? { funding: new Set<string>(['bilateral']) } : {}) });
   }
 
   clearDimension(dimension: FilterDimension): void {

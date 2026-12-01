@@ -1,0 +1,77 @@
+<!--
+  PSB-T-7 — Selection breakdown (W3/Bilateral rows of the current selection by lead Center, project and lead P/A).
+  One neutral card; entries reuse the Centers tile classes; no bars (S-4.6). Empty state: title + one line only (S-4.4).
+-->
+<ng-template #entryTpl let-key="key" let-entry="entry">
+  @if (entry.clickable) {
+    <button
+      type="button"
+      (click)="press(key, entry)"
+      [attr.aria-pressed]="isPressed(key, entry)"
+      data-testid="breakdown-entry"
+      [title]="label(key, entry)"
+      class="flex w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border px-[10px] py-[6px] text-left text-[12.5px] transition-all duration-200 focus-visible:outline-none focus-visible:shadow-[var(--pr-focus-ring)]"
+      [class]="isPressed(key, entry)
+        ? 'border-[var(--pr-color-primary-600)] bg-[var(--pr-color-primary-50)] shadow-xs ring-2 ring-[var(--pr-color-primary-500)]/30'
+        : 'border-[var(--pr-border)] bg-[var(--pr-surface-ground)] hover:border-[var(--pr-color-primary-300)] hover:bg-[var(--pr-surface-card)] hover:shadow-xs'">
+      <span class="min-w-0 truncate font-semibold text-[var(--pr-text-heading)]">{{ label(key, entry) }}</span>
+      <span class="pr-figure-sm shrink-0 text-[14px] font-bold text-[var(--pr-text-heading)] tabular-nums">{{ entry.count }}</span>
+    </button>
+  } @else {
+    <div
+      data-testid="breakdown-row"
+      [title]="label(key, entry)"
+      class="flex w-full items-center justify-between gap-[8px] px-[10px] py-[6px] text-[12.5px] text-[var(--pr-text-muted)]">
+      <span class="min-w-0 truncate">{{ label(key, entry) }}</span>
+      <span class="pr-figure-sm shrink-0 text-[14px] font-bold tabular-nums">{{ entry.count }}</span>
+    </div>
+  }
+</ng-template>
+
+<section
+  class="rounded-[12px] border border-[var(--pr-border)] bg-[var(--pr-surface-card)] p-[20px]"
+  data-testid="portfolio-selection-breakdown"
+  aria-labelledby="portfolio-breakdown-title">
+  <h2 id="portfolio-breakdown-title" data-testid="breakdown-title" class="m-0 text-[14px] font-bold text-[var(--pr-text)]">{{ copy.title }}</h2>
+
+  @if (pending()) {
+    <p class="m-0 mt-[8px] text-[13px] text-[var(--pr-text-muted)]" role="status" data-testid="breakdown-loading">{{ copy.loading }}</p>
+  } @else if (view().total === 0) {
+    <p class="m-0 mt-[8px] text-[13px] text-[var(--pr-text-muted)]" data-testid="breakdown-empty">{{ copy.empty }}</p>
+  } @else {
+    <p class="m-0 mt-[4px] text-[12.5px] text-[var(--pr-text-muted)]" data-testid="breakdown-note">{{ copy.note }}</p>
+    <div class="mt-[16px] grid grid-cols-1 gap-[24px] lg:grid-cols-3">
+      @for (list of lists(); track list.key) {
+        <div class="flex min-w-0 flex-col gap-[8px]">
+          <h3 class="m-0 text-[14px] font-bold text-[var(--pr-text)]">{{ list.heading }}</h3>
+          @if (list.key === 'projects' && view().projects.state === 'unavailable') {
+            <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" data-testid="breakdown-projects-unavailable">{{ copy.unavailable }}</p>
+          } @else if (list.key === 'projects' && view().projects.state === 'loading') {
+            <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" role="status" data-testid="breakdown-projects-loading">{{ copy.loading }}</p>
+          } @else {
+            @if (list.key === 'projects') {
+              <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" data-testid="breakdown-projects-distinct">{{ copy.distinctProjects(view().projects.distinct) }}</p>
+            }
+            <ul class="m-0 flex list-none flex-col gap-[6px] p-0" [attr.data-testid]="'breakdown-list-' + list.key">
+              @for (entry of visible(list.key, list.entries); track entry.key + '|' + entry.isEmpty) {
+                <li>
+                  <ng-container *ngTemplateOutlet="entryTpl; context: { key: list.key, entry: entry }" />
+                </li>
+              }
+            </ul>
+            @if (hasMore(list.entries)) {
+              <button
+                type="button"
+                (click)="toggleExpanded(list.key)"
+                [attr.data-testid]="'breakdown-show-all-' + list.key"
+                [attr.aria-expanded]="expanded().has(list.key)"
+                class="w-fit cursor-pointer border-0 bg-transparent p-0 text-[12px] font-semibold text-[var(--pr-text-muted)] hover:text-[var(--pr-text-heading)] focus-visible:outline-none focus-visible:shadow-[var(--pr-focus-ring)]">
+                {{ expanded().has(list.key) ? copy.showFewer : copy.showAll(list.entries.length) }}
+              </button>
+            }
+          }
+        </div>
+      }
+    </div>
+  }
+</section>

@@ -400,10 +400,13 @@ export class ResultsListComponent implements OnInit, AfterViewInit, OnDestroy {
         }
 
         if (params['status']) {
-          const statusId = Number(params['status']);
-          if (!isNaN(statusId)) {
-            const option = this.resultsListFilterSE.statusOptions().find(s => s.status_id == statusId);
-            this.resultsListFilterSE.selectedStatus.set([option ?? { status_id: statusId }]);
+          const statusIds = String(params['status'])
+            .split(',')
+            .map(piece => Number(piece))
+            .filter(id => Number.isInteger(id) && id > 0);
+          if (statusIds.length) {
+            const options = this.resultsListFilterSE.statusOptions();
+            this.resultsListFilterSE.selectedStatus.set(statusIds.map(id => options.find(s => s.status_id == id) ?? { status_id: id }));
           }
         }
 

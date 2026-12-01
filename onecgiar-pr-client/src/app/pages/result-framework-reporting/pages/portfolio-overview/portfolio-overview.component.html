@@ -352,7 +352,10 @@
       [dimensionIndex]="data.dimensionIndex()"
       [dimensionsVersionId]="centersDimensionsVersionId()"
       [deckW3Total]="centersDeckW3Total()"
-      [deckVersionId]="data.versionId()" />
+      [deckVersionId]="data.versionId()"
+      [interactive]="hasFigures()"
+      (toggled)="onCentersToggled($event)"
+      (cleared)="onCentersCleared()" />
 
     <!-- ── W3/Bilateral projects (WPS-T-5): last section, own data path. Under !loading() but OUTSIDE hasFigures() (WPS-DD-7); no page skeleton (JD-10). ── -->
     @if (!data.loading()) {
@@ -371,6 +374,20 @@
         [notAffected]="contributionsNotAffected()" />
     }
 
+    <!-- ── Selection breakdown (PSB-T-7, DD-6): same condition as Results detail, which it describes; the no-match panel covers 0 rows. ── -->
+    @if (hasFigures() && (data.filteredTotal() > 0 || data.filtersPending())) {
+      <app-portfolio-selection-breakdown
+        [rows]="data.filteredRows()"
+        [index]="data.dimensionIndex()"
+        [map]="data.dimensions().map"
+        [mapStatus]="data.dimensions().status"
+        [selection]="data.selection()"
+        [projectOptions]="data.options().project"
+        [centerOptions]="data.options().center"
+        [pending]="data.filtersPending()"
+        (toggled)="data.toggleValue($event.dimension, $event.value)" />
+    }
+
     <!-- ── Results detail + export (FDE-T-3, #9): last section. Figures gate (R-1); not rendered with 0 filtered rows and nothing pending (R-9, the no-match panel covers). ── -->
     @if (hasFigures() && (data.filteredTotal() > 0 || data.filtersPending())) {
       <app-portfolio-results-detail
@@ -387,10 +404,12 @@
           [fundingOptions]="data.options().funding"
           [statusOptions]="data.options().status"
           [fundingSelected]="data.selection().funding"
+          [originOptions]="data.options().origin"
           [statusSelected]="data.selection().status"
+          [originSelected]="data.selection().origin"
           [disabled]="data.filtersPending()"
           (toggled)="data.toggleValue($event.dimension, $event.value)"
-          (cleared)="data.clearDimension('funding'); data.clearDimension('status')" />
+          (cleared)="data.clearDimension('funding'); data.clearDimension('status'); data.clearDimension('origin')" />
       </app-portfolio-results-detail>
     }
     </div>
