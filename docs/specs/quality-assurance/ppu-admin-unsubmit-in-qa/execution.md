@@ -304,10 +304,11 @@ Run by the Leader through Claude in Chrome on https://prtest.ciat.cgiar.org, sig
 | (3a) Admin unsubmit while In QA | *Unsubmit result* enabled. Justification "PAU-T-7 validation: PPU applies changes" → "Success. The result has been unsubmitted." → status EDITING | ✅ PAU-R-1 (server PAU-T-2 + client PAU-T-4/T-5) |
 | (3a') `in_qa` kept | After the unsubmit and after a reload, the admin QA notice is still shown, so the result is still In QA | ✅ (UI evidence; SQL confirmation pending) |
 | (3b) Admin edits a section while In QA | Title changed to "bilat check [PAU-T-7]" + Save draft; after a full reload the header reads "bilat check [PAU-T-7]" | ✅ PAU-R-2 (General Information path, server PAU-T-3) |
-| (3c) Admin submits again | *Submit result* disabled: "0 of 5 sections complete", "7 fields missing". This is the completeness rule, not the QA lock (PAU-T-5 tests cover Submit not blocked by QA for an admin) | ⏸ blocked by incomplete data on 8591 |
+| (3c) Admin fills the sections while In QA | On the user's request, filled the 5 sections with test data and saved each one ("Section saved successfully"): General information (description, lead contact, 5 impact tags = Not Targeted), Contributors & partners (contribution 1, CIMMYT, partners not applicable, No/No), Geographic location (Global), CapSharing (1/1/0/0, short-term, virtual, No). Result: 5 of 5 complete | ✅ PAU-R-2 (guarded save routes, server PAU-T-3) |
+| (3d) Admin submits again | *Submit result* enabled for the admin while In QA. Comment "PAU-T-7 validation: PPU resubmits after changes" gave "Success. The result has been submitted." After a reload: status SUBMITTED, *Unsubmit result* enabled, admin QA notice still shown (still In QA) | ✅ PAU-R-3 (in_qa kept; SQL confirmation pending) |
 | (1) P-8 Nicoleta | Not run (needs a DB SELECT) | ⏸ |
 | (4) Member refused | Not run (needs a non-admin account) | ⏸ |
 | (5) PPU Done → Quality Assessed | Not run (QA Platform) | ⏸ |
 | (6) Follow-up query | Not run (needs DB). 8591 should now be listed: Editing, In QA, last submission row = the unsubmit | ⏸ |
 
-Current data state on prtest: 8591 is `status_id = 1` (Editing), still In QA, titled "bilat check [PAU-T-7]", with an unsubmit `submission` row by user 575.
+Current data state on prtest: 8591 is SUBMITTED (`status_id = 3`), still In QA per the UI, titled "bilat check [PAU-T-7]", with all 5 sections filled with test data. `submission` rows by user 575: one unsubmit, then one submit. It is ready for the PPU's last Done in QA (step 5). GIFs: `pau-t7-admin-unsubmit-edit-8591.gif`, `pau-t7-admin-resubmit-8591.gif`.
