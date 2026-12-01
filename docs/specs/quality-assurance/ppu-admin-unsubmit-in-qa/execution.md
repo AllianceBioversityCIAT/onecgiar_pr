@@ -312,3 +312,10 @@ Run by the Leader through Claude in Chrome on https://prtest.ciat.cgiar.org, sig
 | (6) Follow-up query | Not run (needs DB). 8591 should now be listed: Editing, In QA, last submission row = the unsubmit | ⏸ |
 
 Current data state on prtest: 8591 is SUBMITTED (`status_id = 3`), still In QA per the UI, titled "bilat check [PAU-T-7]", with all 5 sections filled with test data. `submission` rows by user 575: one unsubmit, then one submit. It is ready for the PPU's last Done in QA (step 5). GIFs: `pau-t7-admin-unsubmit-edit-8591.gif`, `pau-t7-admin-resubmit-8591.gif`.
+
+## Decisions after PAU-T-7 browser run (user, 2026-11-30)
+
+- **QA snapshot refresh stays out of scope.** QA keeps a write-once snapshot per round, and a round-2 membership is never reloaded. The snapshot is taken by the QA load/sync after the program re-submits at step 2, together with `changed_fields`. A change made in Reporting during steps 3–4 is therefore not visible to QA. If that is ever needed, it is new development in `onecgiar_qa` (an admin "refresh snapshot" action), not part of this spec.
+- **Process rule instead of option C:** while a result is In QA, only a global admin can unsubmit, edit or submit it (this spec). Admins apply PPU changes only at step 5. Restricting the bypass to Pending PPU (proposal option C) is not needed; risk R1 stays accepted.
+- **Recommendation for QA:** run the round-2 sync after step 2 closes, so every re-submitted result is included in the step-3 snapshot.
+- **8591 on prtest is test data.** It was edited at step 3 on purpose for PAU-T-7 (title "bilat check [PAU-T-7]", all sections filled with test values) and re-submitted. QA still shows its step-3 snapshot.
