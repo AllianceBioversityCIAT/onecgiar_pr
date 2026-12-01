@@ -17,7 +17,7 @@
 | Suite | Tester | Status | Suites / tests | New tests |
 |---|---|---|---|---|
 | Backend unit + service-level integration (server) | opus | PASS | 7 / 235 | 4 (1 new file) |
-| Frontend unit (client) | opus | PASS | 8 / 268 | 10 (3 files edited) |
+| Frontend unit (client) | opus | PASS | 8 / 268 | 11 (3 files edited: +1, +1, +3, and one `it.each` with 6 cases) |
 | E2E (browser) | none, manual | PASS for the PRMS side; one step deferred | n/a | n/a (manual, PAU-T-7) |
 
 - Both suites ran in parallel, one Tester each, in independent packages. No suite ran inline.

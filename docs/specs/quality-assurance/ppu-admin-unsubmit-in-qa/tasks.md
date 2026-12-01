@@ -5,7 +5,7 @@
 - **Module / feature:** `quality-assurance` / `ppu-admin-unsubmit-in-qa`
 - **Linked spec:** `requirements.md` + `design.md` (r2, `judgment.md` APPROVED) in this folder
 - **Owner / driver:** Santi (business). Implementation: PRMS back + front
-- **Status:** `not-started`
+- **Status:** `complete for code` (PAU-T-1…T-6 done; PAU-T-7 partial: step 5 deferred to the new QA timeline, step 6 pending a DB run)
 - **Budget (design § 12):** 7 tasks · ~480 LOC · 8 review rounds. Tripwire: 9 tasks, ~650 LOC (re-baselined to ~1,200 then ~1,400 on 2026-11-30, see `design.md` § 12), 11 rounds.
 - **Branch:** own branch from `staging` (per root `AGENTS.md`); never on `qa-development-2026-ss` with its uncommitted portfolio-overview work.
 
@@ -13,7 +13,7 @@
 
 - [x] `requirements.md` approved (Santi, 2026-11-30)
 - [x] `design.md` approved (Judgment Day, `judgment.md`)
-- [ ] P-8 (Nicoleta is an active global admin) — not blocking code; blocking release (PAU-T-7)
+- [x] P-8 (Nicoleta is an active global admin; confirmed by the user 2026-11-30) — not blocking code; blocking release (PAU-T-7)
 - [x] No migration in this spec
 - [x] No conflicting in-flight spec on the unsubmit / QA lock (searched `docs/specs/` for `qa-review-lock`, `unsubmit`: only archived `quality-assurance--qa-intake`)
 
@@ -38,7 +38,7 @@
   - **Red run:** `npx jest src/shared --testPathPattern qa-review-lock` — predicted — greenfield artifact (observed in PAU-T-1)
   - **Disqualifier:** a spec that only asserts the SQL string contains words, with no stubbed rows, is not evidence of the predicate.
   - **Consumers:** none (new symbol); used by PAU-T-2, PAU-T-3
-- **Definition of done:** [ ] red observed and quoted in `execution.md` [ ] (a)–(g) green [ ] `npm run build` (server) green [ ] lint clean
+- **Definition of done:** [x] red observed and quoted in `execution.md` [x] (a)–(g) green [x] `npm run build` (server) green [x] lint clean
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### `PAU-T-2` — Admin unsubmit while In QA, `in_qa` kept (server)
@@ -60,7 +60,7 @@
   - **Red run:** `npx jest src/api/results/submissions/submissions.service.spec.ts` — predicted — greenfield artifact (observed in PAU-T-2): the new admin cases fail on the 409 assertion before the change.
   - **Disqualifier:** a red from mock setup (unresolved provider, missing stub) is not a red; the red must be the status assertion.
   - **Consumers:** `submissions.service.spec.ts`, `submissions.service.ip-emails.spec.ts`, `api/qa-catalog/qa-release.unlocks-editing.spec.ts` (must stay green)
-- **Definition of done:** [ ] red quoted [ ] both paths green [ ] server build + lint green
+- **Definition of done:** [x] red quoted [x] both paths green [x] server build + lint green
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### `PAU-T-3` — Admin saves sections while In QA: guard + General Information (server)
@@ -82,7 +82,7 @@
   - **Red run:** `npx jest src/shared/guards/qa-review-lock.guard.spec.ts src/api/results/results.service.qa-lock.spec.ts` — predicted — greenfield artifact (observed in PAU-T-3)
   - **Disqualifier:** a guard test that overrides the guard (as the 13 controller specs do) proves nothing about the bypass.
   - **Consumers:** the 13 controller specs with `overrideGuard(QaReviewLockGuard)` (must stay green, class unchanged), `qa-review-lock.guard.spec.ts`, `results.service.qa-lock.spec.ts`
-- **Definition of done:** [ ] red quoted [ ] all listed specs green [ ] server build + lint green
+- **Definition of done:** [x] red quoted [x] all listed specs green [x] server build + lint green
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### `PAU-T-4` — Client lock util and form read-only follow the admin flag
@@ -104,7 +104,7 @@
   - **Red run:** `npx jest src/app/shared/utils/qa-review-lock.util.spec.ts src/app/shared/services` — predicted — greenfield artifact (observed in PAU-T-4)
   - **Disqualifier:** service tests with a synchronous role mock do not exercise the race; they are not evidence for DD-8.
   - **Consumers:** `qa-review-lock.util.spec.ts`, specs of `current-result.service`, `api.service`, `section-bottom-bar`, `innovation-package-detail`
-- **Definition of done:** [ ] red quoted [ ] specs green [ ] `npm run build` (client) green
+- **Definition of done:** [x] red quoted [x] specs green [x] `npm run build` (client) green
 - **Skills:** `angular-developer`, `tdd`
 
 ### `PAU-T-5` — Sidebar buttons, AI review and admin notice
@@ -126,7 +126,7 @@
   - **Red run:** `npx jest result-sections` — predicted — greenfield artifact (observed in PAU-T-5)
   - **Disqualifier:** a test with the global `in_qa` off does not cover DD-7b.
   - **Consumers:** `result-sections.service.spec.ts`, `result-sections-sidebar.component.spec.ts`
-- **Definition of done:** [ ] P-12 result recorded [ ] red quoted [ ] specs green [ ] client build green
+- **Definition of done:** [x] P-12 result recorded [x] red quoted [x] specs green [x] client build green
 - **Skills:** `angular-developer`
 
 ### `PAU-T-6` — Follow-up query for unsubmitted results In QA
@@ -147,7 +147,7 @@
   - **Red run:** n/a (no test gate)
   - **Disqualifier:** a query with any INSERT/UPDATE/DELETE fails the task.
   - **Consumers:** none (no shared symbol changed)
-- **Definition of done:** [ ] file added [ ] both manual checks recorded in PAU-T-7
+- **Definition of done:** [x] file added [x] both manual checks recorded in PAU-T-7
 - **Skills:** —
 
 ### `PAU-T-7` — End-to-end check on qatest and release step
@@ -165,7 +165,7 @@
   - **Red run:** n/a (manual, at the HITL pause)
   - **Disqualifier:** running steps on production, or skipping step (4).
   - **Consumers:** QA Platform `qaed` release (unchanged contract)
-- **Definition of done:** [ ] six steps recorded [ ] P-8 settled
+- **Definition of done:** [ ] six steps recorded [x] P-8 settled
 - **Skills:** —
 
 ## 4. Dependency graph

@@ -69,7 +69,7 @@ None of these names a blocker or owes work. No continuation was needed.
 
 **Attempt 1**
 
-- files changed: `docs/specs/quality-assurance/ppu-admin-unsubmit-in-qa/follow-up-query.sql` (new, 80 lines)
+- files changed: `docs/specs/quality-assurance/ppu-admin-unsubmit-in-qa/follow-up-query.sql` (new, 71 lines)
 - Implementer verification: inspection, one SELECT, no INSERT/UPDATE/DELETE/DDL. Tables and columns are cited against the TypeORM entities (`result.entity.ts`, `version.entity.ts`, `submission.entity.ts`, `user.entity.ts`) and the unsubmit write (`submissions.service.ts:229-234, 294-299`). Falsifier reasoned, not run (no DB): `status_id = 3` selects resubmitted results and drops the unsubmitted one
 - Evidence re-run (Leader inline, non-author): `grep -v '^\s*--' follow-up-query.sql | grep -iE 'insert|update|delete|drop|alter|create|truncate|replace'` returned no hits → **VERIFIED**
 - Reviewer (opus): **PASS**. "A single read-only SELECT that does what PAU-R-5 and DD-10 ask for." Table and column names were checked against the entities. `v.status = 1` matches the lock's open-version test. "Latest row = MAX(id), status_id 1" matches how submit and unsubmit write rows. A resubmitted result is not listed. IPSR unsubmits are listed (same `submission` row keyed on the package's `result.id`)
@@ -84,7 +84,7 @@ None of these names a blocker or owes work. No continuation was needed.
 
 **spawns:** implementer 13 calls, 103,417 tokens, ended complete; reviewer not reported by host, ended complete
 
-**Running totals vs budget:** tasks 2/7 (tripwire 9) · LOC +425 / −74 (tripwire ~650) · review rounds 2 (tripwire 11)
+**Running totals vs budget:** tasks 2/7 (tripwire 9) · LOC +416 / −74 (tripwire ~650) · review rounds 2 (tripwire 11)
 
 ### PAU-T-1 — One "active global admin" helper (server)
 
@@ -122,7 +122,7 @@ None of these names a blocker or owes work. No continuation was needed.
 
 **spawns:** implementer 52 calls, 173,699 tokens, ended complete; reviewer not reported by host, ended complete
 
-**Running totals vs budget:** tasks 3/7 (tripwire 9) · LOC +605 / −74 (345 T-4 + 80 T-6 + 180 T-1, code + tests) (tripwire ~650) · review rounds 3 (tripwire 11)
+**Running totals vs budget:** tasks 3/7 (tripwire 9) · LOC +596 / −74 (345 T-4 + 71 T-6 + 180 T-1, code + tests) (tripwire ~650) · review rounds 3 (tripwire 11)
 
 ### PAU-T-5 — Sidebar buttons, AI review and admin notice
 
@@ -152,14 +152,14 @@ None of these names a blocker or owes work. No continuation was needed.
 
 **spawns:** implementer 28 calls, 138,518 tokens, ended complete; reviewer not reported by host, ended complete
 
-**Running totals vs budget:** tasks 4/7 (tripwire 9) · LOC **+707** / −78 (tripwire ~650, **exceeded**) · review rounds 4 (tripwire 11)
+**Running totals vs budget:** tasks 4/7 (tripwire 9) · LOC **+698** / −78 (tripwire ~650, **exceeded**) · review rounds 4 (tripwire 11)
 
 ## Budget tripwire: after PAU-T-4, PAU-T-6, PAU-T-1, PAU-T-5
 
 | Measure | Budget (design § 12) | Tripwire | Actual after 4 of 7 tasks |
 |---|---|---|---|
 | Tasks | 7 | 9 | 4 done, 3 pending (PAU-T-2, PAU-T-3, PAU-T-7) |
-| LOC (code + tests) | ~480 | ~650 | **+707 / −78** (T-4 345, T-1 180, T-5 102, T-6 80) |
+| LOC (code + tests) | ~480 | ~650 | **+698 / −78** (T-4 345, T-1 180, T-5 102, T-6 71) |
 | Review rounds | 8 | 11 | 4 |
 
 Cause: the tests run larger than estimated. PAU-T-4 alone is +345 lines, of which about 2/3 are specs for the deferred role-refresh race, as DD-8 and the disqualifier require. PAU-T-1 has 120 spec lines for the 12 predicate cases. Every task passed on its first attempt, so rework is not the cause.
@@ -281,7 +281,7 @@ Tests:       1 failed, 244 passed, 245 total
 | Measure | Re-baselined tripwire | Actual |
 |---|---|---|
 | Tasks | 9 | 6 of 7 done; PAU-T-7 is manual |
-| LOC (code + tests) | ~1,200 | **+1,298** (T-4 345, T-3 346, T-2 245, T-1 180, T-5 102, T-6 80) |
+| LOC (code + tests) | ~1,200 | **+1,289** (T-4 345, T-3 346, T-2 245, T-1 180, T-5 102, T-6 71) |
 | Review rounds | 11 | 6 Reviewer verdicts + 1 implicit FAIL = 7 |
 
 Cause: the server tests (both unsubmit paths, guard targets) and the PAU-T-3 rework's fail-closed tests. The user stopped on this tripwire and chose "Aceptar y cerrar T-2/T-3" (2026-11-30). The LOC tripwire is re-baselined to ~1,400 (`design.md` § 12). The closing work is verification and review only; no new code was added after the stop.
@@ -309,7 +309,7 @@ Run by the Leader through Claude in Chrome on https://prtest.ciat.cgiar.org, sig
 | (1) P-8 Nicoleta | Confirmed by the user (2026-11-30): "Si Nicoleta es Admin" | ✅ P-8 settled (user-stated) |
 | (4) Member refused | Confirmed by the user (2026-11-30): "Si sigue bloqueado el unsubmit" for a non-admin | ✅ PAU-R-1 non-admin scenario |
 | (5) PPU Done → Quality Assessed | Not possible now. The user deleted the QA data for this timeline, so a new timeline starts; there is no PPU case on 8591 to mark Done | ⏸ deferred to the next round-2 run on the new timeline |
-| (6) Follow-up query | Not run (needs DB). 8591 should now be listed: Editing, In QA, last submission row = the unsubmit | ⏸ |
+| (6) Follow-up query | Not run (needs DB). After the resubmit 8591 is Submitted, so the query should NOT list it (its latest `submission` row is the submit) | ⏸ |
 
 Current data state on prtest: 8591 is SUBMITTED (`status_id = 3`), still In QA per the UI, titled "bilat check [PAU-T-7]", with all 5 sections filled with test data. `submission` rows by user 575: one unsubmit, then one submit. It is ready for the PPU's last Done in QA (step 5). GIFs: `pau-t7-admin-unsubmit-edit-8591.gif`, `pau-t7-admin-resubmit-8591.gif`.
 
@@ -319,3 +319,17 @@ Current data state on prtest: 8591 is SUBMITTED (`status_id = 3`), still In QA p
 - **Process rule instead of option C:** while a result is In QA, only a global admin can unsubmit, edit or submit it (this spec). Admins apply PPU changes only at step 5. Restricting the bypass to Pending PPU (proposal option C) is not needed; risk R1 stays accepted.
 - **Recommendation for QA:** run the round-2 sync after step 2 closes, so every re-submitted result is included in the step-3 snapshot.
 - **8591 on prtest is test data.** It was edited at step 3 on purpose for PAU-T-7 (title "bilat check [PAU-T-7]", all sections filled with test values) and re-submitted. QA still shows its step-3 snapshot.
+
+## Validation remediation (2026-11-30, user: "corrige todo lo de documentos y archiva")
+
+`validation-report.md`: PASS with warnings (48 PASS · 11 WARN · 0 FAIL). Document fixes applied:
+
+| Warning | Fix |
+|---|---|
+| W-4 | `follow-up-query.sql` is 71 lines, not 80. The running totals are corrected (+416, +596, +698), the second tripwire reads +1,289, and the `design.md` re-baseline note matches. After `/akili-test` (+350 test LOC) the total is about +1,639, over the ~1,400 tripwire. That growth is tests only, added after execute, and is recorded here; it is not a stop |
+| W-5 | `test-report.md`: 11 new client tests, not 10 |
+| W-6 | Step (6) note: after the resubmit, 8591 is NOT listed by the follow-up query |
+| W-7 | `tasks.md` status set to complete for code; P-8 checked; the DoD boxes of T-1…T-6 checked; `requirements.md` status set to approved |
+| W-9 | `result-sections-sidebar/CLAUDE.md`: the QA-lock notes are rewritten (the server also blocks via `unsubmitUnlessUnderQaReview` / `isActiveGlobalAdmin`; the admin exception, DD-7b) and the `Verified:` stamp is updated |
+
+Accepted as follow-ups, handled at archive: W-1 / W-11 (PPU Done → Quality Assessed on the new QA timeline), W-2 (CI on the test-only commits runs on the next `staging` push), W-3 (run `follow-up-query.sql` read-only on TEST), W-8 (QA repo `docs/qa-context.md:16`, the PPU corrects in Reporting), W-10 (a TRD / server-guide note for `isActiveGlobalAdmin`, applied on `staging`).

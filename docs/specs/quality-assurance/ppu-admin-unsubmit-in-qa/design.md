@@ -126,4 +126,4 @@ Consumers (copied to tasks): server — 13 controller specs with `overrideGuard(
 
 Depth check: still Standard. Tripwire for `/akili-execute`: stop and escalate past 9 tasks, ~650 LOC or 11 review rounds.
 
-**Re-baselined 2026-11-30 (user decision, `execution.md` budget tripwire):** after 4 of 7 tasks the LOC reached +707, driven by tests (DD-8 race specs). New LOC tripwire: **~1,200**. Tasks and review-round tripwires are unchanged. **Second re-baseline 2026-11-30 (user decision):** after PAU-T-2 and PAU-T-3 the LOC reached +1,298. New LOC tripwire: **~1,400**.
+**Re-baselined 2026-11-30 (user decision, `execution.md` budget tripwire):** after 4 of 7 tasks the LOC reached +707, driven by tests (DD-8 race specs). New LOC tripwire: **~1,200**. Tasks and review-round tripwires are unchanged. **Second re-baseline 2026-11-30 (user decision):** after PAU-T-2 and PAU-T-3 the LOC reached +1,289. New LOC tripwire: **~1,400**.
