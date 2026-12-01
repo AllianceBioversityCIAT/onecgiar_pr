@@ -24,6 +24,7 @@ import { TemplateRepository } from '../../platform-report/repositories/template.
 import { EmailNotificationManagementService } from '../../../shared/microservices/email-notification-management/email-notification-management.service';
 import { ResultsCenterRepository } from '../results-centers/results-centers.repository';
 import { AdUserRepository } from '../../ad_users/repository/ad-users.repository';
+import { isActiveGlobalAdmin } from '../../../shared/constants/qa-review-lock.constant';
 
 /**
  * P2-3272. From this phase on, the IP emails use the wording business supplied for the single
@@ -214,9 +215,8 @@ export class SubmissionsService {
       }
 
       // QIN-R-6: the QA guard is the WHERE clause of this UPDATE. Refuse before any write below.
-      const affected = await this._resultRepository.unsubmitUnlessUnderQaReview(
-        result.id,
-      );
+      // PAU-R-1: an active global admin skips the guard (`in_qa` is kept).
+      const affected = await this._unsubmitResultRow(result.id, user.id);
       if (affected === 0) {
         return {
           response: {},
@@ -279,9 +279,8 @@ export class SubmissionsService {
       }
 
       // QIN-R-6: the QA guard is the WHERE clause of this UPDATE. Refuse before any write below.
-      const affected = await this._resultRepository.unsubmitUnlessUnderQaReview(
-        result.id,
-      );
+      // PAU-R-1: an active global admin skips the guard (`in_qa` is kept).
+      const affected = await this._unsubmitResultRow(result.id, user.id);
       if (affected === 0) {
         return {
           response: {},
@@ -314,6 +313,25 @@ export class SubmissionsService {
     } catch (error) {
       return this._handlersError.returnErrorRes({ error, debug: true });
     }
+  }
+
+  /**
+   * The unsubmit UPDATE for both paths (PAU-DD-4). An active global admin (`isActiveGlobalAdmin`,
+   * the single definition, PAU-NFR-1) goes through `unsubmitAsAdmin`: no QA predicate, `in_qa`
+   * untouched. Everyone else keeps `unsubmitUnlessUnderQaReview`, whose 0 means "refused by QA".
+   * Runs only after the role gate and the justification check.
+   */
+  private async _unsubmitResultRow(
+    resultId: number,
+    userId: number,
+  ): Promise<number> {
+    const isAdmin = await isActiveGlobalAdmin(
+      this._roleByUserRepository,
+      userId,
+    );
+    return isAdmin
+      ? this._resultRepository.unsubmitAsAdmin(resultId)
+      : this._resultRepository.unsubmitUnlessUnderQaReview(resultId);
   }
 
   private async sentNotification(

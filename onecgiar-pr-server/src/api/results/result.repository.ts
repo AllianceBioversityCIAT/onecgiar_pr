@@ -289,6 +289,23 @@ export class ResultRepository
     return Number(res?.affectedRows ?? 0);
   }
 
+  /**
+   * PAU-DD-4 / PAU-R-1 — the unsubmit write for an active global admin (decided by
+   * `isActiveGlobalAdmin`, never here). Same SET as `unsubmitUnlessUnderQaReview`, no QA predicate:
+   * a result In QA goes back to Editing. `in_qa` is never written (PAU-NFR-2), so QA still holds it.
+   *
+   * Returns the statement's `affectedRows` (rows matched, see above).
+   */
+  async unsubmitAsAdmin(resultId: number): Promise<number> {
+    const queryData = `
+      UPDATE \`result\` r
+      SET r.status = 0, r.status_id = 1
+      WHERE r.id = ?
+    `;
+    const res = await this.query(queryData, [resultId]);
+    return Number(res?.affectedRows ?? 0);
+  }
+
   async countResultByTypeAndStatus(status_id, result_type_id) {
     try {
       const queryData = `select count(1) as \`count\` from \`result\` r where r.status_id = ? and r.result_type_id = ?;`;
