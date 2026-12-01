@@ -174,3 +174,114 @@ Status: **stopped for the user** (budget tripwire; the user's "continue to the e
 - `tasks.md` PAU-T-4 Tests: "non-admin on a closed phase → stays read-only; admin on a closed phase is unchanged (editable, existing rule)".
 - `design.md` § 8 DD-8: the parenthetical now reads "discontinued, AVISA; the closed phase keeps its existing admin rule".
 - Carried to the next Reviewer brief as a named conformance check.
+
+### PAU-T-2 — Admin unsubmit while In QA, `in_qa` kept (server)
+
+| Field | Value |
+|---|---|
+| Final status | PASS |
+| Date | 2026-11-30 |
+| Attempts | 1 |
+| Skills / effort | `nestjs-expert`, `tdd` (task list) · effort `high` (authorization + write path). Run in parallel with PAU-T-3 in the same package; both were told not to run `npm run build` (shared `dist/`). The Leader built once after both landed |
+| Requirements covered | PAU-R-1 (W1/W2, non-admin, IPSR, "not without justification", "MUST leave `in_qa = 1`"), PAU-NFR-2, PAU-NFR-4, DD-4, DD-5 |
+
+**Attempt 1**
+
+- files changed: `onecgiar-pr-server/src/api/results/result.repository.ts` (`unsubmitAsAdmin`: `UPDATE result r SET r.status = 0, r.status_id = 1 WHERE r.id = ?`) + `result.repository.spec.ts`; `api/results/submissions/submissions.service.ts` (private `_unsubmitResultRow`: `isActiveGlobalAdmin(this._roleByUserRepository, userId)`, then `unsubmitAsAdmin` or `unsubmitUnlessUnderQaReview`, used by both paths after the role gate and the justification check) + `submissions.service.spec.ts`; one `_roleByUserRepository.query` stub line in `api/qa-catalog/qa-release.unlocks-editing.spec.ts` (a listed consumer)
+- Red (after `unsubmitAsAdmin` existed, before routing): admin + In QA on both paths and the IPSR detail case → `Expected: 200 / Received: 409` (3 failed, 19 passed)
+- Falsifiers:
+  - A, admin routed to the guarded method → `Tests: 3 failed, 19 passed`, `Expected: 200 / Received: 409`
+  - B, `, r.in_qa = 0` added to the SET → the exact-SQL assertion fails
+  - Both restored (verified with `cmp`)
+- Implementer verification: `submissions.service.spec.ts` 22 tests PASS, ip-emails PASS, `result.repository.spec.ts` PASS, `tsc --noEmit` exit 0, eslint exit 0. Consumer `qa-release.unlocks-editing.spec.ts` red at :126 (PAU-T-3's General Information change; resolved by PAU-T-3 attempt 2)
+- Evidence re-run (Leader inline, non-author), after PAU-T-3 attempt 2:
+  - the combined command below → `Test Suites: 8 passed, 8 total` / `Tests: 251 passed, 251 total`
+  - `npm run build` → exit 0
+  - eslint on the 9 touched server files → exit 0
+  - **VERIFIED**
+
+  The first re-run, before PAU-T-3 attempt 2, gave 244 passed / 1 failed (the PAU-T-3 consumer red). A second re-run was killed by the host for low memory (runtime event, rerun with `--maxWorkers=2` on the user's OK). Combined command: `npx jest src/api/qa-catalog/qa-release.unlocks-editing.spec.ts src/api/results/submissions src/api/results/result.repository.spec.ts src/shared/guards/qa-review-lock.guard.spec.ts src/api/results/results.service.qa-lock.spec.ts src/shared/constants --coverage=false --silent --maxWorkers=2`
+- Reviewer (opus): **PASS**, no issues
+  - A non-admin cannot reach `unsubmitAsAdmin`: it sits behind the role gate, the justification check, and `isActiveGlobalAdmin(...) === true`.
+  - A lookup that throws stops before any UPDATE, and the existing catch returns an error, so nothing is unsubmitted.
+  - `in_qa` is never written, and `unsubmitUnlessUnderQaReview` is pinned byte for byte. The justification check runs before any UPDATE, and the `submission` row is unchanged on both paths.
+  - DD-3's "admin check only when locked" is written for saves. The task text sets the unsubmit order, and the implementation follows it.
+
+**Decisions / issues:**
+- The helper's executor is `_roleByUserRepository`, which keeps the admin SELECT apart from the fake UPDATE database in the existing specs.
+- The admin SELECT runs before every unsubmit, in or out of QA, as the task text orders. That is one indexed SELECT on a rare manual action.
+- `submissions/CLAUDE.md` was not edited; its content is about emails.
+
+**ADVISORY (4R, recorded only)**
+- Risk/Resilience: the admin path has no QA or version predicate, so a wrong role lookup would write silently. A cheaper order would be the guarded UPDATE first, then the admin check only on 0 rows, but that changes the task's order and would need a spec note.
+- Reliability: `getResultById` is dereferenced before its `!result` check in both methods (existing code).
+
+**spawns:** implementer 112 calls, 206,343 tokens, ended partial (Not Done: consumer red owned by PAU-T-3; jest under parallel load was slow, which inflated the call count past the 60 bound); reviewer 6 calls, 107,723 tokens, ended complete
+
+### PAU-T-3 — Admin saves sections while In QA: guard + General Information (server)
+
+| Field | Value |
+|---|---|
+| Final status | PASS (attempt 2) |
+| Date | 2026-11-30 |
+| Attempts | 2 |
+| Skills / effort | attempt 1: `nestjs-expert`, `tdd` · `high`. Attempt 2: `nestjs-expert`, `systematic-debugging` (Leader deviation: the rework was a root-cause hunt, not test-first work) · `xhigh` (bumped one level after the FAIL) |
+| Requirements covered | PAU-R-2 (main, non-admin, "not dependent on the route"), PAU-NFR-3, DD-2, DD-3, DD-6 |
+
+**Attempt 1**
+
+- files changed: `onecgiar-pr-server/src/shared/guards/qa-review-lock.guard.ts` + spec; `api/results/results.service.ts` + `results.service.qa-lock.spec.ts`
+- Red (before the code): service admin case `Expected: not "This result is under QA review…"`; guard admin `Received promise rejected instead of resolved`; guard non-admin `Expected length: 1 / Received length: 0`; guard `bodyArrayKey` admin rejected
+- Falsifiers:
+  - admin check moved before the lock query → 5 reds (`Expected length: 0 / Received length: 1`, …)
+  - return true when `request.user` is missing → `Received promise resolved instead of rejected`
+- Implementer verification: own specs 89/89; the 13 `overrideGuard` consumer specs 144/144; tsc and eslint green. It did not run consumer `qa-release.unlocks-editing.spec.ts`
+- Evidence re-run (Leader, non-author): **MISMATCH**, an implicit FAIL that consumed an attempt:
+
+```
+● QA release (not_qaed) unlocks editing and unsubmit › locks while In QA, and the not_qaed release clears in_qa so editing and unsubmit work again
+  Expected: 409
+  Received: undefined
+Test Suites: 1 failed, 7 passed, 8 total
+Tests:       1 failed, 244 passed, 245 total
+```
+
+**Attempt 2** (fresh Implementer, the full FAIL output verbatim, Attempt History)
+
+- Root cause, two parts:
+  - The consumer spec's service double lacked `_dataSource`, so the helper threw a TypeError, the catch turned it into `status: undefined`.
+  - A real production gap: any throw in the admin lookup escaped the 409 (a 500 through the service catch, a raw 500 from the guard). It never got past the lock and wrote nothing.
+- Fix:
+  - The guard (`isGlobalAdmin()`) and the service (`isGlobalAdminForQaLock()`) now treat a bad user id or a throwing lookup as non-admin. They log a warning and answer 409.
+  - The guard gains a `Logger` field (not a constructor parameter).
+  - The consumer spec gains a `_dataSource` double for a non-admin; its assertions are untouched.
+  - New tests: lookup-throws in both the guard and the service, plus no user / no id / id 0 / non-numeric id in the service.
+- Red of the new tests on the pre-fix code:
+  - service `Expected: 409 / Received: undefined`
+  - guard `Expected: ConflictException / Received: [Error: ER_LOCK_DEADLOCK…]`
+- Implementer verification: the combined command → `Tests: 251 passed, 251 total`. The 13 consumers pass (the KP controller spec timed out once under parallel load and passes 18/18 alone). tsc and eslint exit 0.
+- Evidence re-run (Leader, non-author): same as PAU-T-2 above. 251/251, build exit 0, lint exit 0 → **VERIFIED**
+- Reviewer (opus): **PASS**, no issues
+  - Every path fails closed: missing user or id, id 0, non-numeric id, or a throwing lookup is non-admin and gets 409. No path returns true for a non-admin.
+  - Lock check first in both the guard and the service (DD-3), and the admin query does not run when the result is unlocked (tested). No constructor change (DD-2).
+  - The warning logs a fixed text plus `error.message`: no token, request, headers or user id (`.cursorrules`).
+  - Nothing contradicts the amended DD-8 (client only).
+
+**Issues (pre-existing, not caused by this spec):** `create-result-from-framework.provenance.spec.ts` fails at load in `node_modules/buffer-equal-constant-time` on Node v26.13.1 (`SlowBuffer` undefined).
+
+**ADVISORY (4R, recorded only)**
+- Readability: the guard's `isGlobalAdmin` and the service's `isGlobalAdminForQaLock` are near duplicates. A shared fail-closed wrapper next to `isActiveGlobalAdmin` would stop them drifting.
+- Risk: a lookup failure now shows an admin the QA-locked 409, which can hide a DB outage. Watch the logged warning in monitoring.
+- Reliability: the guard spec silences `Logger.prototype.warn` but never asserts it was called.
+
+**spawns:** attempt 1 implementer 84 calls, 186,125 tokens, ended complete (the Leader re-run then found the MISMATCH); attempt 2 implementer 66 calls, 197,141 tokens, ended complete; reviewer 5 calls, 79,243 tokens, ended complete
+
+## Budget tripwire (second): after PAU-T-2 and PAU-T-3
+
+| Measure | Re-baselined tripwire | Actual |
+|---|---|---|
+| Tasks | 9 | 6 of 7 done; PAU-T-7 is manual |
+| LOC (code + tests) | ~1,200 | **+1,298** (T-4 345, T-3 346, T-2 245, T-1 180, T-5 102, T-6 80) |
+| Review rounds | 11 | 6 Reviewer verdicts + 1 implicit FAIL = 7 |
+
+Cause: the server tests (both unsubmit paths, guard targets) and the PAU-T-3 rework's fail-closed tests. The user stopped on this tripwire and chose "Aceptar y cerrar T-2/T-3" (2026-11-30). The LOC tripwire is re-baselined to ~1,400 (`design.md` § 12). The closing work is verification and review only; no new code was added after the stop.

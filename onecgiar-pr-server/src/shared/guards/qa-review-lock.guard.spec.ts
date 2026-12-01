@@ -1,4 +1,4 @@
-import { ConflictException, INestApplication } from '@nestjs/common';
+import { ConflictException, INestApplication, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
@@ -160,6 +160,184 @@ describe('QaReviewLockGuard', () => {
       guard.canActivate(ctx(req({ resultId: 1 })) as any),
     ).resolves.toBe(true);
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * PAU-R-2: a global admin may save a section of a result In QA. These tests run the REAL guard
+ * (never an overridden one) with a `DataSource` double that answers by SQL, so the lock query and
+ * the PAU-T-1 admin check are told apart.
+ */
+describe('QaReviewLockGuard — global admin bypass (PAU-R-2)', () => {
+  const ADMIN_ROW = {
+    user_active: 1,
+    role: 1,
+    rbu_active: 1,
+    initiative_id: null,
+    action_area_id: null,
+    center_id: null,
+  };
+  const MEMBER_ROW = { ...ADMIN_ROW, role: 4, initiative_id: 7 };
+
+  const isAdminSql = (sql: string) => /role_by_user/.test(sql);
+
+  /** Routes by SQL: lock query vs admin query vs row-id lookup. */
+  function routedQuery(opts: {
+    locked: boolean;
+    adminRows?: any[];
+    /** When set, the admin query rejects with it (DB error, deadlock, dropped connection). */
+    adminError?: Error;
+    lookupRows?: any[];
+  }) {
+    return jest.fn(async (sql: string) => {
+      if (isAdminSql(sql)) {
+        if (opts.adminError) throw opts.adminError;
+        return opts.adminRows ?? [];
+      }
+      if (/FROM `result` r/.test(sql)) return opts.locked ? [{ id: 1 }] : [];
+      return opts.lookupRows ?? [];
+    });
+  }
+  const adminCalls = (query: jest.Mock) =>
+    query.mock.calls.filter(([sql]) => isAdminSql(sql));
+
+  const withUser = (user: any, params: any = { resultId: '12619' }) => ({
+    params,
+    body: undefined,
+    user,
+  });
+
+  it('lets a global admin through when the result is In QA', async () => {
+    const query = routedQuery({ locked: true, adminRows: [ADMIN_ROW] });
+    const { guard, ctx } = makeGuard({ param: 'resultId' }, query as any);
+
+    await expect(
+      guard.canActivate(ctx(withUser({ id: 5 })) as any),
+    ).resolves.toBe(true);
+
+    const [, params] = adminCalls(query)[0];
+    expect(params).toEqual([5]);
+  });
+
+  it('answers 409 to a non-admin when the result is In QA', async () => {
+    const query = routedQuery({ locked: true, adminRows: [MEMBER_ROW] });
+    const { guard, ctx } = makeGuard({ param: 'resultId' }, query as any);
+
+    await expect(
+      guard.canActivate(ctx(withUser({ id: 6 })) as any),
+    ).rejects.toEqual(
+      new ConflictException(RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE),
+    );
+    expect(adminCalls(query)).toHaveLength(1);
+  });
+
+  it('fails closed with 409 when there is no request.user, without asking the admin query', async () => {
+    const query = routedQuery({ locked: true, adminRows: [ADMIN_ROW] });
+    const { guard, ctx } = makeGuard({ param: 'resultId' }, query as any);
+
+    await expect(
+      guard.canActivate(ctx(withUser(undefined)) as any),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(adminCalls(query)).toHaveLength(0);
+  });
+
+  it('fails closed with 409 when request.user carries no id', async () => {
+    const query = routedQuery({ locked: true, adminRows: [ADMIN_ROW] });
+    const { guard, ctx } = makeGuard({ param: 'resultId' }, query as any);
+
+    await expect(
+      guard.canActivate(ctx(withUser({ email: 'a@b.c' })) as any),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(adminCalls(query)).toHaveLength(0);
+  });
+
+  it('fails closed with 409 (not a raw 500, never true) when the admin lookup throws', async () => {
+    // The guard logs the failure; keep the test output clean.
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    try {
+      const query = routedQuery({
+        locked: true,
+        adminError: new Error(
+          'ER_LOCK_DEADLOCK: Deadlock found when trying to get lock',
+        ),
+      });
+      const { guard, ctx } = makeGuard({ param: 'resultId' }, query as any);
+
+      await expect(
+        guard.canActivate(ctx(withUser({ id: 5 })) as any),
+      ).rejects.toEqual(
+        new ConflictException(RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE),
+      );
+      expect(adminCalls(query)).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('does not run the admin query when the result is not locked', async () => {
+    const query = routedQuery({ locked: false, adminRows: [ADMIN_ROW] });
+    const { guard, ctx } = makeGuard({ param: 'resultId' }, query as any);
+
+    await expect(
+      guard.canActivate(ctx(withUser({ id: 5 })) as any),
+    ).resolves.toBe(true);
+    expect(adminCalls(query)).toHaveLength(0);
+  });
+
+  it('lets a global admin through on a multi-result target (bodyArrayKey lookup), one admin check', async () => {
+    const query = routedQuery({
+      locked: true,
+      adminRows: [ADMIN_ROW],
+      lookupRows: [{ result_id: 40 }, { result_id: 41 }],
+    });
+    const { guard, ctx } = makeGuard(
+      {
+        bodyArrayKey: 'result_by_innovation_package_id',
+        lookup: QA_REVIEW_LOCK_LOOKUPS.resultByInnovationPackage,
+      },
+      query as any,
+    );
+
+    await expect(
+      guard.canActivate(
+        ctx({
+          params: {},
+          body: [
+            { result_by_innovation_package_id: 3 },
+            { result_by_innovation_package_id: 4 },
+          ],
+          user: { id: 5 },
+        }) as any,
+      ),
+    ).resolves.toBe(true);
+    expect(adminCalls(query)).toHaveLength(1);
+  });
+
+  it('answers 409 to a non-admin on a multi-result target', async () => {
+    const query = routedQuery({
+      locked: true,
+      adminRows: [MEMBER_ROW],
+      lookupRows: [{ result_id: 40 }],
+    });
+    const { guard, ctx } = makeGuard(
+      {
+        bodyArrayKey: 'result_by_innovation_package_id',
+        lookup: QA_REVIEW_LOCK_LOOKUPS.resultByInnovationPackage,
+      },
+      query as any,
+    );
+
+    await expect(
+      guard.canActivate(
+        ctx({
+          params: {},
+          body: [{ result_by_innovation_package_id: 3 }],
+          user: { id: 6 },
+        }) as any,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });
 

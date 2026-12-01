@@ -3,13 +3,17 @@ import {
   ConflictException,
   ExecutionContext,
   Injectable,
+  Logger,
   SetMetadata,
   UseGuards,
   applyDecorators,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DataSource } from 'typeorm';
-import { RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE } from '../constants/qa-review-lock.constant';
+import {
+  RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE,
+  isActiveGlobalAdmin,
+} from '../constants/qa-review-lock.constant';
 
 /**
  * QA review lock for USER section saves.
@@ -69,6 +73,8 @@ const toIds = (values: unknown[]): number[] =>
 
 @Injectable()
 export class QaReviewLockGuard implements CanActivate {
+  private readonly logger = new Logger(QaReviewLockGuard.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly dataSource: DataSource,
@@ -97,9 +103,31 @@ LIMIT 1`,
       resultIds,
     );
     if (rows?.length) {
+      // PAU-R-2 / DD-3: the admin check runs only once the result is known to be locked, one
+      // check per request (every id of a multi-result target is the caller's own request).
+      if (await this.isGlobalAdmin(request?.user?.id)) return true;
       throw new ConflictException(RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE);
     }
     return true;
+  }
+
+  /**
+   * PAU-R-2 admin check, failing CLOSED: only a proven active global admin gets through. No
+   * `request.user` / no usable `user.id`, or an admin lookup that throws (DB error, deadlock,
+   * dropped connection), is a non-admin, so the caller answers 409 as before. Without the catch the
+   * raw error would reach Nest as a 500 on a route that must answer 409 to a non-admin.
+   */
+  private async isGlobalAdmin(rawUserId: unknown): Promise<boolean> {
+    const userId = Number(rawUserId);
+    if (!Number.isInteger(userId) || userId <= 0) return false;
+    try {
+      return await isActiveGlobalAdmin(this.dataSource, userId);
+    } catch (error) {
+      this.logger.warn(
+        `QA lock admin check failed, treated as non-admin: ${(error as Error)?.message}`,
+      );
+      return false;
+    }
   }
 
   private async resolveResultIds(

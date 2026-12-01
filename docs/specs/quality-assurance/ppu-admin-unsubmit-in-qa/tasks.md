@@ -6,7 +6,7 @@
 - **Linked spec:** `requirements.md` + `design.md` (r2, `judgment.md` APPROVED) in this folder
 - **Owner / driver:** Santi (business). Implementation: PRMS back + front
 - **Status:** `not-started`
-- **Budget (design § 12):** 7 tasks · ~480 LOC · 8 review rounds. Tripwire: 9 tasks, ~650 LOC (re-baselined to ~1,200 on 2026-11-30, see `design.md` § 12), 11 rounds.
+- **Budget (design § 12):** 7 tasks · ~480 LOC · 8 review rounds. Tripwire: 9 tasks, ~650 LOC (re-baselined to ~1,200 then ~1,400 on 2026-11-30, see `design.md` § 12), 11 rounds.
 - **Branch:** own branch from `staging` (per root `AGENTS.md`); never on `qa-development-2026-ss` with its uncommitted portfolio-overview work.
 
 ## 2. Pre-flight checklist
@@ -43,6 +43,8 @@
 
 ### `PAU-T-2` — Admin unsubmit while In QA, `in_qa` kept (server)
 
+- [x] **Status:** done 2026-11-30, Reviewer PASS (see `execution.md`)
+
 - **Type:** server
 - **Description:** Add `unsubmitAsAdmin` to `ResultRepository` (same SET as `unsubmitUnlessUnderQaReview`: `status = 0, status_id = 1`, no QA predicate, never `in_qa`). In `SubmissionsService`, W1/W2 (`:181-240`) and IPSR (`:246-311`) unsubmit: after the role gate and justification check, if the PPU helper says admin → `unsubmitAsAdmin`, else today's method. `submission` row and messages unchanged.
 - **Implements:** PAU-R-1 (all three scenarios, incl. "BUT not without justification" and "AND IT MUST leave `in_qa = 1`"), PAU-NFR-2, PAU-NFR-4
@@ -62,6 +64,8 @@
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### `PAU-T-3` — Admin saves sections while In QA: guard + General Information (server)
+
+- [x] **Status:** done 2026-11-30, Reviewer PASS (see `execution.md`)
 
 - **Type:** server
 - **Description:** In `QaReviewLockGuard.canActivate`, after the lock query finds a result In QA, run the PAU-T-1 helper on `request.user?.id` with the injected `DataSource`; admin → return true; no user or non-admin → 409 as today. In `ResultsService.createResultGeneralInformation` (`:797-806`), apply the same with `user.id` and `_dataSource`. No constructor changes.
