@@ -8,7 +8,7 @@
 | Branch | `qa-development-2026-ss` |
 | Owner | Santiago Sánchez |
 | Status | not-started |
-| Budget (design §11) | 5 tasks · ~420 LOC · 7 review rounds. Exceeding any of them → Leader stops and escalates |
+| Budget (design §11) | 5 tasks · ~420 LOC · 7 review rounds → **revised by the user 2026-12-01 to ~850 LOC** (tripwire after T-1). Exceeding any of them → Leader stops and escalates |
 
 ## 2. Pre-flight
 
@@ -95,7 +95,7 @@
 
 ### QTA-T-3 — KPI question required in the catalog and the form
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Type:** server + client
 - **Size:** S
 - **Depends on:** QTA-T-1 (same catalog revision 39 and snapshot; T3 regenerates the snapshot without bumping again)
@@ -115,8 +115,8 @@
   - **Consumers:** client `rd-contributors-and-partners.impact-result.spec.ts:143,174` (testid presence), `cypress/e2e/result-detail/save-contract.cy.ts:65` (field-name contract, payload unchanged), `rd-contributors-and-partners/CLAUDE.md:685` (doc mention); catalog `qa-catalog.contributors-partners.spec.ts:127`, `qa-catalog.required-follows-form.spec.ts`
 - **Review:** `checklist`, because it is a one-line flag on each side with pinned tests
 - **Done criteria:**
-  - [ ] Both suites green, red quoted, falsifiers run
-  - [ ] `npx ng lint --quiet` (client) clean
+  - [x] Both suites green, red quoted, falsifiers run
+  - [x] `npx ng lint --quiet` (client) clean
 - **Skills:** `nestjs-expert`, `angular-developer`
 
 ### QTA-T-4 — Same-level type change keeps `results_toc_result` (Bug Mode regression)

@@ -124,10 +124,31 @@ describe('QAC-T-15 contributors & partners: owner field list', () => {
       },
     );
 
-    it('S-2.1: toc.planned_result is optional (unanswered passes in 2026) yet stays confirmed', () => {
+    it('S-2.3: toc.planned_result is required for every type except impact_contribution (LEVEL_ASKED_TYPES) and stays confirmed', () => {
       const f = get('toc.planned_result');
       expect(f.required).toBe(false);
       expect(f.required_confirmed).toBe(true);
+      expect(f.required_when).toEqual({
+        field: '$result_type',
+        operator: 'in',
+        value: [
+          'policy_change',
+          'innovation_use',
+          'other_outcome',
+          'capacity_sharing',
+          'knowledge_product',
+          'innovation_development',
+          'other_output',
+          'innovation_package',
+        ],
+      });
+    });
+
+    it('S-2.3 (AND IT MUST NOT): toc.planned_result is not required for impact_contribution', () => {
+      const cond = get('toc.planned_result').required_when as {
+        value: string[];
+      };
+      expect(cond.value).not.toContain('impact_contribution');
     });
 
     it('client-only rules stay unconfirmed (the live function does not state them)', () => {

@@ -437,9 +437,12 @@ export const CONTRIBUTORS_PARTNERS_FIELDS: CatalogField[] = [
     section: SECTION,
     order: 2,
     result_types: ALL_TYPES,
-    // CP.html:38-46 (always shown). Optional in 2026 when unanswered: the live function `validation_contributor_partner_P25` treats a NULL answer as optional
-    // from 2026 (P2-4061, migration 1792100000000); Yes still requires `toc.entries`, No still requires the narrative (see their required_when).
+    // CP.html:38-46 (always shown). QTA-R-2 S-2.3: the 2026 form asks it of every non-AVISA initiative (`[required]="!isAvisaInitiative()"`),
+    // so it is required for every type except impact_contribution (P25 type 9 has no ToC block); same set as the `level` subfield.
+    // The live function still treats a NULL answer as optional from 2026 (P2-4061, migration 1792100000000), hence `required_confirmed` is
+    // owned by the form rule. Yes still requires `toc.entries`, No still requires the narrative (see their required_when).
     required: false,
+    required_when: whenIn(RESULT_TYPE_FIELD, LEVEL_ASKED_TYPES),
     required_confirmed: true,
     ...FROM_2026,
     // the submitter's answer: one value (see SUBMITTER_ROW_STEP)
