@@ -152,6 +152,8 @@
 
 ### `PAU-T-7` — End-to-end check on qatest and release step
 
+- [~] **Status:** in progress 2026-11-30. Steps 1, 2, 3 and 4 verified (see `execution.md`). Step 5 (PPU Done → Quality Assessed) is deferred: the QA timeline data was deleted, so it runs on the next round-2 timeline. Step 6 (follow-up query) is pending a DB run
+
 - **Type:** rollout
 - **Description:** After PAU-T-2…T-6 are deployed to TEST: (1) settle P-8 with a read-only SELECT of Nicoleta's `role_by_user` rows (owner Santi); (2) put 8591 back to `in_qa = 1` (it was cleared by hand on 2026-11-30); (3) as a global admin: unsubmit 8591, edit the title, submit; check `status_id = 3, in_qa = 1`; (4) as a program member: unsubmit refused, form read-only; (5) PPU marks Done in QA → Reporting `status_id = 2, in_qa = 0`; (6) run the PAU-T-6 query before and after the resubmit.
 - **Implements:** PAU-R-1…R-5 end to end; defect class "end-to-end across systems" (requirements § 7)
