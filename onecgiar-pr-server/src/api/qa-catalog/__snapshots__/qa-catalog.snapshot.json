@@ -1,8 +1,8 @@
 {
   "years": {
     "2026": {
-      "revision": 38,
-      "content_hash": "a29e5bee97e02225a24017907d8b07891da379e031eb5839bb2d904d5e46c2e8"
+      "revision": 39,
+      "content_hash": "1892a9694d7b9d6dc7aaa30a04598623e806a00e57f8b5641325a00cda5d478b"
     }
   },
   "keys": [
@@ -212,6 +212,7 @@
     "subfield:contributors.science_programs/planned_result",
     "subfield:contributors.science_programs/program",
     "subfield:contributors.science_programs/toc_entries",
+    "subfield:contributors.science_programs/toc_entries/aow",
     "subfield:contributors.science_programs/toc_entries/contribution_to_target",
     "subfield:contributors.science_programs/toc_entries/hlo_statement",
     "subfield:contributors.science_programs/toc_entries/indicator_typology",
@@ -453,6 +454,7 @@
     "subfield:partners.kp_author_affiliations/is_predicted",
     "subfield:partners.kp_author_affiliations/partner_type",
     "subfield:partners.kp_author_affiliations/roles",
+    "subfield:toc.entries/aow",
     "subfield:toc.entries/contribution_to_target",
     "subfield:toc.entries/hlo_statement",
     "subfield:toc.entries/indicator_typology",

@@ -24,6 +24,8 @@ export interface LabelContext {
   run: PlanQueryRunner;
   /** Environment the ToC schema is read from (default `process.env`); specs pass a literal. */
   env?: Record<string, string | undefined>;
+  /** The request's phase year (QTA-DD-2): a ToC source that declares a `yearColumn` reads only that year's rows. */
+  phaseYear?: number;
 }
 
 /** control list -> option id (a string) -> label, or `null` when the id has no row (or the row has nothing to show). */
@@ -167,6 +169,7 @@ export async function resolveLabels(
           resolved.schema,
           resolved.table,
           source.matchColumns,
+          source.yearColumn ?? null,
         ]);
         const group = tocs.get(key) ?? {
           schema: resolved.schema,
@@ -265,6 +268,7 @@ export async function resolveLabels(
   for (const group of tocs.values()) {
     const { schema, table, primaryKey, lists } = group;
     const matchColumns = lists[0].source.matchColumns;
+    const yearColumn = lists[0].source.yearColumn;
     jobs.push(async () => {
       const rows = await ctx.run({
         schema,
@@ -276,6 +280,18 @@ export async function resolveLabels(
         ),
         where: [
           { op: 'any_in', columns: [...matchColumns], values: idsOf(lists) },
+          // @akili-spec changes/qa-toc-aow-kpi-type-change
+          // QTA-DD-2 / S-1.3b: a source with a `yearColumn` reads only the request's year, so an id with no row for it is `null`
+          // (never another year's text). Sources without one, or a context without a year, keep the statement exactly as it was.
+          ...(yearColumn && ctx.phaseYear !== undefined
+            ? [
+                {
+                  column: yearColumn,
+                  op: 'eq' as const,
+                  value: ctx.phaseYear,
+                },
+              ]
+            : []),
         ],
         orderBy: primaryKey,
       });

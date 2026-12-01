@@ -189,6 +189,7 @@ describe('QAC-T-15 contributors & partners: owner field list', () => {
       expect(entries.type).toBe('list');
       expect(entries.subfields?.map((s) => s.key)).toEqual([
         'level',
+        'aow',
         'toc_result',
         'hlo_statement',
         'kpi',

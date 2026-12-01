@@ -242,6 +242,21 @@ const tocMappingSubfields = (): CatalogSubField[] => [
     },
   },
   {
+    key: 'aow',
+    label: 'Area of Work',
+    type: 'single_select',
+    control_list: 'toc_work_packages',
+    // QTA-R-1 / QTA-DD-1: the work package id of the selected ToC result (`toc_results.wp_id`, the id that is stable across years); the
+    // `ACRONYM — Name` label of the request's year comes from the label source `toc_work_packages`. `null` for a result with no work package.
+    visible_when: notNull('toc_result'),
+    storage: {
+      kind: 'lookup',
+      source: 'toc.integration_information.toc_results',
+      keys: [{ from: 'toc_result', to: 'id' }],
+      value_column: 'wp_id',
+    },
+  },
+  {
     key: 'toc_result',
     label: 'Output/Outcome',
     type: 'single_select',

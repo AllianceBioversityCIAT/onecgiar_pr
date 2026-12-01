@@ -102,6 +102,15 @@ const DB: FixtureDb = {
     { id: 2, melia_id: 'm-1', title: 'Lowest pk' },
     { id: 8, melia_id: 'm-2', title: 'Other study' },
   ],
+  // QTA-R-1: one row per (toc_id, year). WP-A holds a 2025 and a 2026 row, so only the year filter tells them apart
+  toc_work_packages: [
+    { id: 1, toc_id: 'WP-A', acronym: 'AOW01', name: 'Old name', year: 2025 },
+    { id: 2, toc_id: 'WP-A', acronym: 'aow02 ', name: 'Seeds', year: 2026 },
+    { id: 3, toc_id: 'WP-B', acronym: ' aow03', name: null, year: 2026 },
+    { id: 4, toc_id: 'WP-C', acronym: null, name: ' Soils ', year: 2026 },
+    { id: 5, toc_id: 'WP-D', acronym: ' ', name: '', year: 2026 },
+    { id: 6, toc_id: 'WP-E', acronym: 'AOW09', name: 'Only 2025', year: 2025 },
+  ],
 };
 
 const run = () => fixtureRunner(DB);
@@ -321,6 +330,90 @@ describe('label resolver: ToC sources (schema from DB_TOC, deterministic pick)',
       eoi_outcomes: { '4001': 'A ToC result' },
       toc_results: { '4001': 'A ToC result', '5': null },
     });
+  });
+});
+
+// @akili-spec changes/qa-toc-aow-kpi-type-change
+// QTA-R-1 S-1.1 / S-1.3b, QTA-DD-2: a ToC source that declares `yearColumn` is filtered to the request's year; the others never are.
+describe('label resolver: year-scoped ToC source (toc_work_packages, QTA-R-1)', () => {
+  const resolveIn = (
+    spec: Record<string, Array<string | number>>,
+    phaseYear?: number,
+    r = run(),
+  ) => resolveLabels(pairs(spec), { run: r, env: ENV, phaseYear });
+
+  it('S-1.1: the phase-year row labels the work package, composed as ACRONYM - Name (acronym trimmed and upper-cased)', async () => {
+    const out = await resolveIn({ toc_work_packages: ['WP-A'] }, 2026);
+    expect(plain(out)).toEqual({
+      toc_work_packages: { 'WP-A': 'AOW02 — Seeds' },
+    });
+  });
+
+  it('S-1.3b: no row for the phase year is null, never the text of another year, and the other ids are answered', async () => {
+    const out = await resolveIn({ toc_work_packages: ['WP-A', 'WP-E'] }, 2027);
+    expect(plain(out)).toEqual({
+      toc_work_packages: { 'WP-A': null, 'WP-E': null },
+    });
+    const y2026 = await resolveIn(
+      { toc_work_packages: ['WP-A', 'WP-E'] },
+      2026,
+    );
+    expect(plain(y2026)).toEqual({
+      toc_work_packages: { 'WP-A': 'AOW02 — Seeds', 'WP-E': null },
+    });
+  });
+
+  it('the year filter is one `eq` term on the declared column, in the same single statement', async () => {
+    const runner = run();
+    await resolveIn({ toc_work_packages: ['WP-A', 'WP-B'] }, 2026, runner);
+    expect(runner.calls).toHaveLength(1);
+    expect(runner.calls[0].schema).toBe('toc_fx');
+    expect(runner.calls[0].table).toBe('toc_work_packages');
+    expect(runner.calls[0].where).toEqual([
+      { op: 'any_in', columns: ['toc_id'], values: ['WP-A', 'WP-B'] },
+      { column: 'year', op: 'eq', value: 2026 },
+    ]);
+  });
+
+  it('composer: only the acronym, only the name, or neither', async () => {
+    const out = await resolveIn(
+      { toc_work_packages: ['WP-B', 'WP-C', 'WP-D'] },
+      2026,
+    );
+    expect(plain(out)).toEqual({
+      toc_work_packages: { 'WP-B': 'AOW03', 'WP-C': 'Soils', 'WP-D': null },
+    });
+  });
+
+  it('without a phase year the statement carries no year term (the lowest pk answers)', async () => {
+    const runner = run();
+    const out = await resolveIn(
+      { toc_work_packages: ['WP-A'] },
+      undefined,
+      runner,
+    );
+    expect(runner.calls[0].where).toEqual([
+      { op: 'any_in', columns: ['toc_id'], values: ['WP-A'] },
+    ]);
+    expect(plain(out)).toEqual({
+      toc_work_packages: { 'WP-A': 'AOW01 — Old name' },
+    });
+  });
+
+  it('the existing ToC sources issue byte-identical statements whether or not a phase year is given', async () => {
+    const spec = {
+      toc_results: [4001],
+      toc_results_indicators: ['node-1'],
+      toc_melia_studies: ['m-1'],
+    };
+    const without = run();
+    const withYear = run();
+    await resolveIn(spec, undefined, without);
+    await resolveIn(spec, 2026, withYear);
+    expect(withYear.calls).toEqual(without.calls);
+    expect(
+      withYear.calls.flatMap((c) => c.where).filter((p) => p.op !== 'any_in'),
+    ).toEqual([]);
   });
 });
 
