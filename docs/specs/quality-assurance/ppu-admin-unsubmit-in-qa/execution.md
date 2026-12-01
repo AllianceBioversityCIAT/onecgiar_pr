@@ -292,3 +292,22 @@ Cause: the server tests (both unsubmit paths, guard targets) and the PAU-T-3 rew
 - The spec branch was rebased onto `origin/performance-refactor`, which already carried the two spec commits; the tree was identical before and after. `performance-refactor` was then fast-forwarded from `44266c9c3` to `3ee6b5902`. No merge commit, no migration.
 - Pipeline run `46548953447` (https://github.com/AllianceBioversityCIAT/onecgiar_pr/actions/runs/46548953447): **success**. Every job passed: backend checks (lint, tests), frontend checks (lint, typecheck, tests), publish images, and the Jenkins hand-over `prms-reporting-tool-dev-cd`.
 - Next: PAU-T-7 on qatest (manual, HITL).
+
+## PAU-T-7 — End-to-end check on prtest (in progress, 2026-11-30)
+
+Run by the Leader through Claude in Chrome on https://prtest.ciat.cgiar.org, signed in as the user's account (Santiago Sanchez, user id 575). The user approved the data changes on 8591 in chat. GIF: `pau-t7-admin-unsubmit-edit-8591.gif` (browser downloads folder).
+
+| Step | Observed | Verdict |
+|---|---|---|
+| Deploy landed | The sidebar of 8591 shows the PAU-T-5 admin notice "Under QA review. As admin you can unsubmit to apply the PPU changes; submit again when done." That text exists only in this change | ✅ |
+| (2) 8591 In QA | Status SUBMITTED, and the page shows the admin QA notice (rendered only when the result is In QA) | ✅ (already `in_qa = 1` on prtest; no SQL needed) |
+| (3a) Admin unsubmit while In QA | *Unsubmit result* enabled. Justification "PAU-T-7 validation: PPU applies changes" → "Success. The result has been unsubmitted." → status EDITING | ✅ PAU-R-1 (server PAU-T-2 + client PAU-T-4/T-5) |
+| (3a') `in_qa` kept | After the unsubmit and after a reload, the admin QA notice is still shown, so the result is still In QA | ✅ (UI evidence; SQL confirmation pending) |
+| (3b) Admin edits a section while In QA | Title changed to "bilat check [PAU-T-7]" + Save draft; after a full reload the header reads "bilat check [PAU-T-7]" | ✅ PAU-R-2 (General Information path, server PAU-T-3) |
+| (3c) Admin submits again | *Submit result* disabled: "0 of 5 sections complete", "7 fields missing". This is the completeness rule, not the QA lock (PAU-T-5 tests cover Submit not blocked by QA for an admin) | ⏸ blocked by incomplete data on 8591 |
+| (1) P-8 Nicoleta | Not run (needs a DB SELECT) | ⏸ |
+| (4) Member refused | Not run (needs a non-admin account) | ⏸ |
+| (5) PPU Done → Quality Assessed | Not run (QA Platform) | ⏸ |
+| (6) Follow-up query | Not run (needs DB). 8591 should now be listed: Editing, In QA, last submission row = the unsubmit | ⏸ |
+
+Current data state on prtest: 8591 is `status_id = 1` (Editing), still In QA, titled "bilat check [PAU-T-7]", with an unsubmit `submission` row by user 575.
