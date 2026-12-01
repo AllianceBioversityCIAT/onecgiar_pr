@@ -285,3 +285,10 @@ Tests:       1 failed, 244 passed, 245 total
 | Review rounds | 11 | 6 Reviewer verdicts + 1 implicit FAIL = 7 |
 
 Cause: the server tests (both unsubmit paths, guard targets) and the PAU-T-3 rework's fail-closed tests. The user stopped on this tripwire and chose "Aceptar y cerrar T-2/T-3" (2026-11-30). The LOC tripwire is re-baselined to ~1,400 (`design.md` § 12). The closing work is verification and review only; no new code was added after the stop.
+
+## Deployment to TEST (2026-11-30, user request)
+
+- The user asked to deploy the changes to the testing environment. TEST deploys only from `performance-refactor` (`.github/workflows/reporting-tool-dev-cicd.yml`).
+- The spec branch was rebased onto `origin/performance-refactor`, which already carried the two spec commits; the tree was identical before and after. `performance-refactor` was then fast-forwarded from `44266c9c3` to `3ee6b5902`. No merge commit, no migration.
+- Pipeline run `46548953447` (https://github.com/AllianceBioversityCIAT/onecgiar_pr/actions/runs/46548953447): **success**. Every job passed: backend checks (lint, tests), frontend checks (lint, typecheck, tests), publish images, and the Jenkins hand-over `prms-reporting-tool-dev-cd`.
+- Next: PAU-T-7 on qatest (manual, HITL).
