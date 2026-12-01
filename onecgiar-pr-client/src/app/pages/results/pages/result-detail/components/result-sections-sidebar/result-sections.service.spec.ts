@@ -630,6 +630,64 @@ describe('ResultSectionsService', () => {
         expect(service.aiReviewDisabled).toBe(false);
       });
 
+      // Tester (akili-test) additions below — PAU-R-3 client part, PAU-R-4 member view, P-7 fail closed.
+      it('admin + Editing with sections incomplete: Submit stays disabled (only QA gives way)', () => {
+        inQa(1);
+        roles.isAdmin = true;
+        greenChecks.submit = false;
+        build();
+
+        expect(service.showSubmit).toBe(true);
+        expect(service.submitDisabled).toBe(true);
+      });
+
+      it('admin flag revoked by the role refresh: Unsubmit locks again and the non-admin notice returns', () => {
+        inQa(3);
+        roles.isAdmin = true;
+        build();
+        expect(service.unsubmitDisabled).toBe(false);
+
+        roles.isAdmin = false;
+
+        expect(service.unsubmitDisabled).toBe(true);
+        expect(service.unsubmitTooltip).toBe(QA_REVIEW_LOCK_REASON);
+        expect(service.showInQaNotice).toBe(true);
+        expect(service.showAdminQaNotice).toBe(false);
+      });
+
+      it.each([
+        [1, true],
+        [2, true],
+        [3, true],
+        [1, false],
+        [2, false],
+        [3, false]
+      ])('member, status %i, global in_qa %s: nothing unlocks and only the non-admin notice shows', (status, globalInQa) => {
+        inQa(status);
+        api.globalVariablesSE.get.in_qa = globalInQa;
+        roles.isAdmin = false;
+        greenChecks.submit = true;
+        build();
+
+        expect(service.submitDisabled).toBe(true);
+        expect(service.unsubmitDisabled).toBe(true);
+        expect(service.showInQaNotice).toBe(true);
+        expect(service.showAdminQaNotice).toBe(false);
+      });
+
+      // Characterization (execution.md PAU-T-5 advisory: PAU-R-4 sets no status condition on the notice).
+      it('admin + Quality Assessed (status 2): no Submit nor Unsubmit offered, QA-assessed notice kept, admin notice shown', () => {
+        inQa(2);
+        roles.isAdmin = true;
+        build();
+
+        expect(service.showSubmit).toBe(false);
+        expect(service.showUnsubmit).toBe(false);
+        expect(service.showQaAssessedNotice).toBe(true);
+        expect(service.showInQaNotice).toBe(false);
+        expect(service.showAdminQaNotice).toBe(true);
+      });
+
       it('member + Editing: Submit and AI review stay blocked by QA', () => {
         inQa(1);
         roles.isAdmin = false;

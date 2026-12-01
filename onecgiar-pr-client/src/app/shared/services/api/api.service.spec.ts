@@ -542,6 +542,32 @@ describe('ApiService', () => {
         expect(rolesServiceSpy.readOnly).toBe(false);
       });
 
+      // Tester (akili-test, P-7 / J-10): stale cached admin whose refresh ends non-admin → locked (fail closed).
+      it('ends read-only when a stale cached admin flag turns out non-admin after the refresh', async () => {
+        rolesServiceSpy.isAdmin = true;
+        let release: () => void = () => undefined;
+        rolesServiceSpy.validateReadOnly.mockImplementationOnce(
+          () =>
+            new Promise<void>(resolve => {
+              release = () => {
+                // A member's refresh: the flag drops and RolesService leaves the form editable.
+                rolesServiceSpy.isAdmin = false;
+                rolesServiceSpy.readOnly = false;
+                resolve();
+              };
+            })
+        );
+        resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(qaPackage());
+
+        service.GETInnovationPackageDetail();
+        release();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(rolesServiceSpy.isAdmin).toBe(false);
+        expect(rolesServiceSpy.readOnly).toBe(true);
+      });
+
       it('keeps an admin read-only when the package is discontinued', async () => {
         const settle = deferRoles(true);
         resultsApiServiceSpy.GETInnovationPackageDetail.mockReturnValue(qaPackage({ is_discontinued: true, result_type_id: 10 }));

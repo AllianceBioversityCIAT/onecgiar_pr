@@ -94,6 +94,21 @@ describe('CurrentResultService — QA review lock', () => {
       expect(mockApiService.rolesSE.readOnly).toBe(false);
     }));
 
+    // Tester (akili-test, P-7 / J-10): a stale cached "admin" whose refresh ends non-admin must not
+    // keep the form open — the re-apply reads the refreshed flag and locks (fail closed).
+    it('ends read-only when a stale cached admin flag turns out non-admin after the refresh', fakeAsync(() => {
+      mockApiService.rolesSE.isAdmin = true;
+      rolesAfterRefresh = { isAdmin: false };
+      open({ is_phase_open: 1, status_id: 3, inQA: 1 });
+      // The first apply trusted the cached flag; the refresh has not settled yet.
+      expect(mockApiService.rolesSE.readOnly).toBe(false);
+
+      settle();
+
+      expect(mockApiService.rolesSE.isAdmin).toBe(false);
+      expect(mockApiService.rolesSE.readOnly).toBe(true);
+    }));
+
     it('keeps an admin read-only when the result is discontinued', fakeAsync(() => {
       rolesAfterRefresh = { isAdmin: true };
       open({ is_phase_open: 1, status_id: 3, inQA: 1, is_discontinued: true });
