@@ -146,7 +146,7 @@
 
 ### QTA-T-5 — Change-type modal ToC warning
 
-- **Status:** `[ ]`
+- **Status:** `[~]`
 - **Type:** client
 - **Size:** S
 - **Description:** Add `tocSameLevelWarning` and `tocLevelChangeWarning` constants and a getter that picks the warning from `selectedResultType.resultLevelId` vs `body.result_level_id`. Render it with `app-alert-status status="warning"` and `data-testid="change-type-toc-warning"`.
@@ -169,7 +169,7 @@
   - **Consumers:** `change-result-type-modal.component.spec.ts:130` (impact copy pin, unchanged)
 - **Review:** `checklist`
 - **Done criteria:**
-  - [ ] Tests green, red quoted, falsifiers run
+  - [x] Tests green, red quoted, falsifiers run
   - [ ] HITL visual check of the two warnings in the running app (no layout gate in jsdom; requirements §7)
 - **Skills:** `angular-developer`
 

@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ChangeDetectorRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ChangeResultTypeModalComponent } from './change-result-type-modal.component';
 import { HttpClientTestingModule } from '@angular/common/http/testing';
@@ -12,6 +12,8 @@ import { PrFieldHeaderComponent } from '../../../../../../../../custom-fields/pr
 import { YesOrNotByBooleanPipe } from '../../../../../../../../custom-fields/pipes/yes-or-not-by-boolean.pipe';
 import { PrFieldValidationsComponent } from '../../../../../../../../custom-fields/pr-field-validations/pr-field-validations.component';
 import { FormsModule } from '@angular/forms';
+import { PrButtonComponent } from '../../../../../../../../custom-fields/pr-button/pr-button.component';
+import { AlertStatusComponent } from '../../../../../../../../custom-fields/alert-status/alert-status.component';
 
 describe('ChangeResultTypeModalComponent', () => {
   let component: ChangeResultTypeModalComponent;
@@ -47,6 +49,8 @@ describe('ChangeResultTypeModalComponent', () => {
         resultLevel: [
           { id: 1, options: [{ id: 1, selected: false }] },
           { id: 2, options: [{ id: 2, selected: false }] },
+          { id: 3, options: [{ id: 5, selected: false }] },
+          { id: 4, options: [{ id: 7, selected: false }, { id: 8, selected: false }] },
         ],
       },
     };
@@ -70,7 +74,9 @@ describe('ChangeResultTypeModalComponent', () => {
         PrInputComponent,
         PrFieldHeaderComponent,
         YesOrNotByBooleanPipe,
-        PrFieldValidationsComponent
+        PrFieldValidationsComponent,
+        AlertStatusComponent,
+        PrButtonComponent
       ],
       providers: [
         { provide: ApiService, useValue: mockApiService },
@@ -136,6 +142,65 @@ describe('ChangeResultTypeModalComponent', () => {
     it('is hidden when the signal is unavailable', () => {
       delete mockApiService.dataControlSE.isP25ImpactResultSignal;
       expect(component.showImpactTypeChangeWarning).toBe(false);
+    });
+  });
+
+  describe('ToC warning on type change (QTA-R-4)', () => {
+    const TOC = '[data-testid="change-type-toc-warning"]';
+    const SAME = "Changing the type deletes this result's ToC KPI indicators and contribution to target. The HLO/Outcome mapping is kept.";
+    const LEVEL = "Changing to a different level deletes this result's whole ToC mapping: HLO/Outcome, KPI answer, indicators and contribution to target.";
+    const tocEl = (): HTMLElement | null => fixture.nativeElement.querySelector(TOC);
+    // the component is OnPush by default (Angular 21): mutating plain fields needs markForCheck before detectChanges
+    const refresh = () => {
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+    };
+    const select = (id: number, resultLevelId: number) => {
+      component.onSelectOneChip({ id, resultLevelId, name: 'x', description: '', selected: false });
+      refresh();
+    };
+
+    beforeEach(() => {
+      component.body = { ...component.body, result_type_id: 7, result_level_id: 4 } as any;
+      mockApiService.dataControlSE.isP25ImpactResultSignal = () => false;
+      refresh();
+    });
+
+    it('same level, other type: shows the same-level text', () => {
+      select(8, 4);
+      expect(tocEl()?.textContent).toContain(SAME);
+    });
+
+    it('other level: shows the level-change text', () => {
+      select(5, 3);
+      expect(tocEl()?.textContent).toContain(LEVEL);
+    });
+
+    it('nothing selected: no ToC warning', () => {
+      expect(tocEl()).toBeNull();
+    });
+
+    it('current type (not selectable): no ToC warning', () => {
+      select(7, 4);
+      expect(component.selectedResultType).toBeNull();
+      expect(tocEl()).toBeNull();
+    });
+
+    it('P25 impact result with an other-level selection: impact and ToC warnings both show', () => {
+      mockApiService.dataControlSE.isP25ImpactResultSignal = () => true;
+      select(5, 3);
+      expect(fixture.nativeElement.querySelector('[data-testid="change-type-impact-warning"]')).not.toBeNull();
+      expect(tocEl()?.textContent).toContain(LEVEL);
+    });
+
+    it('never blocks the change: the button stays enabled while a warning shows', () => {
+      select(5, 3);
+      component.changeType.justification = 'Because';
+      refresh();
+      expect(tocEl()).not.toBeNull();
+      expect(component.isContinueButtonDisabled()).toBe(false);
+      const btns = fixture.nativeElement.querySelectorAll('.change_result_buttons app-pr-button');
+      expect(btns[btns.length - 1].classList.contains('globalDisabled')).toBe(false);
     });
   });
 

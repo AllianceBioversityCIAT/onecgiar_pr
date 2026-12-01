@@ -163,3 +163,22 @@ Implementer (first step only, narrowed by the Leader; no repo file edited; effor
 - **Requirements covered:** QTA-R-2 S-2.3 (catalog AND IT MUST NOT), S-2.4 incl. BUT
 - **Decisions:** none beyond the snapshot bypass above. Execute-time spec edits carried as a named check in this Reviewer brief (P-18, §7.1); they drop from the next brief.
 - **Running totals:** tasks closed 2/5 (T-1, T-3 `[x]`; T-4 PASS `[~]` pending HITL) · LOC ≈ 514 (T-3 ≈ 63) vs revised ~850 · review rounds 3/7 · within budget.
+
+### QTA-T-5 — Change-type modal ToC warning
+
+- **Status:** PASS (attempt 1) · evidence re-run VERIFIED · **HITL visual check pending** (batched with T-4 / T-2 per the user's 2026-12-01 decision) → `[~]`
+- **Date:** 2026-12-01
+- **Attempts:** 1 (effort `medium`; skill `angular-developer`)
+- **Attempt 1**
+  - Files changed: `change-result-type-modal.component.ts` (`tocSameLevelWarning`, `tocLevelChangeWarning` verbatim from design §8; `tocWarning` getter: null when nothing selected, same-level text when `selectedResultType.resultLevelId === body.result_level_id`, level-change text otherwise), `.html` (`@if (tocWarning)` → `app-alert-status status="warning" [collapsible]="false"`, `data-testid="change-type-toc-warning"`, under the chips, above the buttons; impact warning untouched), `.spec.ts` (6 tests; real `AlertStatusComponent`/`PrButtonComponent`; local `refresh()` = `markForCheck()` + `detectChanges()`).
+  - Red (html block removed, tests unchanged): 4 failed — `expect(tocEl()?.textContent).toContain(SAME)` `Received has value: undefined` (spec :171, also :176, :193); "never blocks" `expect(tocEl()).not.toBeNull()` `Received: null`. (A first pre-implementation red was a false red from stale DOM; replaced.)
+  - Falsifier 1 (`===`→`!==`): 3 failed — same-level case received `"…Changing to a different level deletes this result's whole ToC mapping: …"`. Falsifier 2 (Change button gated on the warning): 2 failed — "never blocks the change" `Expected: false / Received: true` + existing "should enable continue button when conditions are met". Both reverted.
+  - Implementer verification: 1/1 suites, 44/44 tests; `ng lint` "All files pass linting." exit 0.
+  - Evidence re-run (Leader-inline): `npx jest …/change-result-type-modal --silent --reporters=summary --no-coverage` → `Test Suites: 1 passed, 1 total · Tests: 44 passed, 44 total`; `npx ng lint --quiet` → 0. **VERIFIED.**
+  - Reviewer (`akili-reviewer`, opus): **PASS** — copy matches design.md:131-132 exactly; all 4 state-table rows + S-4.2 AND/BUT asserted on the rendered element (Disqualifier met); impact pin `spec.ts:130` untouched; the real app updates on chip click (template `(click)` marks the view dirty), so `refresh()` masks no bug.
+  - ADVISORY (recorded, not actioned): (1) reliability — "current type → none" relies on the chip guard; an explicit `selectedResultType.id === body.result_type_id` early return would state it. (2) resilience — `Number(...)` on both sides (same latent coercion risk already in `disableOptionValidation`). (3) readability — the test comment "OnPush by default (Angular 21)" is unverified; the component declares no `changeDetection`. (4) risk — confirm `mockApiService` is rebuilt per test so the P25 flag override cannot leak.
+  - runtime events: none.
+- **spawns:** implementer 29 calls, ~105k tokens, ended partial (Not Done: HITL visual check only); reviewer not reported by host (completed)
+- **Requirements covered:** QTA-R-4 S-4.1, S-4.2 incl. AND/BUT; state table (4 rows)
+- **Not Done (carried verbatim):** "HITL visual check of the two warnings in the running app: not done, as instructed. It is for the Leader or user."
+- **Running totals:** tasks closed 2/5 (T-1, T-3 `[x]`; T-4, T-5 PASS `[~]` pending HITL; T-2 at its HITL pause awaiting the prod AVISA count) · LOC ≈ 597 (T-5 ≈ 83) vs revised ~850 · review rounds 4/7 · within budget.
