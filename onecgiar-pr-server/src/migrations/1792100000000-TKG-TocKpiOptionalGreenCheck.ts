@@ -13,7 +13,7 @@ import { CONTRIBUTOR_PARTNER_WITH_IMPACT } from './1792000000000-IRS-ImpactResul
  * planned_result = FALSE branch. The regression spec relies on that marker.
  * `down` restores CONTRIBUTOR_PARTNER_WITH_IMPACT (imported, so the two cannot drift).
  */
-const CONTRIBUTOR_PARTNER_WITH_GATE = `CREATE FUNCTION \`validation_contributor_partner_P25\`(resultId BIGINT) RETURNS tinyint
+export const CONTRIBUTOR_PARTNER_WITH_GATE = `CREATE FUNCTION \`validation_contributor_partner_P25\`(resultId BIGINT) RETURNS tinyint
     DETERMINISTIC
 BEGIN
     

@@ -52,7 +52,7 @@
 
 ### QTA-T-2 — Green-check migration: NULL fails again (QTA-GATE)
 
-- **Status:** `[ ]`
+- **Status:** `[~]`
 - **Type:** db
 - **Size:** M
 - **Description:** New migration `<ts>-QTA-TocKpiRequiredAgain.ts`. `up` creates `CONTRIBUTOR_PARTNER_WITH_QTA_GATE`: the IRS body plus the `-- QTA-GATE` lines, with the literal `CREATE FUNCTION` in its own text. `down` restores the TKG body (`CONTRIBUTOR_PARTNER_WITH_GATE`, newly exported). Rewrite the migration source spec.
@@ -87,8 +87,8 @@
   - **Consumers:** `contributor-partner-green-check.migration.spec.ts` (P-10, rewritten); `CONTRIBUTOR_PARTNER_WITH_IMPACT` importers (`git grep -n "CONTRIBUTOR_PARTNER_WITH_IMPACT" onecgiar-pr-server/src` at task start); the TKG file (now also an importer target).
 - **Review:** `lenses`, because it is a correctness-critical migration that reverses a decided rule
 - **Done criteria:**
-  - [ ] P-11/P-21 outcomes recorded and shown at the HITL pause before the migration is written
-  - [ ] Spec (a)-(e) green, red quoted, falsifiers run and red observed
+  - [x] P-11/P-21 outcomes recorded and shown at the HITL pause before the migration is written
+  - [x] Spec (a)-(e) green, red quoted, falsifiers run and red observed
   - [ ] `migration:check` green; up/down verified locally (or explicitly reported unverified)
   - [ ] Manual SQL outputs quoted
 - **Skills:** `nestjs-expert`, `tdd`
