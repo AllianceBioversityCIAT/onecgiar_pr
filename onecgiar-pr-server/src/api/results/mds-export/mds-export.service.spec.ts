@@ -204,6 +204,19 @@ describe('MdsExportService (CME-T-2)', () => {
         MdsExportDto,
       );
     });
+    it('coerces numeric strings to numbers (JSON clients that send string ids)', async () => {
+      const out = (await pipe.transform(
+        { ...ok, versionIds: ['36'], resultIds: ['1', '3'] },
+        meta,
+      )) as MdsExportDto;
+      expect(out.resultIds).toEqual([1, 3]);
+      expect(out.versionIds).toEqual([36]);
+    });
+    it('rejects a non-numeric string id with 400', async () => {
+      await expect(
+        pipe.transform({ ...ok, resultIds: ['abc'] }, meta),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
     it.each([
       ['includeProjectTagging', { ...ok, includeProjectTagging: true }],
       ['no versionIds', { ...ok, versionIds: [] }],

@@ -2546,6 +2546,16 @@ describe('BilateralResultsListComponent', () => {
       expect(toastSpy).not.toHaveBeenCalled();
     });
 
+    it('(b2) sends resultIds as numbers when the API delivers row ids as strings', async () => {
+      load({ 36: [result({ id: '1' as any }), result({ id: '3' as any, result_code: '9001' })] });
+
+      await component.exportMds();
+
+      const body = mdsApi.mock.calls[0][0];
+      expect(body.resultIds).toEqual([1, 3]);
+      expect(body.resultIds.every((id: unknown) => typeof id === 'number')).toBe(true);
+    });
+
     it('names the file with the plain phase name when one phase is selected', async () => {
       load({ 36: [result({ id: 1 })] });
 

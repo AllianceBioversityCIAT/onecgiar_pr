@@ -256,4 +256,18 @@ Then draft the ITSM-1317 reply for Nicoleta.
 - Evidence re-run (Leader): scoped 150/150; `git diff --stat` = the spec only → VERIFIED.
 - Reviewer: **PASS** — the fake matches what `mds-workbook.ts` calls (lazy default import, `addWorksheet(name, { views })`, `addRow`, `font`, `getColumn().width`); no assertion trivially true; CME-R-3..5 still covered.
 - ADVISORY: the fake does not enforce real exceljs sheet-name rules (≤ 31 chars, no `[]:*?/\`, unique) — a future catalog rename would only fail at runtime; a one-line assertion over `MDS_SHEET_ORDER` would cover it.
-- Open: CI green on Node 20 is the confirmation. If it stays red, get the step log before the next change.
+- **Confirmed:** CI run 46901410114 (`reporting-tool-dev-cicd`, `8f9a6e548`, Node 20) concluded **success** on 2026-12-02 — the hypothesis held.
+
+### CME-T-5 — run on TEST (prtest), in progress (2026-12-02)
+
+Run by the Leader through Claude in Chrome on `https://prtest.ciat.cgiar.org`, signed in by the user as admin (the Leader never types credentials). User instruction: "hazlo tu usando claude in chrome".
+
+**Finding F-1 — MDS (Excel) returns 400 (blocker).** On `/bilateral/CIP/results` (phase Reporting 2026 - P25, "Showing 81 of 127"), Export ▸ MDS (Excel) sent `POST /api/results/bilateral-center-results/mds-export` with `{ centerId: "CENTER-06", versionIds: [36], resultIds: ["12245", …] }` (81 ids, all **strings**) → HTTP 400 (twice, ~120–150 ms). Cause: the list rows' `id` arrives as a string; the client sent it as-is and the DTO's `@IsInt({ each: true })` rejected it. The unit tests used numeric ids, so no automated gate could see it — exactly the defect class requirements §8 reserves for this manual check. Observed alongside: after the 400 the Export button was not stuck (`aria-busy="false"`, not disabled) — CME-R-7 "BUT not stuck busy" holds; the error toast had already gone when checked (not confirmed).
+
+**F-1 fix** (Implementer → Reviewer, attempt 1, PASS):
+- Files: `onecgiar-pr-client/…/bilateral-results-list.component.ts` (`resultIds` = deduped `Number(r.id)` minus `NaN`; `versionIds` through `Number`), `…component.spec.ts` (+ case b2), `onecgiar-pr-server/src/api/results/mds-export/mds-export.dto.ts` (`@Type(() => Number)` on `versionIds` and `resultIds`, `@IsInt`/bounds kept), `mds-export.service.spec.ts` (+2 pipe cases).
+- Reds: client (b2) `toEqual([1, 3])` received `"1","3"`; server pipe with `['36']` / `['1','3']` threw `BadRequestException`. `['abc']` → 400 is a regression guard (green before and after).
+- Green: server 84/84, client 151/151; eslint, `ng lint`, server build clean. Leader re-run: 84/84, 151/151 → VERIFIED.
+- Reviewer PASS: the 400 is resolved on both sides; ids are numbers end-to-end into `roleById` and the repository map; coercion rejects `""` (Min 1), `null`, `"1.5"`, `"abc"`, non-arrays.
+- ADVISORY: `@Type(() => Number)` also accepts `true`, `" 12 "`, hex and exponent strings as ids — harmless because every id is intersected with the center-authorized scope (CME-R-6), but stricter than design §6's "ints" would be a `/^\d+$/` transform; the client filter drops only `NaN` (a `null`/`""` id would become `0` and fail the whole export on `Min(1)`); the DTO comment should name the reason for `@Type`.
+- Remaining T-5 checks resume after this fix is deployed to TEST.
