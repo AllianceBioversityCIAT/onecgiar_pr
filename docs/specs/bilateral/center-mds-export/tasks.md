@@ -22,6 +22,7 @@
 
 ### CME-T-1 — Column map and batched MDS repository
 
+- **Status:** [x] PASS on attempt 2, 2026-12-01 (see `execution.md`)
 - **Type:** server
 - **Description:**
   - **First step (settles P-18, P-19 and judge B's R-4):** write the column map into `execution.md` before any code. It holds one line per §8.2 catalog key: `key → table.column, join path, is_active rule, multi-value order`. The map settles three open points:
@@ -49,9 +50,9 @@
   - **Disqualifier:** unit tests mock the query runner, so a green spec does **not** prove the SQL runs on real tables. That is covered only in CME-T-5. A column the map cannot place → Pivot, not a silent omission.
   - **Consumers:** none (no shared symbol changed; new files only)
 - **Definition of done:**
-  - [ ] Column map in `execution.md`, every §8.2 key placed or explicitly dropped with the user's OK
-  - [ ] Spec green; red quoted; N-independence assertion green
-  - [ ] `npm run build` (server) green
+  - [x] Column map in `execution.md`, every §8.2 key placed or explicitly dropped with the user's OK
+  - [x] Spec green; red quoted; N-independence assertion green
+  - [x] `npm run build` (server) green
   - [ ] Commit: `✨ feat(bilateral-mds-export) [ITSM-1317]: add the batched MDS export repository [SPEC:bilateral/center-mds-export]`
 
 ### CME-T-2 — Authorized MDS export endpoint with per-version row scoping

@@ -46,7 +46,7 @@ Multi-value groups (one query each; every table below has `is_active` unless not
 - `lead_center` -> `results_center rc` (`rc.result_id`, `rc.is_active = 1`, `rc.is_leading_result = 1`) LEFT JOIN `clarisa_center cc ON cc.code = rc.center_id` LEFT JOIN `clarisa_institutions ci ON ci.id = cc.institutionId`; element `acronym - name` (the form's chip text); order element text, `rc.id`. If a result ever has two lead rows both are shown (never a silent pick).
 - `contributing_centers` -> same join, `COALESCE(rc.is_leading_result, 0) = 0`, `rc.is_active = 1`; order by element text, `rc.id`. One query returns lead and contributing rows with an `is_lead` flag.
 - `lead_project` -> `results_by_projects rbp` (`rbp.result_id`, `rbp.is_active = 1`, `rbp.is_lead = 1`) JOIN `clarisa_projects cp ON cp.id = rbp.project_id`; element `COALESCE(NULLIF(cp.full_name,''), cp.short_name)`; order `rbp.id`.
-- `external_partners` -> `results_by_institution rbi` (`rbi.result_id`, `rbi.is_active = 1`, `rbi.institution_roles_id = 2`) JOIN `clarisa_institutions ci ON ci.id = rbi.institutions_id`; element `ci.name`; order `ci.name, rbi.id`. The same query also returns role 4 for `policy_implementing_orgs` (below).
+- `external_partners` -> `results_by_institution rbi` (`rbi.result_id`, `rbi.is_active = 1`, `rbi.institution_roles_id IN (2, 8)`: 2, or 8 for a Knowledge Product, as `syncExternalPartners` writes it) JOIN `clarisa_institutions ci ON ci.id = rbi.institutions_id`; element `ci.name`; order `ci.name, rbi.id`. The same query also returns role 4 for `policy_implementing_orgs` (the query reads roles 2, 4, 8) (below).
 - `toc_planned` -> owner-initiative `results_toc_result.planned_result` (any row 1 -> `Yes`; else any row 0 -> `No`; else blank).
 - `toc_level` -> `toc_level.name` on `rtr.toc_level_id`, one element per owner `rtr` row with a level; order `rtr.result_toc_result_id`.
 - `toc_result` -> `${DB_TOC}.toc_results.result_title` on `tr.id = rtr.toc_result_id`, one element per owner `rtr` row with a ToC result; order `rtr.result_toc_result_id`. Every active mapping, never `[0]`.
@@ -111,3 +111,42 @@ Every §8.2 key is placed; no key is a blocker. Query budget per call: identity 
 **Pending (worker-reported, for CME-T-2):** the server `MdsExportRow` must expose identity fields `result_code, title, phase_name, result_type, status, role, source` and put every other catalog key in `values`.
 
 Running totals: tasks closed 1/5 · LOC ~280 / ~900 · review rounds 2 / 8.
+
+### CME-T-1 — Column map and batched MDS repository (server)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (attempt 2) |
+| Date | 2026-12-01 |
+| Implementer attempts | 2 |
+| Requirements covered | CME-R-3, CME-R-4, CME-R-5 (server side), NFR Performance (bounded queries) |
+| Skills | `nestjs-data`, `nestjs-testing` · effort high (attempt 1) → xhigh (attempt 2, bump after FAIL) |
+| spawns | implementer (att. 1) 79 calls, 242148 tokens, ended partial (assumptions only, no owed item, no blocker); reviewer (att. 1) 37 calls, 122583 tokens, ended fail; implementer (att. 2, resumed by message) 7 calls, ended complete; reviewer (att. 2, resumed) not reported by host, ended complete |
+
+**Attempt 1**
+- Files changed (new): `onecgiar-pr-server/src/api/results/mds-export/{mds-export.repository.ts, mds-export.repository.spec.ts, mds-export.types.ts}`; column map appended above (`### CME-T-1 column map`).
+- Implementer verification: red `error TS2307: Cannot find module './mds-export.repository'`; green 22/22; eslint exit 0; server `npm run build` green. Mutations: "keep only the first element of each list" (GROUP_CONCAT-drop equivalent) → 4 red; "first ToC mapping only" → 1 red; reverted. Query count fixed 11–19 (11 always + 1 each KP / InnoDev / Policy / CapDev + 4 InnoUse when present), equal for 3 vs 30 ids.
+- Evidence re-run (Leader, worktree): jest 22/22, eslint exit 0 → VERIFIED.
+- Reviewer: **FAIL** — `institutionsSql()` read roles (2, 4) and mapped only 2 to `external_partners`; the bilateral form writes KP external partners as role 8 (`KNOWLEDGE_PRODUCT_ADDITIONAL_CONTRIBUTORS`, `bilateral-center.service.ts:2060-2066, 2100`; submit gate `:2784-2787`). Violated CME-R-3, CME-R-5, requirements §8 "Wrong value". Column map line wrong too.
+- Not Done / Assumptions (Implementer, summarised verbatim): SQL only text-checked against a mocked runner (CME-T-5 must run it on real tables); `DB_TOC` and `DB_OST` read via `process.env` at query time; only the mds-export folder suite was run, not the full server suite; no blockers, every §8.2 key placed.
+- Implementer judgment calls (recorded): P-19 → `result_country_subnational` (legacy `result_countries_sub_national` not read); multi-values ordered in SQL and joined in JS (avoids `group_concat_max_len` truncation); `role` not computed in the repository (CME-T-2 owns it from the scope rows); KP MELIA OST study reads `${DB_OST}.melia_studies_activities` (second cross-schema, precedent `ost-melia-studies.repository.ts`), TOC study title from `${DB_TOC}.toc_results_melias`; geography main scope only (`geo_scope_role_id = 1`); ToC owner initiative `initiative_role_id = 1`; `toc_planned` Yes/No/blank; `annual_update` from `is_discontinued`; Innovation use actors/measures `section_id = 1`; `capdev_length` stored 1/2 joined as 4; single-row type groups take the first active row by id.
+- Environment: the main checkout changed branch mid-run (GitHub Desktop); the Implementer continued in worktree `D:\PRMS\onecgiar_pr-cme`, which is where the branch now lives.
+
+**Attempt 2**
+- Files changed: `mds-export.repository.ts` (`institution_roles_id IN (2, 4, 8)`; roles 2 and 8 → `external_partners`, 4 → `policy_implementing_orgs`), `mds-export.repository.spec.ts` (+2 cases), column map line `external_partners`.
+- Implementer verification: red before fix `Expected: "Partner A; Partner B" / Received: "Partner A"` and the SQL substring check on `IN (2, 4)` (2 failed, 22 passed); green 24/24; eslint exit 0; build green. Advisory-grade investment de-duplication not applied.
+- Evidence re-run (Leader, worktree): jest 24/24, eslint exit 0 → VERIFIED.
+- Reviewer: **PASS** — issue 1 resolved; routing matches the form's writer and the submit gate; column map and code agree.
+
+**ADVISORY (not gating; carried to CME-T-5):** correlated ToC/MELIA sub-selects with `CONVERT … COLLATE` cannot use an index — time it in T-5, fall back to a separate `IN (...)` resolution if slow; up to 14 statements run concurrently via `Promise.all` on the shared pool; `innouse_investment` can list a project twice when it has several active budget rows; `toc_level` / `toc_result` skip nulls, so element N may not align across cells; geo scopes 3 and 4 both export as "Country" — confirm on a multi-national result.
+
+**Forward pointers for CME-T-2:** compute `role` from the scope rows with the list's null rule; the row must expose `result_code, title, phase_name, result_type, status, role, source` with every other catalog key in `values` (CME-T-3 contract).
+
+Running totals: tasks closed 2/5 · LOC ~1,700 (T-3 280 + T-1 ~1,410, tests included) against ~900 · review rounds 4 / 8. **Budget tripwire fired on LOC** — see the block below.
+
+## Budget tripwire: CME-T-1 finalize (2026-12-01)
+
+- Budget (design §2): 5 tasks · ~900 LOC including tests · 8 review rounds.
+- Actual after 2 of 5 tasks: ~1,700 LOC (about 1.9×), 4 review rounds.
+- Cause: the server repository is 745 lines plus a 564-line spec (22→24 cases). The 19 set-based statements across ~20 tables, two cross-schema reads (`DB_TOC`, `DB_OST`) and JS-side multi-value joins (to avoid `group_concat_max_len` truncation) cost more than the ~500 server LOC the design estimated for T-1 + T-2 together. Projection for the remaining T-2 + T-4: ~700–900 more, about 2,400–2,600 in total.
+- Stopped for the user per `/akili-execute` Step 2.4. Not auto-approved.
