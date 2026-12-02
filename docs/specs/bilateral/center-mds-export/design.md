@@ -25,7 +25,7 @@
 | Which columns | The §8 catalog, which mirrors each section's MDS tracker declarations (DD-1) |
 | UI | Export becomes a two-option menu on the page's existing menu pattern (DD-6) |
 
-**Budget (tripwire):** 5 tasks · about 900 LOC including tests (server ~500, client ~400) · 8 review rounds. Raised from 750 / 7 after round 1 added multi-phase support and the enumerated catalog.
+**Budget (tripwire):** 5 tasks · about 2,600 LOC including tests · 10 review rounds. Raised 2026-12-02 by Santi at the CME-T-1 tripwire (actual ~1,700 LOC after 2 of 5 tasks; see `execution.md`). Previous: ~900 LOC / 8 rounds (server ~500, client ~400), itself raised from 750 / 7 after judgment round 1.
 
 ## 3. Premise Ledger
 

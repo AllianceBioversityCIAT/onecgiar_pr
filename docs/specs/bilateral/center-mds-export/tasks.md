@@ -8,7 +8,7 @@
 |---|---|
 | Spec | `bilateral/center-mds-export` · ITSM-1317 |
 | Requirements | CME-R-1..R-7 · Design `design.md` (JUDGMENT: APPROVED, `judgment.md`) |
-| Budget (tripwire, design §2) | 5 tasks · ~900 LOC · 8 review rounds |
+| Budget (tripwire, design §2) | 5 tasks · ~2,600 LOC · 10 review rounds (raised 2026-12-02 from ~900 / 8 at the CME-T-1 tripwire) |
 | Skill Map | Server: `nestjs-feature`, `nestjs-data`, `nestjs-testing` · Client: `angular-developer`, `impeccable-bridge` |
 | `skip-eligible` tasks | **none** |
 
@@ -53,7 +53,7 @@
   - [x] Column map in `execution.md`, every §8.2 key placed or explicitly dropped with the user's OK
   - [x] Spec green; red quoted; N-independence assertion green
   - [x] `npm run build` (server) green
-  - [ ] Commit: `✨ feat(bilateral-mds-export) [ITSM-1317]: add the batched MDS export repository [SPEC:bilateral/center-mds-export]`
+  - [x] Commit: `✨ feat(bilateral-mds-export) [ITSM-1317]: add the batched MDS export repository [SPEC:bilateral/center-mds-export]`
 
 ### CME-T-2 — Authorized MDS export endpoint with per-version row scoping
 
