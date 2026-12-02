@@ -271,7 +271,7 @@
       }
     </div>
 
-    <!-- Columns picker + Export CSV -->
+    <!-- Columns picker + Export menu -->
     <div class="brl_filter_actions w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-[10px]">
       <div class="rc-cols-wrap">
         <button
@@ -303,10 +303,63 @@
         }
       </div>
 
-      <button type="button" class="rc-btn rc-btn--primary" [disabled]="totalCount() === 0" (click)="exportCsv()">
-        <span class="material-icons-round text-[18px]" aria-hidden="true">download</span>
-        Export CSV
-      </button>
+      <div class="rc-cols-wrap">
+        <button
+          #exportMenuButton
+          type="button"
+          class="rc-btn rc-btn--primary"
+          data-testid="bilateral-export-button"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="exportMenuOpen()"
+          [attr.aria-busy]="mdsExporting()"
+          (click)="toggleExportMenu($event)"
+          (keydown.arrowdown)="$event.preventDefault(); toggleExportMenu($event, true)">
+          <span class="material-icons-round text-[18px]" [class.animate-spin]="mdsExporting()" aria-hidden="true">{{ mdsExporting() ? 'progress_activity' : 'download' }}</span>
+          Export
+          <span class="material-icons-round text-[18px]" aria-hidden="true">expand_more</span>
+        </button>
+        @if (exportMenuOpen()) {
+          <div
+            #exportMenu
+            role="menu"
+            aria-label="Export"
+            class="pr-row-menu absolute right-0 top-[38px] z-40 !w-[260px]"
+            (click)="$event.stopPropagation()"
+            (keydown)="onExportMenuKeydown($event)">
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="bilateral-export-csv"
+              [disabled]="totalCount() === 0"
+              class="flex min-h-[36px] w-full flex-col justify-center whitespace-nowrap rounded-[8px] border-0 bg-transparent px-[10px] py-[4px] text-left text-[14px] font-medium text-[var(--pr-text)] transition-colors enabled:hover:bg-[var(--pr-color-primary-50)] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pr-color-primary-300)]"
+              (click)="exportCsvFromMenu()">
+              List (CSV)
+            </button>
+            @if (canManageW3()) {
+              <div role="none" [attr.title]="mdsDisabledReason()">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="bilateral-export-mds"
+                  class="flex min-h-[36px] w-full flex-col justify-center whitespace-nowrap rounded-[8px] border-0 bg-transparent px-[10px] py-[4px] text-left text-[14px] font-medium text-[var(--pr-text)] transition-colors enabled:hover:bg-[var(--pr-color-primary-50)] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pr-color-primary-300)]"
+                  [disabled]="!!mdsDisabledReason() || mdsExporting()"
+                  [attr.aria-busy]="mdsExporting()"
+                  (click)="exportMds()">
+                  <span class="flex items-center gap-[8px]">
+                    MDS (Excel)
+                    @if (mdsExporting()) {
+                      <span class="material-icons-round animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
+                    }
+                  </span>
+                  @if (mdsDisabledReason(); as reason) {
+                    <span class="whitespace-normal text-[12px] font-normal text-[var(--pr-text-secondary)]">{{ reason }}</span>
+                  }
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
     </div>
   </div>
 </div>
