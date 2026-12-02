@@ -18,6 +18,13 @@ import { ResultsApiService } from '../../../../shared/services/api/results-api.s
 import { Clipboard } from '@angular/cdk/clipboard';
 import { PrToastService } from '../../../../shared/components/pr-toast';
 import { ResultDeletionService } from '../../../result-framework-reporting/services/result-deletion.service';
+import { saveAs } from 'file-saver';
+import { buildMdsWorkbook } from './mds-export/mds-workbook';
+
+jest.mock('file-saver', () => ({ saveAs: jest.fn() }));
+jest.mock('./mds-export/mds-workbook', () => ({
+  buildMdsWorkbook: jest.fn().mockResolvedValue({ xlsx: { writeBuffer: jest.fn().mockResolvedValue(new ArrayBuffer(8)) } }),
+}));
 
 describe('BilateralResultsListComponent', () => {
   let component: BilateralResultsListComponent;
@@ -2430,6 +2437,244 @@ describe('BilateralResultsListComponent', () => {
       component.onTypeFilterChange([2, '2' as any, 0, -1, 'x' as any, 6]);
 
       expect(component.typeFilter()).toEqual([2, 6]);
+    });
+  });
+
+  /**
+   * @akili-spec bilateral/center-mds-export (CME-T-4, CME-R-1, CME-R-2, CME-R-6, CME-R-7) — the Export
+   * menu: List (CSV) is unchanged, MDS (Excel) sends the flat filtered ids + every selected phase.
+   */
+  describe('CME — Export menu and MDS export', () => {
+    const PHASES = [
+      { id: '35', phase_year: 2025, phase_name: 'Reporting 2025', status: false, obj_portfolio: { acronym: 'P25' } },
+      { id: '36', phase_year: 2026, phase_name: 'Reporting 2026', status: true, obj_portfolio: { acronym: 'P25' } },
+    ];
+    const mockedBuild = buildMdsWorkbook as jest.Mock;
+    const mockedSave = saveAs as unknown as jest.Mock;
+    let mdsApi: jest.Mock;
+    let toastSpy: jest.SpyInstance;
+
+    const load = (rowsByPhase: Record<number, BilateralCenterResult[]>, params: Params = {}) => {
+      phasesService.phases.reporting = PHASES;
+      bilateralApiService.GET_bilateralCenterResults.mockImplementation((_c: string, versionId: number) =>
+        of({ response: rowsByPhase[versionId] ?? [] }),
+      );
+      recreateOn(params);
+      document.body.appendChild(fixture.nativeElement);
+    };
+
+    const exportButton = () =>
+      fixture.nativeElement.querySelector('[data-testid="bilateral-export-button"]') as HTMLButtonElement;
+    const mdsItem = () =>
+      fixture.nativeElement.querySelector('[data-testid="bilateral-export-mds"]') as HTMLButtonElement | null;
+    const csvItem = () =>
+      fixture.nativeElement.querySelector('[data-testid="bilateral-export-csv"]') as HTMLButtonElement | null;
+    const openMenu = () => {
+      exportButton().click();
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => {
+      mockedBuild.mockClear();
+      mockedSave.mockClear();
+      mdsApi = jest.fn().mockReturnValue(of({ response: { rows: [{ result_id: 1 }], excludedCount: 0 } }));
+      bilateralApiService.POST_bilateralCenterMdsExport = mdsApi;
+      toastSpy = jest.spyOn(TestBed.inject(PrToastService), 'add').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      fixture.nativeElement.remove();
+      toastSpy.mockRestore();
+    });
+
+    it('opens a role=menu with List (CSV) and MDS (Excel) for a center manager', () => {
+      load({ 36: [result({ id: 1 })] });
+      expect(exportButton().getAttribute('aria-haspopup')).toBe('menu');
+      expect(exportButton().getAttribute('aria-expanded')).toBe('false');
+
+      openMenu();
+
+      expect(exportButton().getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.nativeElement.querySelector('[role="menu"]')).not.toBeNull();
+      expect(csvItem()!.textContent).toContain('List (CSV)');
+      expect(mdsItem()!.textContent).toContain('MDS (Excel)');
+      expect(mdsItem()!.disabled).toBe(false);
+    });
+
+    it('(a) has no MDS item in the DOM when canManageW3 is false, and CSV still works', () => {
+      rolesService.isAdmin = false;
+      rolesService.getMyCenters.mockReturnValue([]);
+      load({ 36: [result({ id: 1 })] });
+      expect(component.canManageW3()).toBe(false);
+
+      openMenu();
+
+      expect(mdsItem()).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('MDS (Excel)');
+      expect(csvItem()).not.toBeNull();
+    });
+
+    it('List (CSV) calls the unchanged exportCsv and no endpoint', () => {
+      load({ 36: [result({ id: 1 })] });
+      const csvSpy = jest.spyOn(component, 'exportCsv').mockImplementation(() => {});
+      openMenu();
+
+      csvItem()!.click();
+      fixture.detectChanges();
+
+      expect(csvSpy).toHaveBeenCalledTimes(1);
+      expect(mdsApi).not.toHaveBeenCalled();
+      expect(component.exportMenuOpen()).toBe(false);
+    });
+
+    it('(b) sends every selected phase and the flat filtered ids, then saves the workbook', async () => {
+      load({ 35: [result({ id: 1, version_id: 35 })], 36: [result({ id: 3, version_id: 36, result_code: '9001' })] }, { phase: '35,36' });
+      expect(component.selectedPhaseIds()).toEqual([35, 36]);
+      openMenu();
+
+      await component.exportMds();
+
+      expect(mdsApi).toHaveBeenCalledTimes(1);
+      const body = mdsApi.mock.calls[0][0];
+      expect(body.versionIds).toEqual([35, 36]);
+      expect(body.resultIds).toEqual([1, 3]);
+      expect(body.centerId).toBe(bilateralApiService.GET_bilateralCenterResults.mock.calls[0][0]);
+      expect(mockedBuild).toHaveBeenCalledWith([{ result_id: 1 }], expect.any(Array));
+      expect(mockedSave).toHaveBeenCalledTimes(1);
+      expect(mockedSave.mock.calls[0][1]).toMatch(/^bilateral-mds-Bioversity-Alliance-multi-phase-\d{4}-\d{2}-\d{2}\.xlsx$/);
+      expect(component.mdsExporting()).toBe(false);
+      expect(toastSpy).not.toHaveBeenCalled();
+    });
+
+    it('names the file with the plain phase name when one phase is selected', async () => {
+      load({ 36: [result({ id: 1 })] });
+
+      await component.exportMds();
+
+      expect(mdsApi.mock.calls[0][0].versionIds).toEqual([36]);
+      expect(mockedSave.mock.calls[0][1]).toMatch(/^bilateral-mds-Bioversity-Alliance-Reporting-2026-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    });
+
+    it('shows an info toast when the server left rows out', async () => {
+      load({ 36: [result({ id: 1 })] });
+      mdsApi.mockReturnValue(of({ response: { rows: [], excludedCount: 2 } }));
+
+      await component.exportMds();
+
+      expect(mockedSave).toHaveBeenCalledTimes(1);
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'info', summary: expect.stringContaining('2 results changed since the list loaded') }),
+      );
+    });
+
+    it('(c) an API error shows an error toast, downloads nothing and clears the busy state', async () => {
+      load({ 36: [result({ id: 1 })] });
+      mdsApi.mockReturnValue(throwError(() => new Error('boom')));
+
+      await component.exportMds();
+
+      expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error' }));
+      expect(mockedSave).not.toHaveBeenCalled();
+      expect(component.mdsExporting()).toBe(false);
+    });
+
+    it('is busy (item disabled) while the export runs', async () => {
+      load({ 36: [result({ id: 1 })] });
+      const pending = new Subject<any>();
+      mdsApi.mockReturnValue(pending);
+
+      const run = component.exportMds();
+      expect(component.mdsExporting()).toBe(true);
+      component.toggleExportMenu(undefined, true);
+      fixture.detectChanges();
+      expect(mdsItem()!.disabled).toBe(true);
+      expect(mdsItem()!.getAttribute('aria-busy')).toBe('true');
+
+      pending.next({ response: { rows: [], excludedCount: 0 } });
+      pending.complete();
+      await run;
+      expect(component.mdsExporting()).toBe(false);
+    });
+
+    it('(d) a user can open the menu at 0 rows and sees why MDS (Excel) is disabled', () => {
+      load({ 36: [] });
+      expect(component.filteredResults()).toHaveLength(0);
+      expect(exportButton().disabled).toBe(false);
+
+      openMenu();
+
+      expect(component.exportMenuOpen()).toBe(true);
+      expect(mdsItem()!.disabled).toBe(true);
+      expect(mdsItem()!.textContent).toContain('There are no results to export');
+      expect(mdsItem()!.parentElement!.getAttribute('title')).toBe('There are no results to export');
+      expect(csvItem()!.disabled).toBe(true);
+    });
+
+    it('(d) is disabled and sends nothing above 5,000 rows, counting rows and not groups', async () => {
+      load({ 36: [result({ id: 1 })] });
+      // 5,001 rows under only two result codes: 2 groups, so `totalCount()` would say "fine".
+      component.results.set(
+        Array.from({ length: 5001 }, (_, i) => result({ id: i + 1, result_code: i % 2 ? '1001' : '1002' })),
+      );
+      fixture.detectChanges();
+      component.toggleExportMenu(undefined, true);
+      fixture.detectChanges();
+
+      expect(component.totalCount()).toBeLessThan(5000);
+      expect(component.filteredResults()).toHaveLength(5001);
+      expect(mdsItem()!.disabled).toBe(true);
+      expect(mdsItem()!.parentElement!.getAttribute('title')).toContain('Narrow the filters');
+
+      await component.exportMds();
+      expect(mdsApi).not.toHaveBeenCalled();
+    });
+
+    it('enables the item at exactly 5,000 rows', () => {
+      load({ 36: [result({ id: 1 })] });
+      component.results.set(Array.from({ length: 5000 }, (_, i) => result({ id: i + 1, result_code: String(2000 + i) })));
+      fixture.detectChanges();
+
+      expect(component.mdsDisabledReason()).toBeNull();
+    });
+
+    describe('keyboard', () => {
+      beforeEach(() => {
+        load({ 36: [result({ id: 1 })] });
+        jest.useFakeTimers();
+      });
+      afterEach(() => jest.useRealTimers());
+
+      it('opens with ArrowDown, moves with the arrows, closes on Escape and returns focus to the button', () => {
+        exportButton().focus();
+        exportButton().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        fixture.detectChanges();
+        jest.runAllTimers();
+
+        expect(component.exportMenuOpen()).toBe(true);
+        expect(document.activeElement).toBe(csvItem());
+
+        const menu = fixture.nativeElement.querySelector('[role="menu"]') as HTMLElement;
+        menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        expect(document.activeElement).toBe(mdsItem());
+        menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        expect(document.activeElement).toBe(csvItem());
+        menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+        expect(document.activeElement).toBe(mdsItem());
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        fixture.detectChanges();
+
+        expect(component.exportMenuOpen()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+        expect(document.activeElement).toBe(exportButton());
+      });
+
+      it('closes on an outside click', () => {
+        openMenu();
+        document.body.click();
+        fixture.detectChanges();
+        expect(component.exportMenuOpen()).toBe(false);
+      });
     });
   });
 });

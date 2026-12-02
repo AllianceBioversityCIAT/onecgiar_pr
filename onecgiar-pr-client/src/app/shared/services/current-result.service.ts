@@ -62,6 +62,10 @@ export class CurrentResultService {
         // AFTER the status / phase lock below and undo it: a member saw a SUBMITTED result editable.
         // The lock is applied now (so the screen never opens editable) and again once the roles refresh
         // has settled, so the last write is always the stricter one.
+        // PAU-R-4 / DD-8: "stricter" now follows the admin flag, and that flag is only reliable AFTER the
+        // refresh. The first apply may run with a stale / not-yet-known flag (fail closed: locked); the
+        // re-apply below reads `isAdmin` after the refresh settled and, for an admin, actively reopens
+        // the form.
         this.applyResultLock(response);
         Promise.resolve(roleCheck).then(() => {
           // Only while this is still the open result — a later load owns the lock by then.
@@ -70,7 +74,7 @@ export class CurrentResultService {
           // `currentResult` with a new object; the identity check then failed, the lock was never
           // re-applied and the member's `readOnly = false` won (prtest 8916 / 8526, opened or reloaded
           // directly on Contributors).
-          if (this.isStillOpenResult(response)) this.applyResultLock(response);
+          if (this.isStillOpenResult(response)) this.reapplyResultLockAfterRoles(response);
         });
       },
       error: err => {
@@ -86,6 +90,16 @@ export class CurrentResultService {
     if (!open || !response) return false;
     if (open === response) return true;
     return open.id != null && response.id != null && String(open.id) === String(response.id);
+  }
+
+  /**
+   * Re-apply once the roles refresh has settled (DD-8). `isAdmin` is read HERE, after the refresh,
+   * never before awaiting it: a non-admin keeps the lock; an admin gets `readOnly = false` first and
+   * then the rules that still apply to everyone (closed phase, discontinued, AVISA) run on top.
+   */
+  private reapplyResultLockAfterRoles(response: any): void {
+    if (this.api.rolesSE.isAdmin) this.api.rolesSE.readOnly = false;
+    this.applyResultLock(response);
   }
 
   /** Status / phase / AVISA read-only lock for the open W1/W2 result (see W12B-2 in `GET_resultById`). */
@@ -109,9 +123,10 @@ export class CurrentResultService {
       }
     }
 
-    // QA review lock: while QA holds the result nothing may be saved, admins included. The
-    // server refuses the save in this state (409), so the form must not offer it.
-    if (isResultLockedByQaReview(response)) {
+    // QA review lock: while QA holds the result nothing may be saved by a regular user. The server
+    // refuses the save in this state (409), so the form must not offer it. A global admin is exempt
+    // (PAU-R-4 / DD-7): the PPU unsubmits the result and edits it.
+    if (isResultLockedByQaReview(response, this.api.rolesSE.isAdmin)) {
       this.api.rolesSE.readOnly = true;
     }
 

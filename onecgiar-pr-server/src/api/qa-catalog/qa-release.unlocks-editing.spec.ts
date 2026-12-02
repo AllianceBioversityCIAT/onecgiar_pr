@@ -65,6 +65,9 @@ describe('QA release (not_qaed) unlocks editing and unsubmit', () => {
 
   function generalInformation(row: Row) {
     const service: any = Object.create(ResultsService.prototype);
+    // PAU-R-2: while In QA the service asks the DataSource whether the user is a global admin
+    // (`isActiveGlobalAdmin`). No role rows = not an admin, so the lock still answers 409.
+    service._dataSource = { query: jest.fn(async () => []) };
     service._resultRepository = {
       getResultById: jest.fn(async () => ({
         id: RESULT_ID,
@@ -96,6 +99,8 @@ describe('QA release (not_qaed) unlocks editing and unsubmit', () => {
     service._resultRepository = resultRepository;
     service._roleByUserRepository = {
       validationRolePermissions: jest.fn(async () => true),
+      // PAU-DD-1 admin check reads the user's role rows; this user is not an admin.
+      query: jest.fn(async () => []),
     };
     service._submissionRepository = { save: jest.fn(async (s: any) => s) };
     service._handlersError = {

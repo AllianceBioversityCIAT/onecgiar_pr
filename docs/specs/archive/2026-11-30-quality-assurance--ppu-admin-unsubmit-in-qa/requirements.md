@@ -10,7 +10,7 @@
 | Deliverable | software |
 | Depth | Standard |
 | Approval Mode | gated |
-| Status | draft |
+| Status | approved (implemented; validated 2026-11-30) |
 | Owner | Santi (business, QA). Implementation: PRMS back + front |
 | Source | `proposal.md` (this folder), option A. Business rule: Santi, 2026-11-30 |
 | Extends | archived `quality-assurance--qa-intake` (QIN-R-6, unsubmit refused while In QA) and the QA review edit lock (`shared/guards/qa-review-lock.guard.ts`) |

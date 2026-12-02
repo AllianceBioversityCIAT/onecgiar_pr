@@ -590,6 +590,115 @@ describe('ResultSectionsService', () => {
       expect(service.unsubmitTooltip).toBe(QA_REVIEW_LOCK_REASON);
     });
 
+    // PAU-R-4 / DD-7b: global in_qa ON (the branch that used to survive the util), In QA + open phase.
+    describe('admin on a result In QA (global in_qa on)', () => {
+      const inQa = (status: number) => {
+        dataControl.currentResult.status_id = status;
+        dataControl.currentResult.inQA = 1;
+        dataControl.currentResult.is_phase_open = 1;
+        api.globalVariablesSE.get.in_qa = true;
+      };
+
+      it('admin: Unsubmit enabled, admin notice shown, non-admin notice absent', () => {
+        inQa(3);
+        roles.isAdmin = true;
+        build();
+
+        expect(service.showUnsubmit).toBe(true);
+        expect(service.unsubmitDisabled).toBe(false);
+        expect(service.showAdminQaNotice).toBe(true);
+        expect(service.showInQaNotice).toBe(false);
+      });
+
+      it('member: Unsubmit disabled, non-admin notice shown, admin notice absent', () => {
+        inQa(3);
+        roles.isAdmin = false;
+        build();
+
+        expect(service.unsubmitDisabled).toBe(true);
+        expect(service.showInQaNotice).toBe(true);
+        expect(service.showAdminQaNotice).toBe(false);
+      });
+
+      it('admin + Editing: Submit and AI review are not blocked by QA', () => {
+        inQa(1);
+        roles.isAdmin = true;
+        greenChecks.submit = true;
+        build();
+
+        expect(service.submitDisabled).toBe(false);
+        expect(service.aiReviewDisabled).toBe(false);
+      });
+
+      // Tester (akili-test) additions below — PAU-R-3 client part, PAU-R-4 member view, P-7 fail closed.
+      it('admin + Editing with sections incomplete: Submit stays disabled (only QA gives way)', () => {
+        inQa(1);
+        roles.isAdmin = true;
+        greenChecks.submit = false;
+        build();
+
+        expect(service.showSubmit).toBe(true);
+        expect(service.submitDisabled).toBe(true);
+      });
+
+      it('admin flag revoked by the role refresh: Unsubmit locks again and the non-admin notice returns', () => {
+        inQa(3);
+        roles.isAdmin = true;
+        build();
+        expect(service.unsubmitDisabled).toBe(false);
+
+        roles.isAdmin = false;
+
+        expect(service.unsubmitDisabled).toBe(true);
+        expect(service.unsubmitTooltip).toBe(QA_REVIEW_LOCK_REASON);
+        expect(service.showInQaNotice).toBe(true);
+        expect(service.showAdminQaNotice).toBe(false);
+      });
+
+      it.each([
+        [1, true],
+        [2, true],
+        [3, true],
+        [1, false],
+        [2, false],
+        [3, false]
+      ])('member, status %i, global in_qa %s: nothing unlocks and only the non-admin notice shows', (status, globalInQa) => {
+        inQa(status);
+        api.globalVariablesSE.get.in_qa = globalInQa;
+        roles.isAdmin = false;
+        greenChecks.submit = true;
+        build();
+
+        expect(service.submitDisabled).toBe(true);
+        expect(service.unsubmitDisabled).toBe(true);
+        expect(service.showInQaNotice).toBe(true);
+        expect(service.showAdminQaNotice).toBe(false);
+      });
+
+      // Characterization (execution.md PAU-T-5 advisory: PAU-R-4 sets no status condition on the notice).
+      it('admin + Quality Assessed (status 2): no Submit nor Unsubmit offered, QA-assessed notice kept, admin notice shown', () => {
+        inQa(2);
+        roles.isAdmin = true;
+        build();
+
+        expect(service.showSubmit).toBe(false);
+        expect(service.showUnsubmit).toBe(false);
+        expect(service.showQaAssessedNotice).toBe(true);
+        expect(service.showInQaNotice).toBe(false);
+        expect(service.showAdminQaNotice).toBe(true);
+      });
+
+      it('member + Editing: Submit and AI review stay blocked by QA', () => {
+        inQa(1);
+        roles.isAdmin = false;
+        greenChecks.submit = true;
+        build();
+
+        expect(service.submitDisabled).toBe(true);
+        expect(service.aiReviewDisabled).toBe(true);
+      });
+    });
+
     it('explains that a quality assessed result (status 2) cannot be un-submitted', () => {
       dataControl.currentResult.status_id = 2;
       build();

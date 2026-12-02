@@ -7,11 +7,15 @@ import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ResultsController } from './results.controller';
 import { ResultsService } from './results.service';
+import { MdsExportService } from './mds-export/mds-export.service';
 import { ReportingFullMetadataExportService } from './services/reporting-full-metadata-export.service';
 import { QaReviewLockGuard } from '../../shared/guards/qa-review-lock.guard';
 
 describe('ResultsController', () => {
   let controller: ResultsController;
+  const mockMdsExportService = {
+    exportRows: jest.fn().mockResolvedValue({ rows: [], excludedCount: 0 }),
+  };
   const mockService = {
     createOwnerResult: jest.fn().mockResolvedValue({ status: 201 }),
     findResultById: jest
@@ -85,6 +89,7 @@ describe('ResultsController', () => {
       controllers: [ResultsController],
       providers: [
         { provide: ResultsService, useValue: mockService },
+        { provide: MdsExportService, useValue: mockMdsExportService },
         {
           provide: ReportingFullMetadataExportService,
           useValue: mockReportingFullMetadataExportService,

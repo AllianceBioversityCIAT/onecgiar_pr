@@ -152,6 +152,12 @@ Program`.
 - Being a contract key, `category` suppresses the W3 + Lead default on purpose: tagging rows are W1/W2 with a null
   lead, so the default would empty an Overview drill-down. Spec: "a deep link carrying category does not get the W3 + Lead default".
 
+## Export menu and MDS export (`bilateral/center-mds-export`, `CME-T-3`/`CME-T-4`)
+The Export button is a `role="menu"` (`exportMenuOpen`, closed by the page's document click/Escape listeners; Escape and item picks return focus to the button, arrows/Home/End move between items).
+- **List (CSV)** → `exportCsv()`, unchanged (no endpoint). Visible to everyone.
+- **MDS (Excel)** → `exportMds()`. Hidden when `!canManageW3()`; disabled with a reason when the flat `filteredResults()` is 0 or above 5,000 (**rows, not `totalCount()` groups**); busy while `mdsExporting()`. Sends `POST_bilateralCenterMdsExport({ centerId, versionIds: selectedPhaseIds(), scope?: fetchScope(), resultIds })` (`results/bilateral-center-results/mds-export`, `res.response = { rows, excludedCount }`), awaits `buildMdsWorkbook(rows, MDS_FIELD_CATALOG)` and `saveAs`es `bilateral-mds-<ACRONYM>-<PHASE|multi-phase>-<YYYY-MM-DD>.xlsx` (plain `phase_name`, not the list's portfolio-concatenated one). Error toast on failure; info toast when `excludedCount > 0`.
+- `mds-export/` holds the pure workbook side: `mds-field-catalog.ts` (the MDS field list, a client spec pins its keys), `mds-workbook.ts` (async, lazy-loads exceljs), `mds-export.types.ts`.
+
 ## "Update result" (P2-3229, P2-3653)
 `canUpdateResult()` delegates to `ApiService.canUpdateBilateral` so this list and the Results Center
 row menu cannot drift: previous phase, Approved, **not a Knowledge Product**, user of the lead centre

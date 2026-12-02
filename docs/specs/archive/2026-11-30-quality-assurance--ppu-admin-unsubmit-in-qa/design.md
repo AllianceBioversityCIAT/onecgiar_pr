@@ -70,7 +70,7 @@ Error texts unchanged for everyone else.
 
 - **DD-7 `isResultLockedByQaReview(result, isAdmin?)`** returns false when `isAdmin` is true; callers pass `rolesSE.isAdmin`. Missing argument = today's result (locked), so a forgotten caller fails closed.
 - **DD-7b The global-variable branches skip for admin too.** In `result-sections.service.ts`, both `lockedByQa`'s `inQA && in_qa global` branch and `aiReviewDisabled`'s `inQA && in_qa global && status_id == 1` branch are false when `rolesSE.isAdmin`.
-- **DD-8 Role-refresh race.** First apply runs with the admin flag known at that moment (may be stale or false → locked = fail closed). Both re-applies after the role refresh (W1/W2 `current-result.service.ts:60-75`, IPSR `api.service.ts:162-168`) read `rolesSE.isAdmin` **after** the refresh and set `readOnly` from it: locked for non-admin, **actively editable** (`readOnly = false`, unless another rule — closed phase, discontinued, AVISA — keeps it read-only) for admin. The client flag is UI only; a stale "admin" (cached roles, J-10) can at most open a form the server then refuses.
+- **DD-8 Role-refresh race.** First apply runs with the admin flag known at that moment (may be stale or false → locked = fail closed). Both re-applies after the role refresh (W1/W2 `current-result.service.ts:60-75`, IPSR `api.service.ts:162-168`) read `rolesSE.isAdmin` **after** the refresh and set `readOnly` from it: locked for non-admin, **actively editable** (`readOnly = false`, unless another rule — discontinued, AVISA; the closed phase keeps its existing admin rule — keeps it read-only; amended 2026-11-30) for admin. The client flag is UI only; a stale "admin" (cached roles, J-10) can at most open a form the server then refuses.
 - **DD-9 Admin notice.** In the sidebar, when the result is In QA and the viewer is admin: "Under QA review. As admin you can unsubmit to apply the PPU changes; submit again when done." Non-admin notice unchanged. Existing notice styling.
 - Page mode / environment: existing result-detail sidebar, no layout change.
 
@@ -125,3 +125,5 @@ Consumers (copied to tasks): server — 13 controller specs with `overrideGuard(
 | Review rounds | 8 |
 
 Depth check: still Standard. Tripwire for `/akili-execute`: stop and escalate past 9 tasks, ~650 LOC or 11 review rounds.
+
+**Re-baselined 2026-11-30 (user decision, `execution.md` budget tripwire):** after 4 of 7 tasks the LOC reached +707, driven by tests (DD-8 race specs). New LOC tripwire: **~1,200**. Tasks and review-round tripwires are unchanged. **Second re-baseline 2026-11-30 (user decision):** after PAU-T-2 and PAU-T-3 the LOC reached +1,289. New LOC tripwire: **~1,400**.
