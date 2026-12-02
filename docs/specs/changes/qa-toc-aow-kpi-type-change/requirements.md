@@ -62,7 +62,7 @@ QA reviews a result's ToC against what the program reported. This spec closes th
 
 ### In scope
 
-- Server: QA catalog (`aow` subfield, `toc.planned_result` required rule, revision bump, snapshot), a migration restoring the pre-TKG green check, `deleteDataByNewResultType`.
+- Server: QA catalog (`aow` subfield, `toc.planned_result` required rule, revision bump, snapshot), a manual SQL script (option B) restoring the pre-TKG green check, `deleteDataByNewResultType`.
 - Client: Contributors & partners `[required]` flag; change-type modal warning.
 - Specs touched: `qa-field-catalog` (catalog contract), `qa-results-feed` (fixtures).
 
@@ -209,7 +209,7 @@ WHEN a user selects a new type in the change-type modal, the modal SHALL state, 
 | Dimension | Requirement |
 |---|---|
 | Backwards compatibility | QTA-R-1 is additive to the catalog; no subfield is removed or renamed. `/api/bilateral/*` is untouched: no field, required-ness or enum change (AGENTS.md §6 rule — the PR states this) |
-| Migration | The green-check migration is reversible: `down` restores the TKG body exactly; `npm run migration:check:ci` green |
+| Manual SQL script (option B) | The green-check script (`sql/qta-green-check.sql`) is reversible: its commented ROLLBACK block restores the deployed PROD body exactly (incl. INC-169231); VERIFY shows `has_qta=1, has_inc=1, has_tkg=0` after APPLY. No migration, so `migration:check:ci` does not cover it |
 | Performance | The AoW adds at most one lookup per ToC entry against an indexed ToC table; the QA feed page time must not grow by more than 10 % on the existing feed tests' fixtures (measured only if a feed timing harness exists — otherwise accepted risk) |
 | Security | No new endpoint; no secrets in logs (`.cursorrules`) |
 | i18n / copy | Modal warning strings live with the existing warning constants in the component (same pattern as `impactTypeChangeWarning`) |
@@ -220,7 +220,7 @@ WHEN a user selects a new type in the change-type modal, the modal SHALL state, 
 |---|---|
 | Wrong / missing AoW value or label (wrong join, wrong year) | Catalog value/label unit tests on fixtures with two work-package years (`qa-catalog` Jest) |
 | Catalog contract drift (revision, snapshot) | `qa-catalog.snapshot.spec.ts` + shape/controller/service revision pins |
-| Green check still passes NULL / Yes-No regressions | Migration source spec (`contributor-partner-green-check.migration.spec.ts`) — **source-level only**; the function's runtime behavior has no automated DB gate → substitute: manual SQL check on a local DB at the HITL pause (S-2.1, S-2.2) |
+| Green check still passes NULL / Yes-No regressions | ~~Migration source spec~~ superseded by option B (manual SQL script, no migration spec). Evidence is runtime only: the TEST-copy comparison (`qta_test_cp2`) and VERIFY after APPLY, at the HITL pause (S-2.1, S-2.2) |
 | ToC row still deleted / KPI data not deleted | `delete-recover-data` service unit test (repository mocks), red before the fix |
 | Wrong warning per selection | Client Jest on the modal component |
 | Type-check stricter than Jest (`ts-jest` isolated) | `npx tsc --noEmit -p tsconfig.json` (server) / `npx ng build` (client) on tasks touching typed contracts |

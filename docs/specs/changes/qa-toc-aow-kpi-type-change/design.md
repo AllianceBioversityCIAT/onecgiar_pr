@@ -20,7 +20,7 @@ Four small, independent changes, all inside existing modules:
 | Item | Where | Shape |
 |---|---|---|
 | QTA-R-1 AoW | `api/qa-catalog` | New `aow` subfield (single_select + one-hop lookup), new ToC label source `toc_work_packages`, and a small **year filter** added to ToC label sources. Catalog revision 38 → 39 |
-| QTA-R-2 KPI mandatory | migration + `api/qa-catalog` + client | New migration: the IRS function body plus tagged `QTA-GATE` lines, so NULL always fails for 2026+ non-type-9 results (DD-4). The catalog gets `required_when` on `LEVEL_ASKED_TYPES`. The client drops `!isCP2026()` from `[required]` |
+| QTA-R-2 KPI mandatory | manual SQL script (option B) + `api/qa-catalog` + client | A manual SQL script (`sql/qta-green-check.sql`, no migration): the deployed PROD function body (incl. INC-169231) plus tagged `QTA-GATE` lines, so NULL always fails for 2026+ non-type-9 results (DD-4). The catalog gets `required_when` on `LEVEL_ASKED_TYPES`. The client drops `!isCP2026()` from `[required]` |
 | QTA-R-3 keep ToC | `api/delete-recover-data` | Remove the P25-only `results_toc_result` delete. `_isP25Portfolio` and its constant go too |
 | QTA-R-4 warning | client change-type modal | A warning that depends on the selection: same level vs different level |
 
@@ -81,16 +81,16 @@ Submitter ── change-type modal (warning DD-5) ──PATCH api/manage-data/ch
 | `…/qa-catalog/definitions/versions.ts`, `__snapshots__/qa-catalog.snapshot.json`, revision-pinning specs (P-7), `values/fixtures.ts` | revision 39, snapshot regen, fixtures |
 | `…/qa-catalog/values/label-sources.spec.ts`, `…/qa-catalog/qa-catalog.contributors-partners.spec.ts` | 55 → 56 lists, ToC source set `+ toc_work_packages`, `aow` in the `toc.entries` key list `:190` (P-17); flip test S-2.1 (`:127`) for `toc.planned_result` |
 | `…/qa-catalog/qa-catalog.required-follows-form.spec.ts` | new case: `toc.planned_result` required for `LEVEL_ASKED_TYPES` (an addition, no existing pin) |
-| `onecgiar-pr-server/src/migrations/<ts>-QTA-TocKpiRequiredAgain.ts` (new) | Its own `CREATE FUNCTION` literal: IRS body + `QTA-GATE` lines (DD-4); down: TKG body |
-| `…/migrations/1792100000000-TKG-TocKpiOptionalGreenCheck.ts` | `export` the `CONTRIBUTOR_PARTNER_WITH_GATE` const (no SQL change) |
-| `…/contributors-partners/contributor-partner-green-check.migration.spec.ts` | Rewritten for the QTA migration. The newest-file detector keeps working because the new file carries the literal (P-10) |
+| `docs/specs/changes/qa-toc-aow-kpi-type-change/sql/qta-green-check.sql` (new) | ~~Migration file with its own `CREATE FUNCTION` literal.~~ Superseded by option B: manual script with APPLY (PROD body + `QTA-GATE` lines), commented ROLLBACK (exact PROD body), VERIFY (DD-4) |
+| ~~`…/migrations/1792100000000-TKG-TocKpiOptionalGreenCheck.ts`: `export` the const.~~ | Superseded by option B: no change to any migration file |
+| ~~`…/contributors-partners/contributor-partner-green-check.migration.spec.ts`: rewritten for the QTA migration.~~ | Superseded by option B: the spec stays as it was before this spec; no migration exists to pin |
 | `onecgiar-pr-server/src/api/delete-recover-data/delete-recover-data.service.ts` (+ `.impact.spec.ts`) | remove P25 delete + helper; regression tests |
 | `onecgiar-pr-client/…/rd-contributors-and-partners/rd-contributors-and-partners.component.html` | `[required]="!isAvisaInitiative()"` |
 | `onecgiar-pr-client/…/change-result-type-modal/change-result-type-modal.component.{ts,html,spec.ts}` | ToC warning |
 
 ## 5. Data Model
 
-No table or column changes. One DB **function** is redefined (migration, DD-4). The ToC schema is only read.
+No table or column changes. One DB **function** is redefined by a manual SQL script, not a migration (option B, DD-4). The repo migrations do not match PROD for this function. The ToC schema is only read.
 
 ## 6. API Design
 
@@ -108,12 +108,14 @@ No new endpoint. The QA details response is additive: every ToC entry object get
 
 ### 7.2 Green check — KPI mandatory (QTA-R-2)
 
-- New migration `<ts>-QTA-TocKpiRequiredAgain.ts`, timestamp later than every file in `src/migrations` (checked by spec test (d) below: the spec itself only sorts function-defining files to pick the newest). It declares its own `CONTRIBUTOR_PARTNER_WITH_QTA_GATE` constant whose text **contains the literal** `CREATE FUNCTION \`validation_contributor_partner_P25\`` (P-10). The constant is the IRS body (`CONTRIBUTOR_PARTNER_WITH_IMPACT`) plus lines tagged `-- QTA-GATE`:
-  - `DECLARE phase_year INT` and the phase-year `SELECT` (the same two statements TKG used, re-tagged);
-  - right after the non-type-9 ToC `SELECT`: `IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF;`.
-  
-  Every other line equals the IRS body. `up`: drop, create `CONTRIBUTOR_PARTNER_WITH_QTA_GATE`. `down`: drop, create `CONTRIBUTOR_PARTNER_WITH_GATE` (imported from TKG, now exported).
-- Migration spec, rewritten (T2): (a) `up` contains the QTA-GATE NULL line before the `planned_result = FALSE` branch; (b) outside the QTA-GATE lines the body equals `CONTRIBUTOR_PARTNER_WITH_IMPACT`; (c) `down` issues the TKG body; (d) the newest function migration is the QTA file, and its timestamp is the largest in `src/migrations`; (e) the phase year is read from `version.phase_year` via `result.version_id` with the bound `resultId` (the old test (d), kept).
+> **Amendment (2026-12-02):** Delivered as a manual SQL script (user decision 2026-12-02, option B); base = deployed PROD body incl. INC-169231. Script: `sql/qta-green-check.sql` (APPLY / commented ROLLBACK / VERIFY); no migration file, no TKG `export`, no migration source spec. The migration and migration-spec bullets below are superseded.
+
+- ~~New migration `<ts>-QTA-TocKpiRequiredAgain.ts` with `CONTRIBUTOR_PARTNER_WITH_QTA_GATE`.~~ Superseded by option B (2026-12-02): manual SQL script, no migration. Delivered: `sql/qta-green-check.sql`. Its APPLY body is the deployed PROD body (incl. the INC-169231 hotfix line) with ONLY the QTA change. Lines tagged `-- QTA-GATE`:
+  - `DECLARE phase_year INT` and the phase-year `SELECT` (the same statements the TKG body used, same text, retagged);
+  - right after the non-type-9 ToC `SELECT`: `IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF;`, followed by a plain `IF planned_result = FALSE THEN` (it replaces the TKG pass-on-NULL branch and its `ELSEIF`).
+
+  Every other line equals the PROD body. ROLLBACK (commented block in the script) restores the exact PROD body. VERIFY expects `has_qta=1, has_inc=1, has_tkg=0` after APPLY.
+- ~~Migration spec rewritten (T2): (a) to (e).~~ Superseded by option B (2026-12-02): manual SQL script, no migration. No migration spec. Evidence: a scratchpad proof that APPLY differs from PROD only in the gate lines and that ROLLBACK equals PROD, the TEST-copy comparison (`qta_test_cp2`: expect `wrong_flips = 0` and `diffs = fixed`), then APPLY and VERIFY on TEST, UI check, APPLY on PROD at release.
 - If P-11 is refuted (AVISA results stuck), stop. Adding an AVISA bypass is a new design decision for the user (Pivot), not a silent edit.
 - Catalog: `toc.planned_result` keeps `required: false` and gets `required_when: whenIn(RESULT_TYPE_FIELD, LEVEL_ASKED_TYPES)`. That is the same-file constant "every result type except impact contribution" (`contributors-partners.ts:217-226`), already used by `level` at `:237` (JD-6). The comment citing P2-4061 is replaced by a QTA-R-2 one. `qa-catalog.required-follows-form.spec.ts` gains the case.
 - Backend route: `nestjs-expert` · `tdd`.
@@ -164,9 +166,10 @@ No new endpoint. The QA details response is additive: every ToC entry object get
   **No unaddressed breakage found.**
 
 ### QTA-DD-4 — IRS body plus an explicit `QTA-GATE` NULL fail (user decision 2026-12-01, JD-4)
+- **Amendment (2026-12-02):** Delivered as a manual SQL script (user decision 2026-12-02, option B); base = deployed PROD body incl. INC-169231. Script: `sql/qta-green-check.sql` (APPLY / commented ROLLBACK / VERIFY); no migration file, no TKG `export`, no migration source spec.
 - **Context:** TKG added a pass-on-NULL gate as tagged lines on top of the IRS body. Restoring IRS verbatim would block NULL only when no complete ToC row exists (P-9), which falls short of QTA-R-2.
-- **Decision:** the new migration carries the IRS body plus tagged `QTA-GATE` lines that `RETURN FALSE` when `planned_result IS NULL` for phase year ≥ 2026 on non-type-9 results. Same tagged-diff pattern as TKG, so the spec can prove that only those lines differ from IRS.
-- **Rejected:** verbatim IRS restore (JD-4: NULL with a complete row passes). A fully hand-written body (drift risk). Editing the TKG migration in place (it has already run in deployed environments).
+- **Decision:** the new function body is the deployed PROD body plus tagged `QTA-GATE` lines that `RETURN FALSE` when `planned_result IS NULL` for phase year ≥ 2026 on non-type-9 results. Same tagged-diff pattern as TKG, so a diff against PROD shows that only those lines differ. ~~Delivered as a migration.~~ Superseded by option B (2026-12-02): manual SQL script, no migration.
+- **Rejected:** verbatim IRS restore (JD-4: NULL with a complete row passes). Starting from the repo TKG or IRS body: it would delete the INC-169231 hotfix applied out-of-band on PROD (HITL finding 2026-12-02). A fully hand-written body (drift risk). Editing the TKG migration in place (it has already run in deployed environments). A new migration (option B: the team applies function changes by hand).
 - **Reversion challenge — "what does removing this break?":**
   1. 2026 results in Editing with a NULL answer turn not-green. Intended (QTA-R-2). Submitted results keep their status (S-2.5); the function is evaluated on save/recompute, and this spec does no bulk recompute. If a submitted result is unsubmitted and saved later, it is evaluated under the new rule. That is accepted, not a backfill.
   2. **AVISA results with a read-only question could be blocked for good if any hold NULL.** V2 creation writes FALSE (P-11 evidence), but other paths are untraced → P-11 (`UNVERIFIED`, High), settled before T2 builds anything.
@@ -182,9 +185,9 @@ No new endpoint. The QA details response is additive: every ToC entry object get
 |---|---|
 | Tasks | 5 |
 | LOC | ~420 (≈170 prod, ≈250 tests/fixtures/pinned specs), snapshot JSON regen excluded |
-| Review rounds | 7 (1 per task, +1 margin for T1, +1 for T2 migration) |
+| Review rounds | 7 (1 per task, +1 margin for T1, +1 for T2 SQL script; T2 is no longer a migration) |
 
-Depth check: Standard fits (5 tasks, two packages, one migration). These numbers are a tripwire for `/akili-execute`.
+Depth check: Standard fits (5 tasks, two packages, one manual SQL script and no migration). These numbers are a tripwire for `/akili-execute`.
 
 ## 12. Risks & Rollback
 
@@ -194,7 +197,7 @@ Depth check: Standard fits (5 tasks, two packages, one migration). These numbers
 | QA app shows the raw key `aow` until it adds the label | Known; tracked on the QA side (proposal §6) |
 | Green-check runtime behavior has no automated DB gate | Manual SQL check at the HITL pause (requirements §7) |
 
-Rollback: revert the PR(s), then `npm run migration:revert` once (restores the TKG body). The catalog returns to revision 38 with the revert.
+Rollback: revert the PR(s). The DB function is NOT covered by the revert (option B, no migration): run the commented ROLLBACK block of `sql/qta-green-check.sql` by hand (TEST, then PROD), then run VERIFY and expect `has_qta=0, has_inc=1, has_tkg=1`. Do NOT run `migration:revert` for this change: it would revert an unrelated migration. The catalog returns to revision 38 with the revert.
 
 ## Cross-references
 

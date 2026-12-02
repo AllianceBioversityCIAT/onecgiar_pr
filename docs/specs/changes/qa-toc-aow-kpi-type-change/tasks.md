@@ -50,47 +50,45 @@
   - [ ] PR note: QA must add the `aow` label and re-sync revision 39
 - **Skills:** `nestjs-expert`, `tdd`
 
-### QTA-T-2 — Green-check migration: NULL fails again (QTA-GATE)
+### QTA-T-2 — Green-check function: NULL fails again (QTA-GATE), manual SQL script
 
 - **Status:** `[~]`
-- **Type:** db
+- **Type:** db (manual SQL script, no migration)
 - **Size:** M
-- **Description:** New migration `<ts>-QTA-TocKpiRequiredAgain.ts`. `up` creates `CONTRIBUTOR_PARTNER_WITH_QTA_GATE`: the IRS body plus the `-- QTA-GATE` lines, with the literal `CREATE FUNCTION` in its own text. `down` restores the TKG body (`CONTRIBUTOR_PARTNER_WITH_GATE`, newly exported). Rewrite the migration source spec.
+- **Amendment (2026-12-02):** Delivered as a manual SQL script (user decision 2026-12-02, option B); base = deployed PROD body incl. INC-169231. Script: `sql/qta-green-check.sql` (APPLY / commented ROLLBACK / VERIFY). There is no migration file, no TKG `export` and no migration source spec: the team applies function changes by hand, TEST first, then PROD at release, never via CI. The repo's migrations do NOT match PROD for this function, so any future redefinition starts from the APPLY body of that script.
+- **Description:** `sql/qta-green-check.sql` recreates `validation_contributor_partner_P25` as the PROD body with ONLY the QTA change: the TKG pass-on-NULL branch becomes `IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF; -- QTA-GATE` followed by `IF planned_result = FALSE THEN`. The INC-169231 line and every other line stay identical; the phase_year lines are retagged `QTA-GATE`.
 - **Implements:** QTA-R-2: S-2.1, S-2.1b (incl. BUT: not passed by complete rows), S-2.2 (incl. BUT), S-2.3 (function bypass for type 9), S-2.5 (incl. AND IT MUST NOT: no reopen, no bulk re-validation, no backfill)
 - **Design refs:** §7.2, QTA-DD-4, P-8 … P-11, P-21
-- **Files (expected):** `onecgiar-pr-server/src/migrations/<ts>-QTA-TocKpiRequiredAgain.ts` (new), `src/migrations/1792100000000-TKG-TocKpiOptionalGreenCheck.ts` (`export` only), `src/api/results-framework-reporting/contributors-partners/contributor-partner-green-check.migration.spec.ts`
+- **Files:** `docs/specs/changes/qa-toc-aow-kpi-type-change/sql/qta-green-check.sql` (new). No file under `onecgiar-pr-server/` changes for this task.
 - **Scope:**
   - **First step (settles P-11, P-21):**
     - Read-only count on a test/prod replica of 2026 AVISA (`SGP-02`) results in Editing whose `results_toc_result` row has `planned_result IS NULL`, or that have no active row, covering all creation paths.
     - Trace which validator decides the 2026 P25 Contributors & partners green check (`validation_contributor_partner_P25` vs `tocValidation`).
     - Record both in `execution.md` and show them at the HITL pause. **A count > 0, or `tocValidation` deciding, means STOP → Pivot to the user. Never add an AVISA bypass silently.**
-  - The migration contains no data change: it only redefines the function (S-2.5).
-  - Backend route: `nestjs-expert` · `test-first` (`tdd`) · stack: `nestjs-expert`
-- **Tests (spec rewrite):**
-  - (a) `up` has the QTA-GATE NULL line before the `planned_result = FALSE` branch.
-  - (b) Outside the QTA-GATE lines the body equals `CONTRIBUTOR_PARTNER_WITH_IMPACT`.
-  - (c) `down` issues the TKG body.
-  - (d) The newest function migration is the QTA file, and its timestamp is the largest in `src/migrations`.
-  - (e) The phase year is read via `result.version_id` with the bound `resultId`.
+  - The script contains no data change: it only redefines the function (S-2.5).
+  - Operator notes live in the script header (account that owns the routines, DBeaver Execute Script with DELIMITER support, expected VERIFY output).
+- **Tests:** none in the repo. The migration source spec is withdrawn (option B); `contributor-partner-green-check.migration.spec.ts` stays as it was before this spec (TKG pins). Evidence is the proof run plus the manual SQL below.
 - **Verification:**
-  - **Command:** `cd onecgiar-pr-server && npx jest src/api/results-framework-reporting/contributors-partners --silent --reporters=summary --forceExit && npm run migration:check && npx tsc --noEmit -p tsconfig.json`
-  - **Manual (HITL, no automated DB gate, requirements §7):** on a local DB after `migration:run`, call `SELECT validation_contributor_partner_P25(<id>)` for four fixture results:
-    - 2026 NULL, no rows → 0
-    - 2026 NULL, complete row → 0
-    - 2026 Yes, complete → 1
-    - type 9 → bypassed as before
-    
-    Then `migration:revert` and the 2026 NULL, no-rows case → 1. Quote the outputs in `execution.md`.
-  - **Falsifier:** (1) a migration that only imports the IRS body (no literal) → test (d) goes red, because the detector still picks TKG. (2) delete the QTA-GATE `RETURN FALSE` line → test (a) red. (3) change any non-gate line → test (b) red.
-  - **Red run:** `predicted — greenfield artifact (observed in QTA-T-2)`. The rewritten spec runs against a migration that does not exist yet. T2 quotes the red of (a)/(d) before adding the migration.
-  - **Disqualifier:** if the manual SQL check is not run (no local DB available), report the runtime behavior as **unverified**, never as passed. A green source spec alone does not prove S-2.1b.
-  - **Consumers:** `contributor-partner-green-check.migration.spec.ts` (P-10, rewritten); `CONTRIBUTOR_PARTNER_WITH_IMPACT` importers (`git grep -n "CONTRIBUTOR_PARTNER_WITH_IMPACT" onecgiar-pr-server/src` at task start); the TKG file (now also an importer target).
-- **Review:** `lenses`, because it is a correctness-critical migration that reverses a decided rule
+  - **Proof (agent, no DB):** a scratchpad node one-off normalizes whitespace and compares the APPLY body with the PROD body: the only differing lines are the gate lines (the three phase_year lines retagged, the NULL gate, and the `IF` replacing `ELSEIF`). The ROLLBACK block equals the PROD body exactly.
+  - **Manual (HITL, no automated DB gate, requirements §7), on TEST:**
+    1. Create the TEST copy: run `sql/qta-green-check.test-copy.sql` (creates `qta_test_cp2` = the QTA body under another name; it never touches the real function).
+    2. Run comparison (a) (2026 non-type-9 results, `verde_actual` vs `verde_nuevo`) and (b) (type 9: no change).
+    3. Run summary (c). Expect `wrong_flips = 0` AND `diffs = fixed`. `P2-4121` exists only on TEST and may add explained diffs.
+    4. Drop the copy (the script's last statement).
+    5. Run APPLY of `sql/qta-green-check.sql` on TEST, then VERIFY: `has_qta=1, has_inc=1, has_tkg=0`.
+    6. UI check on TEST: a 2026 non-impact result with the KPI question unanswered is not green; Yes / No and type 9 behave as before.
+    7. At release, run APPLY on PROD, then VERIFY (same expectation).
+    8. Quote the outputs in `execution.md`.
+  - **Falsifier:** (1) in the proof, drop the `RETURN FALSE` gate line → the comparison (c) shows `fixed = 0` while NULL results stay green. (2) change any non-gate line → the proof lists it as an extra differing line.
+  - **Disqualifier:** if the manual SQL check is not run on TEST, report the runtime behavior as **unverified**, never as passed. The proof alone does not show S-2.1b.
+  - **Consumers:** none in code. `CONTRIBUTOR_PARTNER_WITH_IMPACT` / TKG migration files are untouched.
+- **Review:** `lenses`, because it is a correctness-critical change that reverses a decided rule
 - **Done criteria:**
-  - [x] P-11/P-21 outcomes recorded and shown at the HITL pause before the migration is written
-  - [x] Spec (a)-(e) green, red quoted, falsifiers run and red observed
-  - [ ] `migration:check` green; up/down verified locally (or explicitly reported unverified)
-  - [ ] Manual SQL outputs quoted
+  - [x] P-11/P-21 outcomes recorded and shown at the HITL pause before the script was written
+  - [ ] Script exists; APPLY differs from PROD only in the gate lines; ROLLBACK block is the exact PROD body (proof output quoted)
+  - [ ] TEST copy comparison run: `wrong_flips = 0` and `diffs = fixed` (or explicitly reported unverified)
+  - [ ] APPLY on TEST and VERIFY quoted (`has_qta=1, has_inc=1, has_tkg=0`); UI check done
+  - [ ] APPLY on PROD at release and VERIFY quoted
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### QTA-T-3 — KPI question required in the catalog and the form
@@ -199,7 +197,7 @@ Parallel-safe: T-2, T-4 and T-5 alongside T-1. No cycles.
 | S-2.3 (function bypass) | T-2 |
 | S-2.3 AND IT MUST NOT (catalog type 9) | T-3 |
 | S-2.4 incl. BUT AVISA | T-3 |
-| S-2.5 incl. AND IT MUST NOT | T-2 (migration has no data change; no bulk step anywhere) |
+| S-2.5 incl. AND IT MUST NOT | T-2 (the SQL script has no data change; no bulk step anywhere) |
 | S-3.1 incl. BUT | T-4 |
 | S-3.2 | T-4 |
 | S-3.3 | T-4 (server + manual dropdown check) |
@@ -212,8 +210,8 @@ Parallel-safe: T-2, T-4 and T-5 alongside T-1. No cycles.
 | Test | Type | Covers | Location |
 |---|---|---|---|
 | QTA-TEST-1 | unit (server) | S-1.x | `onecgiar-pr-server/src/api/qa-catalog/values/*.spec.ts`, `qa-catalog.*.spec.ts` |
-| QTA-TEST-2 | source spec (server) | S-2.1, S-2.1b, S-2.2, S-2.3 | `…/contributors-partners/contributor-partner-green-check.migration.spec.ts` |
-| QTA-TEST-3 | manual SQL (HITL) | S-2.1, S-2.1b, S-2.2 runtime | local DB, `execution.md` |
+| QTA-TEST-2 | ~~source spec (server)~~ superseded by option B | S-2.1, S-2.1b, S-2.2, S-2.3 | ~~`…/contributor-partner-green-check.migration.spec.ts`~~ no migration spec; proof script + QTA-TEST-3 |
+| QTA-TEST-3 | manual SQL (HITL) | S-2.1, S-2.1b, S-2.2 runtime | TEST DB: `qta_test_cp2` copy comparison, then APPLY + VERIFY of `sql/qta-green-check.sql`; `execution.md` |
 | QTA-TEST-4 | unit (server + client) | S-2.3, S-2.4 | `qa-catalog.contributors-partners.spec.ts`, `rd-contributors-and-partners.component.spec.ts` |
 | QTA-TEST-5 | regression unit (server) | S-3.1, S-3.2 | `delete-recover-data.service.*.spec.ts` |
 | QTA-TEST-6 | unit (client) | S-4.x | `change-result-type-modal.component.spec.ts` |
@@ -221,10 +219,10 @@ Parallel-safe: T-2, T-4 and T-5 alongside T-1. No cycles.
 ## 7. Rollout
 
 - [ ] One PR into `staging` (estimate under 400 LOC of reviewable change). PR body states: `/api/bilateral/*` unchanged (AGENTS.md §6); QA must re-sync catalog 2026.39 and label `aow`; P2-4061 reversed by user decision 2026-12-01.
-- [ ] CI green: lint, Jest (both packages), `migration:check:ci`, SonarCloud.
+- [ ] CI green: lint, Jest (both packages), SonarCloud. `migration:check:ci` does NOT cover this change (option B: the function is changed by a manual SQL script, no migration file).
 
 ## 8. Rollback
 
 1. Revert the PR.
-2. `npm run migration:revert` once (restores the TKG body).
+2. Run the commented ROLLBACK block of `sql/qta-green-check.sql` by hand (TEST, then PROD), then run VERIFY and expect `has_qta=0, has_inc=1, has_tkg=1`. Do NOT run `migration:revert` for this change: there is no migration and it would revert an unrelated one.
 3. The catalog returns to 2026.38 with the revert; tell QA to re-sync.
