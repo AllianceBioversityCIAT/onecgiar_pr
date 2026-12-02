@@ -1,6 +1,6 @@
 # bilateral-results-list
 
-**Verified:** 2026-10-27 · branch qa-development-2026-ss · center-overview-pa-contribution CPA-T-7 (`category` key, `fetchScope`) · prior: 2026-10-21 · center-overview-no-project-line CNP-T-4
+**Verified:** 2026-12-02 · branch qa-development-2026-ss · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
 
 ## What it is
 The W3/Bilateral results table a Centre user lands on at `/bilateral/:centerAcronym`. One row per
@@ -25,6 +25,7 @@ result the centre participates in for the selected reporting phase, as lead or a
 ## Where it is used
 - `src/app/pages/bilateral/bilateral-routing.module.ts` — the centre's default landing page.
 - `bilateral-results-list.component.spec.ts` imports `BILATERAL_COLUMNS` to pin the column catalog.
+- `bilateral-results-list.mds-export.spec.ts` — the CME export-menu / MDS export specs, split out of the main spec (CI Jest worker heap OOM, ~2.4 GB; the 5,001-row case is kept to 4,000 groups so the table does not render thousands of child rows).
 
 ## Columns
 `BILATERAL_COLUMNS` is the single source of truth for the table order **and** the "Columns" picker
