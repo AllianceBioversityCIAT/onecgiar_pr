@@ -271,3 +271,19 @@ Run by the Leader through Claude in Chrome on `https://prtest.ciat.cgiar.org`, s
 - Reviewer PASS: the 400 is resolved on both sides; ids are numbers end-to-end into `roleById` and the repository map; coercion rejects `""` (Min 1), `null`, `"1.5"`, `"abc"`, non-arrays.
 - ADVISORY: `@Type(() => Number)` also accepts `true`, `" 12 "`, hex and exponent strings as ids — harmless because every id is intersected with the center-authorized scope (CME-R-6), but stricter than design §6's "ints" would be a `/^\d+$/` transform; the client filter drops only `NaN` (a `null`/`""` id would become `0` and fail the whole export on `Min(1)`); the DTO comment should name the reason for `@Type`.
 - Remaining T-5 checks resume after this fix is deployed to TEST.
+
+### CI fix 2 — Jest worker heap OOM on the bilateral results list spec (client)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (attempt 1) |
+| Date | 2026-12-02 |
+| Trigger | `reporting-tool-dev-cicd` run 46923682373 (`d19eb802e`, Node 20): `FATAL ERROR: Reached heap limit … JavaScript heap out of memory` (~2038 MB), then `bilateral-results-list.component.spec.ts — Test suite failed to run — worker … SIGTERM`; 713 suites / 15,587 tests passed, coverage above thresholds. Log pasted by the user. The F-1 fix was not deployed (deploy skipped) |
+| Skills | `angular-developer` · effort medium |
+| spawns | implementer 17 calls, 129113 tokens, ended partial (one declared deviation); reviewer 6 calls, 68536 tokens, ended complete |
+
+- Files changed: NEW `onecgiar-pr-client/…/bilateral-results-list/bilateral-results-list.mds-export.spec.ts` (the CME describe block, 14 tests, its mocks and a copy of the TestBed setup); `bilateral-results-list.component.spec.ts` (CME block removed — `git diff 28f118ffd` on it is now empty); folder `CLAUDE.md` (+1 line, `Verified:` re-stamped by the Leader).
+- Declared deviation (accepted by the Reviewer): the test "(d) … above 5,000 rows" built 5,001 rows under 2 result codes (~2,500 rendered children per group, ~1.8 GB on its own). Fixture reshaped to 5,001 rows over 4,000 result codes; rows > 5,000 and groups (`totalCount()` = `groupedResults().length`) < 5,000, so the "check `totalCount()` instead" mutation still turns (d) red, and the test asserts both counts. A verbatim move could not fix the OOM.
+- Heap (`-w 1 --logHeapUsage`): old file 2,472 MB → 776 MB; new file 1,890 MB (verbatim) → 296 MB (reshaped); coverage runs similar. Leader re-run of the folder: 3 suites / 151 tests, heap 767 → 965 → 966 MB → VERIFIED.
+- Counts: 146 tests before = 132 + 14 after. Mutation `versionIds: [this.selectedPhaseIds()[0]]` → (b) red in the new file; reverted. Lint clean.
+- ADVISORY: the main list spec still sits at ~776 MB with one worker — watch further growth in that file.
