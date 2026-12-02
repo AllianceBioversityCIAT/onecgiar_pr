@@ -1396,5 +1396,328 @@ describe('ResultTaggedNotificationService', () => {
         'raw',
       );
     });
+
+    // --- STN-T-2: emit-time binding (STN-R-5, AC-7) and dedup behaviour (STN-R-8, AC-13/14) ---
+
+    const centerTaggedCall = () =>
+      notificationService.emitResultNotification.mock.calls.find(
+        (call) => call[1] === NotificationTypeEnum.RESULT_CENTER_TAGGED,
+      );
+    const projectTaggedCall = () =>
+      notificationService.emitResultNotification.mock.calls.find(
+        (call) =>
+          call[1] === NotificationTypeEnum.RESULT_BILATERAL_PROJECT_TAGGED,
+      );
+
+    const arrangeDirectProject = () => {
+      projectRepo.find.mockResolvedValue([
+        { id: 1962, shortName: 'P-1568-WBS0', organizationCode: 67 },
+      ]);
+      centerRepo.find.mockResolvedValue([
+        { code: 'CENTER-06', institutionId: 67 },
+      ]);
+      roleByUserRepo.getUserIdsByCenter.mockResolvedValue([21]);
+    };
+
+    describe('emit-time binding (STN-R-5, AC-7)', () => {
+      // AC-7, emitters: partners save / IPSR contributors save / framework (all via notifyTaggedCenters).
+      it('binds a direct Center tag to its active results_center link', async () => {
+        centerRepo.find.mockResolvedValueOnce([{ code: 'C1' }]);
+        roleByUserRepo.getUserIdsByCenter.mockResolvedValueOnce([11]);
+        resultsCenterRepo.find.mockResolvedValueOnce([{ id: 501 }]);
+
+        await service.notifyTaggedCenters(RESULT_ID, EMITTER, ['C1']);
+
+        expect(centerTaggedCall()?.[7]).toEqual({ resultsCenterId: 501 });
+        // The lookup is by (result, center code) among ACTIVE rows.
+        expect(resultsCenterRepo.find.mock.calls[0][0].where).toEqual({
+          result_id: RESULT_ID,
+          center_id: 'C1',
+          is_active: true,
+        });
+      });
+
+      // AC-7, emitters: partners save / framework for bilateral projects (notifyTaggedBilateralProjects).
+      it('binds a direct project tag to its active results_by_projects link', async () => {
+        arrangeDirectProject();
+        resultsByProjectsRepo.find.mockResolvedValueOnce([{ id: 601 }]);
+
+        await service.notifyTaggedBilateralProjects(RESULT_ID, EMITTER, [1962]);
+
+        expect(projectTaggedCall()?.[7]).toEqual({ resultByProjectId: 601 });
+        expect(resultsByProjectsRepo.find.mock.calls[0][0].where).toEqual({
+          result_id: RESULT_ID,
+          project_id: 1962,
+          is_active: true,
+        });
+      });
+
+      const arrangeBct = () => {
+        resultRepo.findOne.mockResolvedValue({
+          id: RESULT_ID,
+          status_id: 5,
+          source: SourceEnum.Bilateral,
+          obj_result_by_initiatives: [],
+        });
+        resultsCenterRepo.find.mockResolvedValueOnce([
+          {
+            id: 500,
+            center_id: 'LEAD',
+            is_leading_result: true,
+            is_active: true,
+            clarisa_center_object: {
+              code: 'LEAD',
+              clarisa_institution: { acronym: 'LD' },
+            },
+          },
+          {
+            id: 503,
+            center_id: 'CIP',
+            is_leading_result: false,
+            is_active: true,
+            clarisa_center_object: {
+              code: 'CIP',
+              clarisa_institution: { name: 'CIP Name' },
+            },
+          },
+        ]);
+        resultsByProjectsRepo.find.mockResolvedValueOnce([
+          {
+            id: 603,
+            project_id: 304,
+            is_lead: false,
+            obj_clarisa_project: {
+              id: 304,
+              shortName: 'B-A1187',
+              organizationCode: 67,
+            },
+          },
+        ]);
+        centerRepo.find.mockResolvedValue([
+          {
+            code: 'ABC-CENTER',
+            institutionId: 67,
+            clarisa_institution: { acronym: 'ABC' },
+          },
+        ]);
+        roleByUserRepo.getUserIdsByCenter
+          .mockResolvedValueOnce([21])
+          .mockResolvedValueOnce([22]);
+      };
+
+      // AC-7, emitter: the Pending Review announcement (BCT) — the project target uses the ids it loaded.
+      it('BCT binds a project target to the results_by_projects row it loaded', async () => {
+        arrangeBct();
+
+        await service.notifyBilateralContributorsOnSubmission(
+          RESULT_ID,
+          EMITTER,
+        );
+
+        expect(projectTaggedCall()?.[7]).toEqual({ resultByProjectId: 603 });
+      });
+
+      it('BCT binds a Center target to the results_center row it loaded', async () => {
+        arrangeBct();
+
+        await service.notifyBilateralContributorsOnSubmission(
+          RESULT_ID,
+          EMITTER,
+        );
+
+        expect(centerTaggedCall()?.[7]).toEqual({ resultsCenterId: 503 });
+        // BCT already holds the ids, so it must not look the links up again.
+        expect(resultsCenterRepo.find).toHaveBeenCalledTimes(1);
+        expect(resultsByProjectsRepo.find).toHaveBeenCalledTimes(1);
+      });
+
+      it('binds the lowest id and logs a count when several active links match (STN-P-5)', async () => {
+        centerRepo.find.mockResolvedValueOnce([{ code: 'C1' }]);
+        roleByUserRepo.getUserIdsByCenter.mockResolvedValueOnce([11]);
+        // Not in id order, so "first row" and "lowest id" differ.
+        resultsCenterRepo.find.mockResolvedValueOnce([{ id: 9 }, { id: 4 }]);
+        const warnSpy = jest.spyOn((service as any).logger, 'warn');
+
+        await service.notifyTaggedCenters(RESULT_ID, EMITTER, ['C1']);
+
+        expect(centerTaggedCall()?.[7]).toEqual({ resultsCenterId: 4 });
+        expect(warnSpy).toHaveBeenCalledWith(
+          `2 active results_center links match a tagged notification on result ${RESULT_ID} — binding the lowest id`,
+        );
+      });
+
+      it('leaves the row unbound and logs when no active link matches (JD-5)', async () => {
+        arrangeDirectProject();
+        resultsByProjectsRepo.find.mockResolvedValueOnce([]);
+        const warnSpy = jest.spyOn((service as any).logger, 'warn');
+
+        await service.notifyTaggedBilateralProjects(RESULT_ID, EMITTER, [1962]);
+
+        expect(projectTaggedCall()?.[7]).toEqual({ resultByProjectId: null });
+        expect(warnSpy).toHaveBeenCalledWith(
+          `No active results_by_projects link found for a tagged notification on result ${RESULT_ID} — leaving it unbound`,
+        );
+      });
+    });
+
+    describe('dedup reads through the visibility predicate (STN-R-8, AC-13, AC-14)', () => {
+      type StoredRow = {
+        target_user: number;
+        type: NotificationTypeEnum;
+        result_by_project_id?: number | null;
+        results_center_id?: number | null;
+      };
+
+      /**
+       * A `find` mock that HONOURS the predicate keys (the cases near :400/425/465/485 ignore
+       * `where`, so they cannot show hidden-row behaviour). When the `where` carries a Raw key for a
+       * link column, it first checks the Raw SQL really tests existence and activity of the right
+       * link table, then applies those semantics: a bound row is returned only while its link is
+       * present and active in `links`. Without the key, every row is returned.
+       */
+      const honouringFind = (
+        rows: StoredRow[],
+        links: {
+          centers?: Record<number, boolean>;
+          projects?: Record<number, boolean>;
+        },
+      ) =>
+        jest.fn().mockImplementation(async ({ where }) => {
+          const rawKey = (op: unknown, column: string, table: string) => {
+            if (!(op instanceof FindOperator) || op.type !== 'raw') return null;
+            const sql = op.getSql(column);
+            expect(sql).toContain(`FROM ${table} `);
+            expect(sql).toContain('is_active = 1');
+            expect(sql).toContain('IS NULL');
+            return op;
+          };
+          const centerKey = rawKey(
+            where.results_center_id,
+            'n.results_center_id',
+            'results_center',
+          );
+          const projectKey = rawKey(
+            where.result_by_project_id,
+            'n.result_by_project_id',
+            'results_by_projects',
+          );
+          return rows
+            .filter((row) => {
+              const centerOk =
+                !centerKey ||
+                row.results_center_id == null ||
+                links.centers?.[row.results_center_id] === true;
+              const projectOk =
+                !projectKey ||
+                row.result_by_project_id == null ||
+                links.projects?.[row.result_by_project_id] === true;
+              return centerOk && projectOk;
+            })
+            .map((row) => ({
+              target_user: row.target_user,
+              obj_notification_type: { type: row.type },
+            }));
+        });
+
+      const p1Row: StoredRow = {
+        target_user: 21,
+        type: NotificationTypeEnum.RESULT_BILATERAL_PROJECT_TAGGED,
+        result_by_project_id: 601,
+      };
+
+      // AC-13: the 31436 case. U holds a hidden row naming P1 (inactive); P2 is newly tagged.
+      it('a hidden row naming an inactive link does not block a newly tagged project (AC-13)', async () => {
+        arrangeDirectProject();
+        notificationRepo.find = honouringFind([p1Row], {
+          projects: { 601: false },
+        });
+        resultsByProjectsRepo.find.mockResolvedValueOnce([{ id: 602 }]);
+
+        await service.notifyTaggedBilateralProjects(RESULT_ID, EMITTER, [1962]);
+
+        expect(projectTaggedCall()?.[2]).toEqual([21]);
+        expect(projectTaggedCall()?.[7]).toEqual({ resultByProjectId: 602 });
+      });
+
+      // AC-13, second half: with a visible row instead, nothing new is created.
+      it('a visible row still blocks a new tag (AC-13)', async () => {
+        arrangeDirectProject();
+        notificationRepo.find = honouringFind([p1Row], {
+          projects: { 601: true },
+        });
+        resultsByProjectsRepo.find.mockResolvedValueOnce([{ id: 602 }]);
+
+        await service.notifyTaggedBilateralProjects(RESULT_ID, EMITTER, [1962]);
+
+        expect(
+          notificationService.emitResultNotification,
+        ).not.toHaveBeenCalled();
+      });
+
+      // An unbound (legacy) row is visible, so it blocks exactly as today.
+      it('an unbound row still blocks (STN-R-8)', async () => {
+        arrangeDirectProject();
+        notificationRepo.find = honouringFind(
+          [{ ...p1Row, result_by_project_id: null }],
+          {},
+        );
+
+        await service.notifyTaggedBilateralProjects(RESULT_ID, EMITTER, [1962]);
+
+        expect(
+          notificationService.emitResultNotification,
+        ).not.toHaveBeenCalled();
+      });
+
+      // A hidden Center row does not block a new Center tag either.
+      it('a hidden Center row does not block a newly tagged Center (AC-13)', async () => {
+        centerRepo.find.mockResolvedValueOnce([{ code: 'C2' }]);
+        roleByUserRepo.getUserIdsByCenter.mockResolvedValueOnce([11]);
+        notificationRepo.find = honouringFind(
+          [
+            {
+              target_user: 11,
+              type: NotificationTypeEnum.RESULT_CENTER_TAGGED,
+              results_center_id: 501,
+            },
+          ],
+          { centers: { 501: false } },
+        );
+        resultsCenterRepo.find.mockResolvedValueOnce([{ id: 502 }]);
+
+        await service.notifyTaggedCenters(RESULT_ID, EMITTER, ['C2']);
+
+        expect(centerTaggedCall()?.[2]).toEqual([11]);
+        expect(centerTaggedCall()?.[7]).toEqual({ resultsCenterId: 502 });
+      });
+
+      // AC-14 / STN-R-3: P1's link is active again, so its old row is visible again and blocks the
+      // re-tag of the same link: no second row naming P1.
+      it('re-activating the same link creates no new row (AC-14, STN-R-3)', async () => {
+        arrangeDirectProject();
+        resultsByProjectsRepo.find.mockResolvedValue([{ id: 601 }]);
+
+        // While P1 is inactive its row is hidden ...
+        notificationRepo.find = honouringFind([p1Row], {
+          projects: { 601: false },
+        });
+        const hidden = await (service as any).getAlreadyNotifiedUserIds(
+          RESULT_ID,
+        );
+        expect(
+          hidden.get(NotificationTypeEnum.RESULT_BILATERAL_PROJECT_TAGGED).size,
+        ).toBe(0);
+
+        // ... and once it is active again the same row is back, so re-tagging P1 emits nothing.
+        notificationRepo.find = honouringFind([p1Row], {
+          projects: { 601: true },
+        });
+        await service.notifyTaggedBilateralProjects(RESULT_ID, EMITTER, [1962]);
+
+        expect(
+          notificationService.emitResultNotification,
+        ).not.toHaveBeenCalled();
+      });
+    });
   });
 });

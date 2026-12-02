@@ -16,7 +16,7 @@
 | Module / feature | notifications → tagged notifications (Center / bilateral project) |
 | Linked spec | `requirements.md` STN-R-1..R-8 and `design.md` in this folder; `judgment.md` (APPROVED); `docs/prd.md` AC-9; `docs/trd/trd.md`: none (no new module); `docs/ux-ui/design.md`: no UI change |
 | Owner | PRMS dev team |
-| Status | approved (2026-12-02, Phase 3 "Continue"); in-progress (T-1 done) |
+| Status | approved (2026-12-02, Phase 3 "Continue"); in-progress (T-1, T-2 done) |
 | Budget (design §1) | 5 tasks · ~1100 LOC · 6 review rounds |
 
 ## 2. Pre-flight
@@ -60,7 +60,7 @@
 
 ### STN-T-2 — Link columns, emit-time binding and the dedup predicate
 
-- **Status:** [ ]
+- **Status:** [x]
 - **Type:** server + migration
 - **Description:**
   - **First step: settle P-8.** Read the seven link inserters (`bilateral.service.ts:5576, 5964, 6083, 4288`; `bilateral-center.service.ts:586, 2356`; `results-knowledge-products.service.ts:1778`). Record in `execution.md` whether any inserts a new row for a pair that already has an inactive one. Expected impact is Low. If one does, record it; the design already tolerates it.
@@ -90,7 +90,7 @@
     3. Bind on "first row" instead of "lowest id" with two active duplicates → the duplicate case red.
     Each mutation is applied, observed red and reverted, quoted in `execution.md`.
   - **Red run:** the new AC-7/13/14 cases are red before the change. The emit cases are greenfield seams. Write `predicted — greenfield artifact (observed in STN-T-2)`; the red is quoted in `execution.md`.
-  - **Migration gate:** `npm run migration:check` is clean after the entity change and migration A (settles P-26). Run up / down / up on a local DB (infrastructure §6). Falsifier: rename one `@Index` so it differs from the migration → `migration:check` reports a pending change.
+  - **Migration gate:** TypeORM `schema:log` shows no diff on `notifications` after the entity change and migration A (settles P-26). Run up / down / up on a local DB (infrastructure §6). Falsifier: rename one `@Index` so it differs from the migration → `schema:log` reports a pending change. *(Corrected at execute 2026-12-02: `migration:check` only counts pending files and cannot see entity drift.)*
   - **Compile gate:** `npx tsc --noEmit -p tsconfig.json` clean. Falsifier: pass the link reference where `reviewHistoryId` is expected → tsc red.
   - **Disqualifier:**
     - A dedup test whose `find` mock ignores `where` (like the existing cases at `:400, 425, 465, 485, 578, 978, 1001`) cannot show hidden-row behaviour. AC-13/14 need a mock that filters on the predicate key, or they are not evidence.
@@ -99,11 +99,11 @@
     - The 8 `emitResultNotification` call sites (P-10). Only the tagged one passes the new argument.
     - Spec suites: `result-tagged-notification.service.spec.ts`, `notification.service.spec.ts`, `results_by_institutions.service.spec.ts`, `results-package-toc-result.service.spec.ts`, `apply-framework-result-associations.service.spec.ts`, `bilateral.service.spec.ts`, `results.service.spec.ts`, `primary-program-request.service.spec.ts`, `share-result-request.service.spec.ts`, `contribution-decision-notification.spec.ts`, `results-framework-reporting.service.spec.ts` (`grep -rlE "getAllNotifications|countPendingUpdates|emitResultNotification|notifyTagged" src --include=*.spec.ts`).
 - **Definition of done:**
-  - [ ] P-8 and the BCT post-commit read are recorded.
-  - [ ] Migration A: up/down/up locally; `migration:check` clean.
-  - [ ] The three mutations are observed red and reverted.
-  - [ ] The listed suites are green; tsc and eslint clean.
-  - [ ] No user id, text or token appears in the new logs.
+  - [x] P-8 and the BCT post-commit read are recorded.
+  - [x] Migration A: up/down/up locally; `schema:log` shows no diff on `notifications`.
+  - [x] The three mutations are observed red and reverted.
+  - [x] The listed suites are green; tsc and eslint clean.
+  - [x] No user id, text or token appears in the new logs.
 
 ### STN-T-3 — The visibility predicate on all six read sites
 
@@ -182,7 +182,7 @@
     - up binds only the unique matches;
     - a second up changes nothing (row checksum before and after);
     - down nulls only tagged rows;
-    - `migration:check` clean.
+    - `schema:log` shows no diff on `notifications` (B is data-only, so this is a regression check).
   - **Disqualifier:**
     - A matcher test built only from texts written in the test proves the parser, not the data. **At least one case per project shape uses a real PRTest sample** (P-19). If none can be obtained, record P-19 as still open, and T-5 becomes its only gate.
     - If the P-20 count shows the backfill would hold locks noticeably (per-result batches above about 1 s on PRTest), stop and report before shipping.
@@ -190,7 +190,7 @@
 - **Definition of done:**
   - [ ] P-20 recorded; P-19 sample outcome recorded.
   - [ ] The five mutations observed red and reverted.
-  - [ ] Migration B up / second-up / down verified locally; `migration:check` clean.
+  - [ ] Migration B up / second-up / down verified locally; `schema:log` shows no diff on `notifications`.
   - [ ] Logs contain counts only.
   - [ ] tsc and eslint clean.
 
@@ -260,7 +260,7 @@ T-3 and T-4 touch different files, but both depend on T-2's migration and T-4 ad
 
 ## 7. Cleanup & Follow-ups
 
-- [ ] Pending for `staging`: a cross-reference note in `notifications/bilateral-contributor-tagging` on the narrowed BCT-R-9 edge (design, reversion challenge).
+- [ ] Pending for `staging`: a cross-reference note in `notifications/bilateral-contributor-tagging` on the narrowed BCT-R-9 edge (design, reversion challenge) **and on AC32, narrowed for project rows on a rejected-result resubmission** (STN-R-8 new scenario, user decision 2026-12-02).
 - [ ] Follow-up: a unique key on `results_center` / `results_by_projects` (P-5).
 - [ ] ITSM-1529 D → `/akili-quick itsm-1529-received-sent-tooltip`.
 

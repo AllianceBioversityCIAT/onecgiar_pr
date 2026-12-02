@@ -3370,6 +3370,11 @@ describe('BilateralService (unit)', () => {
         42,
         10,
         expect.stringContaining('CIP Center'),
+        // STN-T-2 (STN-DD-3): the tagged emit now also carries the link reference as the trailing
+        // argument (review_history_id slot stays undefined). This fixture's rows carry no id, so
+        // the reference is unbound here; the binding itself is asserted in the tagged spec.
+        undefined,
+        expect.any(Object),
       );
       expect(
         (service as any)._notificationService.emitResultNotification,

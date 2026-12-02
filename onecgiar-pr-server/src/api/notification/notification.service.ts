@@ -58,6 +58,15 @@ const resultScopedObjResult = (versionId?: number) => ({
   ...(versionId !== undefined ? { version_id: versionId } : {}),
 });
 
+/**
+ * ITSM-1529 / STN-DD-1 — which link row a tagged notification is about. Only the tagged emitter
+ * passes it; both ids are optional and an absent one leaves its column NULL ("unbound").
+ */
+export interface TaggedLinkReference {
+  resultsCenterId?: number | null;
+  resultByProjectId?: number | null;
+}
+
 /** `getAllNotifications` scope/cursor options (PAGE-R-1, R-2, R-3, R-6, R-7). */
 export interface GetAllNotificationsOptions {
   /** Phase (`result.version_id`) to scope result-linked rows to; absent -> all phases. */
@@ -100,6 +109,10 @@ export class NotificationService {
    *   is about (a bilateral Reject). Stored as `review_history_id` on every row written here so the
    *   readout can join THAT decision's justification. It never reaches the text builders — the
    *   wording of every type is unchanged (`RRC-R-16`). Omitted -> the column stays NULL.
+   * @param taggedLink `STN-DD-3`: the `results_center` / `results_by_projects` row a tagged
+   *   notification is about, written onto every row of the batch (`results_center_id` /
+   *   `result_by_project_id`) so the readers can hide the row once that link is inactive. Omitted
+   *   (every other emitter) or an id left empty -> the column stays NULL.
    */
   async emitResultNotification(
     notificationLevel: NotificationLevelEnum,
@@ -109,6 +122,7 @@ export class NotificationService {
     resultId: number,
     renderedText?: string,
     reviewHistoryId?: number,
+    taggedLink?: TaggedLinkReference,
   ) {
     try {
       const notificationLevelData =
@@ -144,6 +158,12 @@ export class NotificationService {
         notification_type: notificationTypeData.notifications_type_id,
         ...(renderedText ? { text: renderedText } : {}),
         ...(reviewHistoryId ? { review_history_id: reviewHistoryId } : {}),
+        ...(taggedLink?.resultsCenterId
+          ? { results_center_id: taggedLink.resultsCenterId }
+          : {}),
+        ...(taggedLink?.resultByProjectId
+          ? { result_by_project_id: taggedLink.resultByProjectId }
+          : {}),
       }));
 
       if (notificationsToPersist.length) {

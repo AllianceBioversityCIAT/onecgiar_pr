@@ -194,6 +194,14 @@ When deciding whether a user was already notified for a result, the system MUST 
 - WHEN another project of C is newly tagged on R
 - THEN U receives nothing new, as today
 
+#### Scenario: Rejected bilateral result resubmitted with the same projects
+*(Added at execute, 2026-12-02, user decision at the STN-T-2 gate. P-8's read showed that this path gives each project link a new id.)*
+- GIVEN user U of owner Center C holds a project row for bilateral result R, bound to P1's link row L1
+- WHEN R is rejected and then resubmitted with the same contributing project P1, which deactivates L1 and inserts a new link row L2 for the same pair (`bilateral-resubmission.service.ts:1008`, then `bilateral.service.ts:4288`)
+- THEN U receives one new project row bound to L2, and the row bound to L1 is hidden
+- AND IT MUST hold that U has at most one visible row for that project on R
+- BUT this narrows BCT AC32 ("no second tagging notification on resubmission", `notifications/bilateral-contributor-tagging/requirements.md:192-196`) for **project** rows on a **rejected-result** resubmission only. Center rows are unaffected, because their link rows are reactivated and keep their ids
+
 ## 7. Non-Functional Requirements
 
 | Dimension | Target |

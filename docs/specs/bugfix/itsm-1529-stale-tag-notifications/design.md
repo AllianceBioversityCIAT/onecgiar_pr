@@ -22,7 +22,7 @@
 
 ## 1A. Premise Ledger
 
-**Count:** 26 premises · 21 verified · 5 `UNVERIFIED` (1 High: P-19; 4 Low: P-8, P-20, P-23, P-26). *(Recounted at Judgment Day round 2.)*
+**Count:** 26 premises · 23 verified · 3 `UNVERIFIED` (1 High: P-19; 2 Low: P-20, P-23). *(Recounted at Judgment Day round 2; P-8 and P-26 settled at STN-T-2, 2026-12-02.)*
 **Blast-radius triggers:**
 - `live-path` fires: the user opens the notification center, the bell or recent activity. Branch points: four endpoints, and `hasInitiativeRoles` in recent activity.
 - `shared-state` fires: `emitResultNotification` is shared by 8 call sites, and the readers are shared by the list, the bell and the counters.
@@ -39,9 +39,9 @@
 | P-23 | TypeORM `find`/`count` (with `relations`) accept one `Raw` key per column, which expresses "NULL or an active link row exists" on the root alias and survives `applyKeysetCursor`'s where-array spreading | location | `UNVERIFIED — confirm at source before relying on it`. Partial: `keyset-cursor.util.ts:93-111` spreads each where entry, so extra keys survive (Judgment A). The `Raw` form on `count` with `relations` is not exercised in this repo | — | DD-2's `find` form must change (Low) | **STN-T-1**: the regression test drives every `find`/`count` site through the predicate |
 | P-24 | Three reads deliberately stay unfiltered: the emit-time `findOne` (`notification.service.ts:170`, socket payload of a just-created row), `updateReadStatus` (`:748`) and `updateAllReadStatus` (`:788`, which also marks hidden rows read) | other | Judgments A and B: `grep -n "_notificationRepository\." src/api/notification/notification.service.ts` | `2f4684832` | — (decision, not a dependency): mark-all-read flips hidden rows; on a later re-tag they show as read. Harmless; documented | — |
 | P-25 | A user belonging to two tagged Centers gets one row, naming the first Center. After that Center is untagged they see nothing for the second, which is still active | other | `result-tagged-notification.service.ts:343-347, 387` (dedup per user within a call) (Judgment A) | `2f4684832` | Accepted edge (consistent with STN-AC-4); no design change (Low) | — |
-| P-26 | Migration A's index names equal the entity's `@Index` names, and the entity declares no relation for the two columns, so `npm run migration:check` reports no pending diff | data-env | `UNVERIFIED — confirm at source before relying on it` | — | `migration:check:ci` fails, or a later generated migration drops the indexes (Low) | **STN-T-2**: `npm run migration:check` after the entity change and migration A |
+| P-26 | Migration A's index names equal the entity's `@Index` names, and the entity declares no relation for the two columns, so TypeORM `schema:log` shows no diff on `notifications` (corrected at STN-T-2: `npm run migration:check` only counts pending migration files and never compares entities with the schema) | data-env | **Settled at STN-T-2, 2026-12-02:** on a disposable MySQL 8, `schema:log` → 0 statements on `notifications`; falsifier (entity `@Index` renamed) → `DROP INDEX` + `CREATE INDEX` | STN-T-2 | `migration:check:ci` fails, or a later generated migration drops the indexes (Low) | **STN-T-2**: `npm run migration:check` after the entity change and migration A |
 | P-7 | Re-tagging the same pair reactivates the existing link row, with no insert and no emit | location | `results_by_projects.service.ts:30-48, 116-118`; `results-centers.repository.ts:184-197`, used at `results_by_institutions.service.ts:760-785` and `results-package-toc-result.service.ts:249-259` | `2f4684832` | STN-R-3 would produce duplicates (High) | — |
-| P-8 | Seven other link inserters (`bilateral.service.ts:5576, 5964, 6083, 4288`; `bilateral-center.service.ts:586, 2356`; `results-knowledge-products.service.ts:1778`) might insert a new row for a pair that already has an inactive one | data-env | `UNVERIFIED — confirm at source before relying on it` | — | A re-insert gives the pair a new link id. The old row stays hidden and a new tagged row may be emitted; still at most one visible (STN-R-8 holds) (Low) | **STN-T-2** first step: read the seven sites and record the result |
+| P-8 | Seven other link inserters (`bilateral.service.ts:5576, 5964, 6083, 4288`; `bilateral-center.service.ts:586, 2356`; `results-knowledge-products.service.ts:1778`) might insert a new row for a pair that already has an inactive one | data-env | **Settled at STN-T-2, 2026-12-02:** 5 of 7 reuse or reactivate the existing row. `bilateral.service.ts:4288` (`saveResultProject`) plain-inserts, and on a rejected-result resubmission `bilateral-resubmission.service.ts:1008` deactivates all project links first, so each pair gets a new id once per resubmission (not on every save). `results-knowledge-products.service.ts:1778` can insert for a pair that only has an inactive row (rare). **Impact was higher than Low:** BCT AC32 is narrowed for project rows; see the reversion challenge and STN-R-8's new scenario | — | A re-insert gives the pair a new link id. The old row stays hidden and a new tagged row may be emitted; still at most one visible (STN-R-8 holds) (Low) | **STN-T-2** first step: read the seven sites and record the result |
 | P-9 | `emitResultNotification(level, type, userIds, emitter, resultId, renderedText?, reviewHistoryId?)` builds one row per user and saves them in one batch | location | `notification.service.ts:104-112, 139-150` | `2f4684832` | DD-3's additive parameter does not fit (Low) | — |
 | P-10 | `emitResultNotification` has 8 non-spec call sites | consumer | `grep -rn "emitResultNotification(" src --include=*.ts \| grep -v spec` → `bilateral.service.ts:922`, `result-tagged-notification.service.ts:375`, `results.service.ts:3050, 3079, 3304`, `primary-program-request.service.ts:1471`, `share-result-request.service.ts:1967`, `submissions.service.ts:349` | `2f4684832` | Another caller would break on a non-optional parameter (Low) | — |
 | P-11 | `notifyTaggedCenters` and `notifyTaggedBilateralProjects` receive codes or ids, not link rows. BCT already loads link rows with ids | location | `result-tagged-notification.service.ts:76-101, 112-152` (inputs); BCT `centerRows :191-194`, `projectRows :212-215`; callers keep only codes or ids (`results_by_institutions.service.ts:792`; `results_by_projects.service.ts:116-118`; `apply-framework-result-associations.service.ts:151-152`) | `2f4684832` | DD-3 could take ids from callers instead of a lookup (Low) | — |
@@ -86,9 +86,9 @@ Only tagged rows ever carry a link, so every other type passes by construction (
 |---|---|
 | Migration A, schema | Add the two columns and two indexes, with **no FK constraints**, guarded by `information_schema` like P-22. `down` drops the indexes, then the columns |
 | Migration B, data | Bind existing tagged rows (DD-5), committing in batches per result, never as one long transaction (JD-9). `down` sets both columns back to NULL **for tagged types only**, so the rows return to "unbound, visible" |
-| Entity | `Notification` gains the two plain columns with **no relation declared** (so TypeORM cannot generate an FK) and `@Index` declarations whose names match migration A, so `migration:check` stays clean (P-26). *(Round 2, D-4.)* |
+| Entity | `Notification` gains the two plain columns with **no relation declared** (so TypeORM cannot generate an FK) and `@Index` declarations whose names match migration A, so the entity-vs-schema diff (`schema:log`) stays empty (P-26). *(Round 2, D-4.)* |
 
-`npm run migration:check` must stay clean.
+`npm run migration:check` (pending migrations) must stay clean, and TypeORM `schema:log` must show no diff on `notifications`.
 
 ## 4. API Surface
 
@@ -185,7 +185,7 @@ None. Rows disappear from payloads; counters come from the same server rule.
 **DD-4** removes delivered behaviour: a stored tagged row blocked every later tag notification for that user and result.
 
 **Verdict: BREAKAGE, in one edge.**
-- **Holds:** AC32. On a resubmission with the same contributors all links are still active, so the old rows still block (`bilateral-contributor-tagging/requirements.md:192-196`). There is no re-notify storm: each link row can produce at most one emission, and a reactivated link's own row blocks again.
+- **Holds, except one path:** AC32. On a resubmission with the same contributors the Center links stay active (reactivated, same id), so the old rows still block (`bilateral-contributor-tagging/requirements.md:192-196`). **Corrected at execute, 2026-12-02 (STN-T-2, P-8):** on a **rejected-result** resubmission the project links get new ids (`bilateral-resubmission.service.ts:1008` deactivates them, `bilateral.service.ts:4288` inserts new ones), so each owner-center user gets one new project row and the old one is hidden. The user accepted this at the STN-T-2 gate; it is a requirements scenario under STN-R-8. There is no re-notify storm: each link row can produce at most one emission, and a reactivated link's own row blocks again.
 - **Breaks:** after untag P1 → tag P2 (new row) → re-activate P1, the user holds two visible rows, one per active link. That narrows BCT-R-9 ("never both", `bilateral-contributor-tagging/requirements.md:185`) and W1/W2 "same type twice → no new row" (`archive/2026-11-13-notifications--w1w2-project-tagged/requirements.md:154-158`) in that edge.
 - **Resolution (the reviewer's smallest fix, applied):** STN-R-8 now guarantees **at most one visible row per link**, not per (user, result, type). Every visible row names a link that is active, so it is true. No extra mechanism is added.
   - Rejected: "show only the newest visible row per user, result and type" in every reader (a much larger change for a rare edge).
@@ -199,10 +199,10 @@ None. Rows disappear from payloads; counters come from the same server rule.
 
 | Item | Owner |
 |---|---|
-| P-8: seven link inserters not read | STN-T-2 first step |
+| P-8: seven link inserters | Settled at STN-T-2 (AC32 narrowed for project rows on rejected-result resubmission; user-accepted) |
 | P-19 (High): is `short_name` the code in the text? | STN-T-4 fixture, then the STN-T-5 PRTest dry-run |
 | P-20: tagged row volume | STN-T-4 first step |
 | A unique key on the link tables (P-5) | Follow-up; out of scope |
 | P-23: `Raw` form on `count` with `relations` | STN-T-1 |
 | P-25: a user in two tagged Centers (accepted edge) | Recorded; no task |
-| P-26: index names vs entity / `migration:check` | STN-T-2 |
+| P-26: index names vs entity | Settled at STN-T-2 (`schema:log`) |

@@ -2690,6 +2690,79 @@ describe('NotificationService', () => {
         expect(rows).toHaveLength(1);
         expect(rows[0]).not.toHaveProperty('review_history_id');
       });
+
+      // STN-T-2 (STN-R-5, DD-3) — the tagged link reference is written onto every row of the batch.
+      it('stores results_center_id on every row when a Center link is given (STN-R-5)', async () => {
+        await service.emitResultNotification(
+          NotificationLevelEnum.RESULT,
+          NotificationTypeEnum.RESULT_CENTER_TAGGED,
+          [2, 3],
+          9,
+          10,
+          'ABC',
+          undefined,
+          { resultsCenterId: 501 },
+        );
+
+        const [rows] = mockNotificationRepository.save.mock.calls[0];
+        expect(rows).toEqual([
+          expect.objectContaining({ target_user: 2, results_center_id: 501 }),
+          expect.objectContaining({ target_user: 3, results_center_id: 501 }),
+        ]);
+        expect(rows[0]).not.toHaveProperty('result_by_project_id');
+        expect(rows[0]).not.toHaveProperty('review_history_id');
+      });
+
+      it('stores result_by_project_id on every row when a project link is given (STN-R-5)', async () => {
+        await service.emitResultNotification(
+          NotificationLevelEnum.RESULT,
+          NotificationTypeEnum.RESULT_BILATERAL_PROJECT_TAGGED,
+          [2, 3],
+          9,
+          10,
+          'P-1 (ABC)',
+          undefined,
+          { resultByProjectId: 601 },
+        );
+
+        const [rows] = mockNotificationRepository.save.mock.calls[0];
+        expect(rows).toEqual([
+          expect.objectContaining({
+            target_user: 2,
+            result_by_project_id: 601,
+          }),
+          expect.objectContaining({
+            target_user: 3,
+            result_by_project_id: 601,
+          }),
+        ]);
+        expect(rows[0]).not.toHaveProperty('results_center_id');
+      });
+
+      it('writes no link keys when no link is given or its id is null (every other emitter)', async () => {
+        await service.emitResultNotification(
+          NotificationLevelEnum.RESULT,
+          NotificationTypeEnum.BILATERAL_RESULT_APPROVED,
+          [2],
+          9,
+          10,
+        );
+        await service.emitResultNotification(
+          NotificationLevelEnum.RESULT,
+          NotificationTypeEnum.RESULT_CENTER_TAGGED,
+          [2],
+          9,
+          10,
+          'ABC',
+          undefined,
+          { resultsCenterId: null },
+        );
+
+        for (const [rows] of mockNotificationRepository.save.mock.calls) {
+          expect(rows[0]).not.toHaveProperty('results_center_id');
+          expect(rows[0]).not.toHaveProperty('result_by_project_id');
+        }
+      });
     });
 
     describe('getAllNotifications (panel readout)', () => {

@@ -54,3 +54,52 @@
 - **Issues:** the working tree also holds changes from another session (`onecgiar-pr-client/.../bilateral-results-list.component.spec.ts`, untracked `bilateral-results-list.mds-export.spec.ts`). They were not touched and are not in this commit.
 - **spawns:** implementer 17 calls, 120041 tokens, ended complete; reviewer 14 calls, 73117 tokens, ended complete
 - **Running totals vs budget:** tasks 1/5 · LOC 197/~1100 · review rounds 1/6. Within budget.
+
+### STN-T-2 — Link columns, emit-time binding and the dedup predicate — PASS
+
+- **Date:** 2026-12-02 · **Final status:** PASS (attempt 1 of 3) · **Effort:** xhigh (Leader choice: migration-bearing and changes a dedup another spec relies on; `max` is barred on T2)
+- **Skills:** `nestjs-feature`, `nestjs-data`, `nestjs-testing` (as listed; no deviation)
+- **Requirements covered:** STN-R-3 (no new row on reactivation, asserted), STN-R-5, STN-R-8 (all scenarios, plus the new rejected-resubmission scenario); AC-7, 13, 14
+- **Environment:** the `.env` DB is a remote server of unknown environment and was **not** touched. The user installed WSL so Docker could run, and the migration gate ran on a disposable `mysql:8.0` container (`prms-stn-mysql`, `127.0.0.1:3317`, schema `prdb`; the password lives only in a scratchpad file).
+- **Attempt 1**
+  - Files changed: `src/api/notification/services/result-tagged-notification.service.ts` (+81/-1), `…/result-tagged-notification.service.spec.ts` (+323), `src/api/notification/notification.service.spec.ts` (+73), `src/api/notification/entities/notification.entity.ts` (+23), `src/api/notification/notification.service.ts` (+20), `src/api/bilateral/bilateral.service.spec.ts` (+5, a minimal arity update to one `emitResultNotification` pin, inside the task's Consumers list); new `src/api/notification/tagged-link-visibility.ts` (find and QueryBuilder forms; the QueryBuilder form is unused until T-3) and `src/migrations/1793900000000-STN-NotificationTaggedLinkColumns.ts`.
+  - **P-8 (settled):**
+    - `bilateral.service.ts:5576`, `:5964`, `:6083`: look up without an `is_active` filter and reactivate. No insert.
+    - `bilateral-center.service.ts:586` inserts for a brand-new result. `:2356` looks up and inserts only when nothing is found.
+    - `results-knowledge-products.service.ts:1778` loads only active rows, so it can insert for a pair that only has an inactive row (rare).
+    - **`bilateral.service.ts:4288` (`saveResultProject`) plain-inserts.** On a rejected-result resubmission, `bilateral-resubmission.service.ts:1008` first deactivates every `results_by_projects` row, so each pair gets a new id once per resubmission. This is not a delete and re-insert on every save, so the Pivot stop did not fire. The consequence is a spec tension; see Decisions.
+  - **BCT post-commit (settled):** every `notifyBilateralContributorsOnSubmission` path runs after the commit (ingest `bilateral.service.ts:~764`, resubmission `bilateral-resubmission.service.ts:580`, centre form `bilateral-center.service.ts:2607`) and reads through plain repositories. The doc comment at `result-tagged-notification.service.ts:170-171` holds.
+  - Red run (`predicted — greenfield artifact`, observed): the new cases against the pre-change source gave 10 failed / 57 passed. For example: `binds a direct Center tag…: Expected: {"resultsCenterId": 501} Received: undefined`; `a hidden row naming an inactive link does not block…: Expected: [21] Received: undefined`; `re-activating the same link creates no new row (AC-14, STN-R-3): Expected: 0 Received: 1`; the T-1 dedup case `Expected path: "results_center_id" Received path: []`.
+  - Mutations (each applied, observed red, reverted; files byte-identical afterwards):
+    1. Drop `taggedLink` from the emit call → 8 failed. Example: `binds a direct project tag…: Expected: {"resultByProjectId": 601} Received: undefined`, and likewise for BCT project 603, BCT Center 503, and the unbound case `{"resultByProjectId": null}`.
+    2. Drop the dedup predicate → 4 failed: the T-1 dedup case, `a hidden row naming an inactive link does not block…` (`Expected: [21]`), `a hidden Center row does not block…` (`Expected: [11]`), and `re-activating the same link…` (`Expected: 0 Received: 1`). The `find` mock honours the `Raw` keys (Disqualifier met).
+    3. `ids[0]` instead of the lowest id → 1 failed: `binds the lowest id and logs a count when several active links match (STN-P-5)` (`- "resultsCenterId": 4`; fixture `[{id: 9}, {id: 4}]`).
+  - tsc falsifier: `result-tagged-notification.service.ts(402,9): error TS2345: Argument of type 'TaggedLinkReference' is not assignable to parameter of type 'number'.` Reverted; tsc clean.
+  - Evidence re-run (Leader inline, non-author): **VERIFIED**. The 12 consumer suites by path gave `Tests: 6 failed, 1032 passed, 1038 total`. The 6 failures are exactly the T-1 reader cases for sites 1–6 (expected red until T-3). `npx tsc --noEmit` clean; eslint `--quiet` clean on the changed files.
+  - **Migration gate (Leader, disposable MySQL):**
+    - A full replay of all 509 migrations from scratch is not possible in this repo. First `Unknown database 'prdb'` (hardcoded schema); then, with the schema renamed, `Table 'result_toc_sdg_targets' already exists` (`CreateTableImpactAndSdg1690508892727`).
+    - So the schema was built from the entities (`dataSource.synchronize()`, which stopped at an unrelated legacy FK, `center_code` vs `code`, after creating 211 tables including `notifications`, `results_center` and `results_by_projects`).
+    - Migration A down → up → down → up → up: after each up, `int NULL` × 2, `IDX_notifications_results_center` / `IDX_notifications_result_by_project`, and 0 FKs. The second up is a no-op; down leaves no columns and no indexes.
+    - `schema:log` → `total_diff_statements 315 | on_notifications 0` (the 315 are drift from the interrupted sync on other tables).
+    - Falsifier: rename the entity `@Index` → `DROP INDEX IDX_notifications_results_center ON notifications` plus `CREATE INDEX IDX_notifications_results_center_RENAMED`. Entity restored byte-identical (`cmp`).
+    - Script: scratchpad `stn-gate/gate.ts` (not committed).
+  - Reviewers (parallel lens mode, migration-bearing), both `opus`:
+    - **Spec + reliability + readability: PASS.** Emit argument spread like `review_history_id`; the 7 other callers are unchanged; lowest id via `Math.min`; count-only logs; the dedup uses two `Raw` keys; the predicate SQL matches design §2; `honouringFind` really filters; the bilateral pin change is a minimal arity update; no reader site is wired.
+    - **Data/migration + risk: PASS.** Guards are parameterized and filter on `DATABASE()`; `down` order is right; no FK; the entity has no relation; the predicate is injection-safe; logs carry counts only. It raised a **SPEC TENSION** (below).
+- **Decisions:**
+  - **Spec tension → user decision (2026-12-02, at the STN-T-2 gate): "Accept and amend the spec".** The design's reversion challenge said "Holds: AC32", which is false for project rows on a rejected-result resubmission. The second Reviewer confirmed it at source: `bilateral-resubmission.service.ts:1008` deactivates, `bilateral.service.ts:5066` → `:4288` inserts, `:580` announces. STN-R-8 still holds (one visible row per link). Execute-time spec edits (Correction Closure sweep: grep `AC32`, `migration:check`, `P-8`, `P-26` across the spec folder; the diff of each amended document was read):
+    - `requirements.md` STN-R-8: a new scenario, "Rejected bilateral result resubmitted with the same projects".
+    - `design.md`: the reversion challenge "Holds" bullet corrected; P-8 and P-26 rows settled; premise count 26 · 23 · 3; §3 and §12 rows updated.
+    - `tasks.md`: §7 pending item extended with the AC32 cross-reference for `staging`.
+  - **Execute-time spec edit, P-26 mechanism:** `npm run migration:check` only counts migration files absent from the `migrations` table (`scripts/check-pending-migrations.ts`); it never diffs entities against the schema, so the task's falsifier could not work. Replaced by TypeORM `schema:log` in `design.md` (P-26, §3) and `tasks.md` (T-2 Migration gate and DoD; T-4 Migration gate and DoD). `migration:check:ci` stays as the CI pending-migration gate.
+  - The Implementer was briefed with a hard no-DB limit, because the `.env` DB is a remote server of unknown environment. The Leader ran the migration gate once Docker was up.
+  - Process slip: the Leader flipped `tasks.md` before writing this entry, noticed it, reverted the flip, wrote this entry, then flipped again. No commit happened in between.
+- **ADVISORY (never gating):**
+  - Falsifier 1's "one case per emitter" is covered through the service methods that partners save, IPSR and framework call (direct Center and direct project), plus BCT project and BCT Center. It is not covered in each caller's own suite.
+  - A BCT row with no id binds `null` without the miss warning the direct flows log. Real rows always have a PK.
+  - P-23 (`find` with `relations` plus a root-alias `Raw` key) is still proven only with mocks. **Carry it to T-3:** run one real `find` and `count` against the disposable MySQL.
+  - Under the accepted behaviour, each reject/resubmit cycle leaves one more hidden row per owner-center user (bounded). T-5 should mention it.
+  - Migration A has only been run on an entity-built schema. T-5 must confirm `migration:run` applies on PRTest's real history.
+  - Readability: the two `resolveTaggedLink` branches are duplicated. The emit code uses truthy checks, so an id of 0 would be dropped (auto-increment never produces 0).
+- **spawns:** implementer 66 calls, 224232 tokens, ended complete; reviewer (spec lens) 7 calls, 88999 tokens, ended complete; reviewer (data lens) 21 calls, 103611 tokens, ended complete
+- **Running totals vs budget:** tasks 2/5 · LOC ~744 (197 + ~547 code and specs; spec-doc edits not counted)/~1100 · review rounds 3/6 (T-2 used two parallel lens verdicts). Within budget, but LOC is at about 68% after 2 of 4 code tasks. It is tracked at every finalize.
