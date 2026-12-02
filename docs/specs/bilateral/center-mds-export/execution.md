@@ -314,3 +314,29 @@ Run by the Leader through Claude in Chrome on `https://prtest.ciat.cgiar.org`, s
 - **Keyboard** (synthetic `keydown` events in the page): ArrowDown on the button opens the menu and focuses List (CSV), ArrowDown → MDS (Excel), Escape closes and returns focus to the button. A physical-keyboard pass is still worth doing.
 - **> 5,000 rows:** not reachable with real data (CIP max 251); covered by the CME-T-4 unit test (d).
 - **Owed — permissions (CME-R-6):** a CIP role-9 user must see and use MDS (Excel); another center's user must not see it, and a forced POST must get 403. Needs the user to sign in with those accounts.
+
+**T-5 step 4 — permissions (CME-R-6), 2026-12-02.** The user's account lost its admin role and is now a CIP Center User only (`isAdmin: false`); every check ran with that session in Chrome (no credentials typed by the Leader).
+- CIP user on `/bilateral/CIP/results`: `canManageW3()` true, menu = List (CSV) + MDS (Excel); export 200, 81 rows, 524 ms.
+- CIP user on another center's list `/bilateral/IITA/results` (CENTER-11, 119 of 190 shown): `canManageW3()` false, menu = **List (CSV) only**, no MDS item in the DOM — "Option hidden" scenario.
+- Forced `POST …/mds-export` as the CIP user with `centerId: "CENTER-11"` → **403** "You are not allowed to export this center.", no rows — "Other center (forced request)" scenario.
+- Forced `POST` with `centerId: "CENTER-06"` (CIP) and 5 IITA result ids → 200, **0 rows**, `excludedCount` 5 — "Result outside the center … MUST NOT leak" scenario.
+
+### CME-T-5 — Real-data check on TEST (HITL)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (manual check; findings fixed in-loop) |
+| Date | 2026-12-01 → 2026-12-02 |
+| Run by | the Leader through Claude in Chrome on prtest, the user signed in (admin, then CIP-only) |
+| Requirements covered | CME-R-1..R-7 on real data, NFR Performance; settles P-20 and the T-1 SQL on real tables |
+| Findings | F-1 400 on string ids → fixed `d19eb802e`; F-2 19.85 s first run → cold start, 3 runs 503–549 ms, closed; F-3 KP external partners mixed roles → fixed `539737f63`; CI: real exceljs in a spec → `8f9a6e548`, Jest heap OOM on the list spec → `b5f0f2983` |
+| Observations (not CME defects) | O-1 the bilateral form hides a stored external partner whose institution is missing from its catalog (8427); IRRI chip on 9507 is a derived, unsaved contributing center; Chrome holds repeat automatic downloads (browser permission) |
+| Checks 1–6 | 1 rows = list for one and two phases + filter — PASS · 2 one result per type vs detail page (9540, 9507, 9508, 8427, 9777) — PASS after F-3 · 3 timing — PASS · 4 permissions — PASS · 5 keyboard (synthetic events) — PASS · 6 CSV unchanged — PASS |
+| Review | `checklist`; the code fixes each had their own Implementer → Reviewer PASS above. No conformance Reviewer for the manual evidence itself (it is the user-witnessed HITL record) |
+
+Running totals: tasks closed 5/5 · LOC ~2,700 incl. T-5 fixes and CI fixes (budget ~2,600, +4 %, within "about"; recorded) · review rounds 13 / 10 — **over the raised budget by 3 rounds**, all from post-merge T-5 / CI fixes (F-1, F-3, 2 CI fixes, each one round + 1 earlier re-review). Recorded for the user at closure.
+
+Pending for the user: a physical-keyboard pass of the Export menu (synthetic events only); reply to ITSM-1317 (draft below); `/akili-archive`.
+
+**Draft reply for ITSM-1317 (Nicoleta Trifa, CIP):**
+> Hi Nicoleta, the center bilateral list now has an Export menu with two options: "List (CSV)" (the same file as before) and "MDS (Excel)". The Excel file has a Summary sheet with every MDS field of every result the list shows — all statuses, lead and contributing, every selected phase, with your filters applied — plus one sheet per result type with that type's MDS fields. The option is available to CIP center users and admins. It is live on TEST now; please try it at https://prtest.ciat.cgiar.org/bilateral/CIP/results and let us know if any column is missing or reads differently from the result's page.

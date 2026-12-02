@@ -165,6 +165,8 @@
 
 ### CME-T-5 — Real-data check on TEST (HITL)
 
+- **Status:** [x] PASS, 2026-12-02 (see `execution.md`)
+
 - **Type:** rollout
 - **Description:** with the two PRs deployed to TEST, as a CIP center user, an admin, and another center's user:
   1. Export with one phase, then with two phases. The Summary row count equals the list count each time.
@@ -187,8 +189,8 @@
   - **Disqualifier:** if the 3 timing runs vary by more than 30 %, report the spread, not a single number. If a column is wrong for a whole type, reopen T-1 (Pivot); do not patch the client.
   - **Consumers:** none (no shared symbol changed)
 - **Definition of done:**
-  - [ ] Checks 1–6 recorded with screenshots or cell values
-  - [ ] Reply drafted for Nicoleta (ITSM-1317)
+  - [x] Checks 1–6 recorded with screenshots or cell values
+  - [x] Reply drafted for Nicoleta (ITSM-1317)
 
 ## 4. Dependency graph
 
