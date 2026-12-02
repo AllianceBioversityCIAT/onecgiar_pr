@@ -3,7 +3,7 @@
   button, `[attachTo]` takes the trigger element, `*hlmPopoverPortal` is STRUCTURAL (the attribute form throws NG0201).
   The command input is always rendered so the keyboard has a target; it is visually hidden (two short lists, no search):
   it types nothing (`onInputKey`), Space toggles the active item like Enter, and `matchAll` keeps every option visible.
-  Two sections, Funding and Status. No selection lives here: it comes in and toggles go out (PRE-R-2).
+  Three sections, Funding, Status and Origin. No selection lives here: it comes in and toggles go out (PRE-R-2).
 -->
 <hlm-popover align="end" sideOffset="6" [attachTo]="trigger" [state]="open() ? 'open' : 'closed'" (stateChanged)="onState($event)">
   <button

@@ -15,6 +15,7 @@ import { PortfolioCentersBlockComponent } from './components/centers-block/cente
 import { FilterBarComponent } from './components/filter-bar/filter-bar.component';
 import { PortfolioResultsDetailComponent } from './components/results-detail/results-detail.component';
 import { PortfolioDetailFiltersComponent } from './components/detail-filters/detail-filters.component';
+import { PortfolioSelectionBreakdownComponent } from './components/selection-breakdown/selection-breakdown.component';
 import { PortfolioContributionRequestsBlockComponent } from './components/contribution-requests-block/contribution-requests-block.component';
 import { PortfolioProjectsBlockComponent } from './components/projects-block/projects-block.component';
 import { PortfolioTocKpiBlockComponent } from './components/toc-kpi-block/toc-kpi-block.component';
@@ -61,17 +62,24 @@ export const CATEGORY_SHORT_NAMES: Record<string, string> = {
   'Impact contribution': 'Impact'
 };
 
-export const STATUS_KEY_TO_ID: Record<string, number> = {
-  editing: 1,
-  'in-qa': 2,
-  in_qa: 2,
-  quality_assessed: 2,
-  'quality-assessed': 2,
-  submitted: 3,
-  discontinued: 4,
-  approved: 6,
-  rejected: 7
+/** Status slot key -> every Results Center status id the slot holds (PSB-DD-4): Submitted also holds Pending review (5). */
+export const STATUS_KEY_TO_IDS: Record<string, number[]> = {
+  editing: [1],
+  'in-qa': [2],
+  in_qa: [2],
+  quality_assessed: [2],
+  'quality-assessed': [2],
+  submitted: [3, 5],
+  discontinued: [4],
+  approved: [6],
+  rejected: [7]
 };
+
+/** The ids a status key or number stands for; empty when it names none. */
+function statusIdsOf(status: number | string): number[] {
+  const ids = typeof status === 'number' ? [status] : STATUS_KEY_TO_IDS[status] ?? [Number(status)];
+  return ids.filter(id => !isNaN(id));
+}
 
 export function getCategoryShortName(category: string): string {
   return CATEGORY_SHORT_NAMES[category] || category;
@@ -98,6 +106,7 @@ export function getCategoryShortName(category: string): string {
     PortfolioCentersBlockComponent,
     PortfolioProjectsBlockComponent,
     PortfolioContributionRequestsBlockComponent,
+    PortfolioSelectionBreakdownComponent,
     PortfolioResultsDetailComponent,
     PortfolioDetailFiltersComponent,
     PortfolioTocKpiBlockComponent,
@@ -267,6 +276,19 @@ export class PortfolioOverviewComponent {
     this.data.toggleValue('status', statusKey);
   }
 
+  /** A press in the Centers block: Origin or Status, plus W3 funding when it turns a value on (OD-1). No-op without figures. */
+  onCentersToggled(event: { dimension: 'origin' | 'status'; value: string }): void {
+    if (!this.hasFigures()) return;
+    this.data.toggleFromW3Block(event.dimension, event.value);
+  }
+
+  /** The block's Clear: only the two dimensions it controls; Program, Funding and the rest stay. */
+  onCentersCleared(): void {
+    if (!this.hasFigures()) return;
+    this.data.clearDimension('origin');
+    this.data.clearDimension('status');
+  }
+
   clearFilters(): void {
     this.data.clearAll();
   }
@@ -350,13 +372,8 @@ export class PortfolioOverviewComponent {
       }
 
       if (extra?.status) {
-        const sId =
-          typeof extra.status === 'number'
-            ? extra.status
-            : STATUS_KEY_TO_ID[extra.status] ?? Number(extra.status);
-        if (!isNaN(sId)) {
-          this.resultsListFilterSE.selectedStatus.set([{ status_id: sId }]);
-        }
+        const ids = statusIdsOf(extra.status);
+        if (ids.length) this.resultsListFilterSE.selectedStatus.set(ids.map(status_id => ({ status_id })));
       } else {
         this.resultsListFilterSE.selectedStatus.set([]);
       }
@@ -380,11 +397,9 @@ export class PortfolioOverviewComponent {
     if (filter === 'w1w2') queryParams['funding'] = 'w1w2';
     else if (extra?.funding) queryParams['funding'] = extra.funding;
     if (extra?.status) {
-      const sId =
-        typeof extra.status === 'number'
-          ? extra.status
-          : STATUS_KEY_TO_ID[extra.status] ?? Number(extra.status);
-      if (!isNaN(sId)) queryParams['status'] = sId;
+      const ids = statusIdsOf(extra.status);
+      if (ids.length === 1) queryParams['status'] = ids[0];
+      else if (ids.length > 1) queryParams['status'] = ids.join(',');
     }
     if (extra?.category) queryParams['category'] = extra.category;
     if (extra?.program) queryParams['program'] = extra.program;

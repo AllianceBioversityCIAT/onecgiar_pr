@@ -13,15 +13,17 @@ import {
   isActive,
   matchesRow,
   notAffectedBy,
+  originOf,
   parseQueryParams,
   resultsCenterLinkable,
   sanitize,
+  statusSlotLabel,
   toQueryParams,
   type FilterRow,
   type PortfolioFilterSelection
 } from './portfolio-filters';
 import { resolveStatusSlot as resolveFromService } from './portfolio-overview.service';
-import { resolveStatusSlot } from './portfolio-status-slot';
+import { PORTFOLIO_STATUS_SLOTS, resolveStatusSlot } from './portfolio-status-slot';
 
 const sel = (partial: Partial<Record<keyof PortfolioFilterSelection, string[]>>): PortfolioFilterSelection => ({
   program: new Set(partial.program ?? []),
@@ -29,7 +31,8 @@ const sel = (partial: Partial<Record<keyof PortfolioFilterSelection, string[]>>)
   center: new Set(partial.center ?? []),
   typology: new Set(partial.typology ?? []),
   status: new Set(partial.status ?? []),
-  funding: new Set(partial.funding ?? [])
+  funding: new Set(partial.funding ?? []),
+  origin: new Set(partial.origin ?? [])
 });
 
 const W1W2 = 'W1/W2';
@@ -93,7 +96,7 @@ describe('portfolio-filters (pure logic)', () => {
     });
 
     it('lists active dimensions in bar order, not insertion order', () => {
-      expect(FILTER_DIMENSIONS).toEqual(['program', 'project', 'center', 'typology', 'status', 'funding']);
+      expect(FILTER_DIMENSIONS).toEqual(['program', 'project', 'center', 'typology', 'status', 'funding', 'origin']);
       expect(activeDimensions(sel({ status: ['editing'], program: ['SP02'], center: ['CENTER-1'] }))).toEqual(['program', 'center', 'status']);
       expect(isActive(sel({ status: ['editing'] }))).toBe(true);
       expect(isActive(sel({ status: ['editing'] }), 'program')).toBe(false);
@@ -302,7 +305,7 @@ describe('portfolio-filters (pure logic)', () => {
 
     it('Status: always the six slots, in the status section order', () => {
       expect(options.status.map(o => o.value)).toEqual(['editing', 'in-qa', 'submitted', 'approved', 'rejected', 'discontinued']);
-      expect(options.status.map(o => o.label)).toEqual(['Editing', 'Quality Assessed', 'Submitted', 'Approved', 'Rejected', 'Discontinued']);
+      expect(options.status.map(o => o.label)).toEqual(['Editing', 'Quality Assessed', 'Submitted / Pending review', 'Approved', 'Rejected', 'Discontinued']);
     });
 
     it('with no map, Project and Center are empty and the other three still build', () => {
@@ -434,5 +437,105 @@ describe('portfolio-filters (pure logic)', () => {
       expect(resultsCenterLinkable(sel({ project: ['10'] }))).toBe(false);
       expect(resultsCenterLinkable(sel({ typology: ['output'] }))).toBe(false);
     });
+  });
+});
+
+// @akili-spec changes/portfolio-selection-breakdown (PSB-T-1): Origin, the seventh dimension.
+describe('portfolio-filters: Origin dimension (PSB-R-1, R-3, R-5)', () => {
+  // The four wire shapes of is_replicated (P-10): 1, '1', true are Replicated; 0 and null are New.
+  const O1: FilterRow = { id: 1, submitter: 'SP01', source_name: W1W2, status_id: 1, is_replicated: 1 };
+  const O2: FilterRow = { id: 2, submitter: 'SP01', source_name: W1W2, status_id: 1, is_replicated: '1' };
+  const O3: FilterRow = { id: 3, submitter: 'SP01', source_name: W3, status_id: 5, is_replicated: true };
+  const O4: FilterRow = { id: 4, submitter: 'SP01', source_name: W3, status_id: 5, is_replicated: 0 };
+  const O5: FilterRow = { id: 5, submitter: 'SP01', source_name: W3, status_id: 3, is_replicated: null };
+  const ORIGIN_ROWS = [O1, O2, O3, O4, O5];
+
+  it('originOf: 1, "1" and true are replicated; 0, "0", false, null and a missing value are new', () => {
+    expect(originOf({ is_replicated: 1 })).toBe('replicated');
+    expect(originOf({ is_replicated: '1' })).toBe('replicated');
+    expect(originOf({ is_replicated: true })).toBe('replicated');
+    expect(originOf({ is_replicated: 0 })).toBe('new');
+    expect(originOf({ is_replicated: '0' })).toBe('new');
+    expect(originOf({ is_replicated: false })).toBe('new');
+    expect(originOf({ is_replicated: null })).toBe('new');
+    expect(originOf({})).toBe('new');
+  });
+
+  it('S-1.1: Origin = New keeps only the non-replicated rows, Replicated the other three (falsifier a)', () => {
+    expect(matching(sel({ origin: ['new'] }), ORIGIN_ROWS, null as never)).toEqual([4, 5]);
+    expect(matching(sel({ origin: ['replicated'] }), ORIGIN_ROWS, null as never)).toEqual([1, 2, 3]);
+  });
+
+  it('S-1.3 (falsifier e): both values give the same rows as no origin filter', () => {
+    expect(matching(sel({ origin: ['new', 'replicated'] }), ORIGIN_ROWS, null as never)).toEqual([1, 2, 3, 4, 5]);
+    expect(matching(sel({ origin: ['new', 'replicated'] }), ORIGIN_ROWS, null as never)).toEqual(matching(sel({}), ORIGIN_ROWS, null as never));
+  });
+
+  it('ANDs Origin with the other dimensions', () => {
+    expect(matching(sel({ origin: ['replicated'], funding: ['bilateral'] }), ORIGIN_ROWS, null as never)).toEqual([3]);
+    expect(matching(sel({ origin: ['new'], funding: ['bilateral'], status: ['submitted'] }), ORIGIN_ROWS, null as never)).toEqual([4, 5]);
+    expect(matching(sel({ origin: ['new'], funding: ['w1w2'] }), ORIGIN_ROWS, null as never)).toEqual([]);
+  });
+
+  it('a definite origin miss wins over a pending Project/Center index (decided from the row alone)', () => {
+    expect(matchesRow(O1, sel({ origin: ['new'], center: ['CENTER-1'] }), null)).toBe('miss');
+    expect(matchesRow(O4, sel({ origin: ['new'], center: ['CENTER-1'] }), null)).toBe('unknown');
+  });
+
+  it('options: the two fixed Origin values with their labels, whatever the rows hold', () => {
+    const options = buildOptions([], null);
+    expect(options.origin).toEqual([
+      { value: 'new', label: 'New' },
+      { value: 'replicated', label: 'Replicated' }
+    ]);
+  });
+
+  it('S-1.2 (falsifier b): ?origin=new round-trips; ?origin=foo is dropped by sanitize', () => {
+    const options = buildOptions(ORIGIN_ROWS, MAP);
+    const clean = sanitize(parseQueryParams('?origin=new&status=submitted&funding=bilateral'), options);
+    expect([...clean.origin]).toEqual(['new']);
+    expect([...clean.status]).toEqual(['submitted']);
+    expect([...clean.funding]).toEqual(['bilateral']);
+    expect(toQueryParams(clean)).toEqual({ status: 'submitted', funding: 'bilateral', origin: 'new' });
+    expect(sanitize(parseQueryParams({ origin: 'foo' }), options).origin.size).toBe(0);
+    expect([...sanitize(parseQueryParams({ origin: ['new', 'foo', 'replicated'] }), options).origin]).toEqual(['new', 'replicated']);
+  });
+
+  it('S-1.4: Results Center link is not offered with Origin active', () => {
+    expect(resultsCenterLinkable(sel({ origin: ['new'] }))).toBe(false);
+    expect(resultsCenterLinkable(sel({ origin: ['new'], status: ['submitted'], funding: ['bilateral'] }))).toBe(false);
+  });
+
+  it('PSB-R-5: ToC, Projects and Contributions list Origin as not affected, Centers and the page blocks honour it', () => {
+    const selection = sel({ origin: ['new'] });
+    expect(notAffectedBy('toc', selection)).toEqual(['origin']);
+    expect(notAffectedBy('projects', selection)).toEqual(['origin']);
+    expect(notAffectedBy('contributions', selection, ['funding'])).toEqual(['origin']);
+    for (const section of ['kpi', 'status', 'typology', 'centers'] as const) {
+      expect(notAffectedBy(section, selection)).toEqual([]);
+    }
+    expect(SECTION_HONOURS.contributions).toEqual(['program']);
+    expect(SECTION_HONOURS.toc).toEqual(['program', 'funding']);
+    expect(SECTION_HONOURS.projects).toEqual(['program', 'center', 'funding']);
+  });
+
+  it('R-3 / DD-2: the Status option and chip for the submitted slot read "Submitted / Pending review"; the other slots keep their label', () => {
+    const status = buildOptions(ROWS, MAP).status;
+    expect(status.find(o => o.value === 'submitted')?.label).toBe('Submitted / Pending review');
+    expect(status.filter(o => o.value !== 'submitted').map(o => o.label)).toEqual(['Editing', 'Quality Assessed', 'Approved', 'Rejected', 'Discontinued']);
+    expect(status.map(o => o.value)).toEqual(['editing', 'in-qa', 'submitted', 'approved', 'rejected', 'discontinued']);
+    expect(statusSlotLabel('submitted')).toBe('Submitted / Pending review');
+    expect(statusSlotLabel('approved')).toBe('Approved');
+  });
+
+  it('R-3: PORTFOLIO_STATUS_SLOTS (Results detail Status column and export) keeps its labels', () => {
+    expect(PORTFOLIO_STATUS_SLOTS).toEqual([
+      { key: 'editing', label: 'Editing' },
+      { key: 'in-qa', label: 'Quality Assessed' },
+      { key: 'submitted', label: 'Submitted' },
+      { key: 'approved', label: 'Approved' },
+      { key: 'rejected', label: 'Rejected' },
+      { key: 'discontinued', label: 'Discontinued' }
+    ]);
   });
 });

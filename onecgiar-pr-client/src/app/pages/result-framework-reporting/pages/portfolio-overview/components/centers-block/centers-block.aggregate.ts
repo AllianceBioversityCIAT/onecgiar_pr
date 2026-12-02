@@ -1,5 +1,5 @@
 import { BilateralCenterResult } from '../../../../../bilateral/services/bilateral-center-result.interface';
-import { DimensionIndex, FilterRow, PortfolioFilterSelection, isActive, matchesRow } from '../../services/portfolio-filters';
+import { DimensionIndex, FilterRow, PortfolioFilterSelection, isActive, matchesRow, originOf } from '../../services/portfolio-filters';
 
 /**
  * P2-3858 — pure aggregation of the CGIAR Centers block (moved from Admin › All P/As and Centers into
@@ -73,10 +73,10 @@ export function hasLeadProgram(row: BilateralCenterResult): boolean {
 
 /**
  * CNR-2 — `is_replicated` arrives as a MySQL tinyint, a string or a boolean, and may be null (CNR-P-2).
- * Only `1`, `'1'` and `true` are replicated; anything else is new.
+ * PSB-DD-1: the rule lives in ONE place, `originOf` (the Origin filter and the KPI deck read it too).
  */
 export function isReplicatedRow(row: BilateralCenterResult): boolean {
-  return Number(row.is_replicated) === 1;
+  return originOf(row) === 'replicated';
 }
 
 export type CenterOrigin = 'all' | 'new' | 'replicated';
@@ -93,22 +93,43 @@ export function originCounts(rows: readonly BilateralCenterResult[]): { total: n
   return { total: rows.length, new: rows.length - replicated, replicated };
 }
 
+/** Which figures the rows feed: the status donut + tiles (`tiles`) or the KPI card with its origin counts (`card`). */
+export type GlobalMode = 'tiles' | 'card';
+
+/** PSB §5: exactly one selected Origin value is that origin; none or both is 'all'. */
+export function effectiveOrigin(selection: PortfolioFilterSelection): CenterOrigin {
+  const values = selection.origin;
+  if (values.size !== 1) return 'all';
+  return values.has('replicated') ? 'replicated' : values.has('new') ? 'new' : 'all';
+}
+
 const NO_VALUES: ReadonlySet<string> = new Set<string>();
 
 /**
- * GLF-R-8 / DD-9 — the page's global selection over a Center's W3 rows. It runs BEFORE `byOrigin` and the status
- * tile. Program, Typology and Status are decided by the row (`matchesRow`, so the level map and the status slots
- * are the page's own); Project goes through the dimensions index by `row.id`, and only when `honoursProject`
- * (the block's phase is the page version). The Center dimension is not a row rule: it limits which Centers feed
- * the block, so it is dropped here. Funding is dropped too (PFF-R-4): the block is W3 by construction and its rows carry no `source_name`. Project honoured with no index yet is pending: no row is claimed as a match.
+ * GLF-R-8 / DD-9 / PSB-DD-3 — the page's global selection over a Center's W3 rows. Program, Typology and Status are decided by
+ * the row (`matchesRow`, so the level map and the status slots are the page's own); Project goes through the dimensions index by
+ * `row.id`, and only when `honoursProject` (the block's phase is the page version). The Center dimension is not a row rule: it
+ * limits which Centers feed the block, so it is dropped here. Funding is dropped too (PFF-R-4): the block is W3 by construction
+ * and its rows carry no `source_name`. Project honoured with no index yet is pending: no row is claimed as a match.
+ * The two controls of the block read their own figures: `tiles` (donut + tiles) ignores Status and Origin, then narrows by the
+ * effective Origin; `card` (KPI card + origin counts) ignores Origin only, so the card still offers both origins.
  */
 export function applyGlobal(
   rows: readonly BilateralCenterResult[],
   selection: PortfolioFilterSelection,
   index: DimensionIndex | null | undefined,
-  honoursProject: boolean
+  honoursProject: boolean,
+  mode: GlobalMode
 ): BilateralCenterResult[] {
-  const effective: PortfolioFilterSelection = { ...selection, center: NO_VALUES, funding: NO_VALUES, project: honoursProject ? selection.project : NO_VALUES };
-  if (!isActive(effective)) return [...rows];
-  return rows.filter(row => matchesRow(row as unknown as FilterRow, effective, index) === 'match');
+  const tiles = mode === 'tiles';
+  const effective: PortfolioFilterSelection = {
+    ...selection,
+    center: NO_VALUES,
+    funding: NO_VALUES,
+    origin: NO_VALUES,
+    status: tiles ? NO_VALUES : selection.status,
+    project: honoursProject ? selection.project : NO_VALUES
+  };
+  const scoped = isActive(effective) ? rows.filter(row => matchesRow(row as unknown as FilterRow, effective, index) === 'match') : [...rows];
+  return tiles ? byOrigin(scoped, effectiveOrigin(selection)) : scoped;
 }

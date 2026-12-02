@@ -36,11 +36,11 @@ describe('PortfolioDetailFiltersComponent (PRE-T-3)', () => {
 
   beforeEach(() => TestBed.configureTestingModule({ imports: [PortfolioDetailFiltersComponent] }));
 
-  it('renders exactly the Funding and Status sections from the inputs, nothing else (PRE-R-1 BUT no Program/Project/Center/Typology)', () => {
+  it('renders exactly the Funding, Status and Origin sections from the inputs, nothing else (PRE-R-1 BUT no Program/Project/Center/Typology)', () => {
     create();
     open();
     const groups = Array.from(root().querySelectorAll('[brnCommandGroup]'));
-    expect(groups.map(g => g.getAttribute('aria-label'))).toEqual([copy.funding, copy.status]);
+    expect(groups.map(g => g.getAttribute('aria-label'))).toEqual([copy.funding, copy.status, copy.origin]);
     expect(root().querySelectorAll('[data-testid^="detail-filter-item-funding-"]')).toHaveLength(2);
     expect(root().querySelectorAll('[data-testid^="detail-filter-item-status-"]')).toHaveLength(3);
     expect(root().querySelectorAll('[data-testid^="detail-filter-item-"]')).toHaveLength(5);
@@ -73,6 +73,19 @@ describe('PortfolioDetailFiltersComponent (PRE-T-3)', () => {
     create({ fundingSelected: new Set(['bilateral']), statusSelected: new Set(['rejected', 'editing']) });
     expect(q('[data-testid="detail-filters-count"]')!.textContent!.trim()).toBe('3');
     expect(trigger().getAttribute('aria-label')).toBe('Filters, 3 selected');
+  });
+
+  it('PSB-R-1: an Origin section is listed and originSelected counts toward the badge', () => {
+    create({ originOptions: [{ value: 'new', label: 'New' }, { value: 'replicated', label: 'Replicated' }], originSelected: new Set(['new']) });
+    expect(q('[data-testid="detail-filters-count"]')!.textContent!.trim()).toBe('1');
+    expect(trigger().getAttribute('aria-label')).toBe('Filters, 1 selected');
+    open();
+    expect(Array.from(root().querySelectorAll('[brnCommandGroup]')).map(g => g.getAttribute('aria-label'))).toContain('Origin');
+    expect(q('[data-testid="detail-filter-item-origin-new"]')!.getAttribute('aria-checked')).toBe('true');
+    const emitted: { dimension: string; value: string }[] = [];
+    fixture.componentInstance.toggled.subscribe(e => emitted.push(e));
+    q('[data-testid="detail-filter-item-origin-replicated"]')!.dispatchEvent(new CustomEvent('selected'));
+    expect(emitted).toEqual([{ dimension: 'origin', value: 'replicated' }]);
   });
 
   it('shows no count and the plain name when nothing is selected (PRE-R-1 no active values)', () => {

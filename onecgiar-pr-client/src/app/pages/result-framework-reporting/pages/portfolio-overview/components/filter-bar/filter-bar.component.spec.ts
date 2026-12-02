@@ -22,6 +22,10 @@ const OPTIONS: PortfolioFilterOptions = {
   funding: [
     { value: 'w1w2', label: 'W1/W2' },
     { value: 'bilateral', label: 'W3/Bilateral' }
+  ],
+  origin: [
+    { value: 'new', label: 'New' },
+    { value: 'replicated', label: 'Replicated' }
   ]
 };
 
@@ -58,9 +62,9 @@ describe('FilterBarComponent (GLF-T-4)', () => {
     fixture.detectChanges();
   });
 
-  it('renders the six controls in bar order', () => {
+  it('renders the seven controls in bar order', () => {
     const order = [...root().querySelectorAll('[data-testid^="filter-trigger-"]:not([data-testid="filter-trigger-count"])')].map(el => el.getAttribute('data-testid'));
-    expect(order).toEqual(['filter-trigger-program', 'filter-trigger-project', 'filter-trigger-center', 'filter-trigger-typology', 'filter-trigger-status', 'filter-trigger-funding']);
+    expect(order).toEqual(['filter-trigger-program', 'filter-trigger-project', 'filter-trigger-center', 'filter-trigger-typology', 'filter-trigger-status', 'filter-trigger-funding', 'filter-trigger-origin']);
   });
 
   it('with nothing selected: no chips, no Clear all, and the plain count', () => {
@@ -89,6 +93,12 @@ describe('FilterBarComponent (GLF-T-4)', () => {
     select({ funding: ['w1w2'] });
     fixture.detectChanges();
     expect(q('[data-testid="filter-chip-funding-w1w2"]')!.textContent).toContain('W1/W2');
+  });
+
+  it('PSB-R-1 S-1.1: origin = new shows the chip "Origin: New"', () => {
+    select({ origin: ['new'] });
+    fixture.detectChanges();
+    expect(q('[data-testid="filter-chip-origin-new"] span')!.textContent!.trim()).toBe('Origin: New');
   });
 
   it('PFF-R-1: selecting a funding item toggles it, and Clear all calls clearAll (which empties funding)', () => {
@@ -133,8 +143,8 @@ describe('FilterBarComponent (GLF-T-4)', () => {
     expect(q('[data-testid="filter-map-retry"]')).toBeNull();
   });
 
-  it('with the map ready: all six enabled and no map line', () => {
-    for (const d of ['program', 'project', 'center', 'typology', 'status', 'funding']) {
+  it('with the map ready: all seven enabled and no map line', () => {
+    for (const d of ['program', 'project', 'center', 'typology', 'status', 'funding', 'origin']) {
       expect(q<HTMLButtonElement>(`[data-testid="filter-trigger-${d}"]`)!.disabled).toBe(false);
     }
     expect(q('[data-testid="filter-map-loading"]')).toBeNull();
@@ -160,7 +170,7 @@ describe('FilterBarComponent (GLF-T-4)', () => {
     expect(q('[data-testid="filter-count"]')!.textContent!.trim()).toBe('Applying filters…');
   });
 
-  it('the Filters (n) sheet trigger counts selected values and opens the sheet with the same six controls', () => {
+  it('the Filters (n) sheet trigger counts selected values and opens the sheet with the same seven controls', () => {
     select({ program: ['SP01', 'SP02'], center: ['CENTER-03'] });
     fixture.detectChanges();
     const trigger = q<HTMLButtonElement>('[data-testid="filter-sheet-trigger"]')!;
@@ -170,6 +180,6 @@ describe('FilterBarComponent (GLF-T-4)', () => {
     fixture.detectChanges();
     const sheet = q('[data-testid="filter-sheet"]')!;
     expect(sheet).not.toBeNull();
-    expect(sheet.querySelectorAll('app-filter-multi-select').length).toBe(6);
+    expect(sheet.querySelectorAll('app-filter-multi-select').length).toBe(7);
   });
 });

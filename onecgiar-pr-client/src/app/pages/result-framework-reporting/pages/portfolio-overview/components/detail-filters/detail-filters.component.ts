@@ -8,7 +8,7 @@ import { HlmPopover, HlmPopoverContent, HlmPopoverPortal } from '@spartan/popove
 import { PORTFOLIO_OVERVIEW_COPY } from '../../../../../../internationalization/portfolio-overview.copy';
 import type { FilterOption } from '../../services/portfolio-filters';
 
-export type DetailFilterDimension = 'funding' | 'status';
+export type DetailFilterDimension = 'funding' | 'status' | 'origin';
 
 export interface DetailFilterToggle {
   dimension: DetailFilterDimension;
@@ -40,8 +40,10 @@ export class PortfolioDetailFiltersComponent {
 
   readonly fundingOptions = input<readonly FilterOption[]>([]);
   readonly statusOptions = input<readonly FilterOption[]>([]);
+  readonly originOptions = input<readonly FilterOption[]>([]);
   readonly fundingSelected = input<ReadonlySet<string>>(new Set<string>());
   readonly statusSelected = input<ReadonlySet<string>>(new Set<string>());
+  readonly originSelected = input<ReadonlySet<string>>(new Set<string>());
   readonly disabled = input(false);
 
   readonly toggled = output<DetailFilterToggle>();
@@ -54,11 +56,12 @@ export class PortfolioDetailFiltersComponent {
   protected readonly matchAll = (): boolean => true;
 
   protected readonly listId = 'pr-detail-filters-list';
-  protected readonly count = computed(() => this.fundingSelected().size + this.statusSelected().size);
+  protected readonly count = computed(() => this.fundingSelected().size + this.statusSelected().size + this.originSelected().size);
   protected readonly triggerName = computed(() => this.copy.triggerName(this.count()));
   protected readonly sections = computed<SectionView[]>(() => [
     { dimension: 'funding', label: this.copy.funding, options: this.fundingOptions(), selected: this.fundingSelected() },
-    { dimension: 'status', label: this.copy.status, options: this.statusOptions(), selected: this.statusSelected() }
+    { dimension: 'status', label: this.copy.status, options: this.statusOptions(), selected: this.statusSelected() },
+    { dimension: 'origin', label: this.copy.origin, options: this.originOptions(), selected: this.originSelected() }
   ]);
 
   protected toggleOpen(): void {
