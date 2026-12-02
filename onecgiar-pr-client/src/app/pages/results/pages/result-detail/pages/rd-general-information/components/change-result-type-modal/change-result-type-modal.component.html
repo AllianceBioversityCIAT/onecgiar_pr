@@ -51,6 +51,10 @@
         </div>
       </div>
 
+      @if (tocWarning) {
+        <app-alert-status status="warning" [collapsible]="false" [description]="tocWarning" data-testid="change-type-toc-warning"></app-alert-status>
+      }
+
       <div *ngIf="selectedResultType && selectedResultType?.id === 6">
         <app-alert-status [description]="alertStatusDescKnowledgeProduct()"></app-alert-status>
 

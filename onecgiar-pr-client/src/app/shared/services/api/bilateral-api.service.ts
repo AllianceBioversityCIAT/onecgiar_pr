@@ -46,6 +46,14 @@ export class BilateralApiService {
     return this.http.get<any>(`${this.resultsApiBaseUrl}bilateral-center-results`, { params });
   }
 
+  /**
+   * CME-T-4 — MDS (Excel) export of the center list. `centerId` is a center code or acronym, the same
+   * value `GET_bilateralCenterResults` sends. The payload is `{ rows, excludedCount }` under `response`.
+   */
+  POST_bilateralCenterMdsExport(body: { centerId: string; versionIds: number[]; scope?: 'bilateral'; resultIds: number[] }) {
+    return this.http.post<any>(`${this.resultsApiBaseUrl}bilateral-center-results/mds-export`, body);
+  }
+
   /** SR-164368 — figures of the center Overview "Total results" card, counted server-side. */
   GET_bilateralCenterOverviewTotals(centerId: string, versionId: number) {
     return this.http.get<any>(

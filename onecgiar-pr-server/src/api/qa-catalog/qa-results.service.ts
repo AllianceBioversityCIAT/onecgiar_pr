@@ -176,7 +176,11 @@ export class QaResultsService {
       const collected = collectLabels(projected, toRead);
       return {
         perResult: collected.perResult,
-        resolved: await resolveLabels(collected.union, { run, env: deps.env }),
+        resolved: await resolveLabels(collected.union, {
+          run,
+          env: deps.env,
+          phaseYear: year, // QTA-DD-2: a year-scoped ToC label (toc_work_packages) reads this request's year
+        }),
       };
     });
     let labelCount = 0;

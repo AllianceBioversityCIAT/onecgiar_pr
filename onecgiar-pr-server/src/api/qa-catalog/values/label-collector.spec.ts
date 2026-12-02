@@ -28,6 +28,7 @@ describe('collectLabelPairs', () => {
     expect(got.initiatives).toEqual(['11', '12']);
     expect(got.toc_results).toEqual(['4001', 'TR-A1']);
     expect(got.toc_levels).toEqual(['1', '2']);
+    expect(got.toc_work_packages).toEqual(['WP-A']); // QTA-R-1: the aow subfield of a depth-2 ToC entry
     expect(got.countries).toEqual(['170', '4']);
     expect(got.subnational_areas).toEqual(['AAA-1', 'AAA-2']);
   });
@@ -110,6 +111,7 @@ describe('collectLabels', () => {
     expect(plain(perResult[0]).countries).toEqual(['170', '4']);
     expect(plain(perResult[1]).countries).toEqual(['840']);
     expect(plain(perResult[1]).toc_results).toEqual(['9009']);
+    expect(plain(perResult[1]).toc_work_packages).toBeUndefined(); // a null aow is no pair
     expect(plain(perResult[1]).directory_users).toBeUndefined();
     expect(plain(union).countries).toEqual(['170', '4', '840']);
     expect(plain(union).projects).toEqual(['CENTER-02', 'households']);

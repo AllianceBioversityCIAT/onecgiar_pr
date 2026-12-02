@@ -53,6 +53,16 @@ export class ChangeResultTypeModalComponent implements OnChanges {
     return !!this.api.dataControlSE.isP25ImpactResultSignal?.();
   }
 
+  /** QTA-R-4: same-level type change keeps the HLO/Outcome mapping; a level change clears the whole ToC mapping. */
+  readonly tocSameLevelWarning = "Changing the type deletes this result's ToC KPI indicators and contribution to target. The HLO/Outcome mapping is kept.";
+  readonly tocLevelChangeWarning = "Changing to a different level deletes this result's whole ToC mapping: HLO/Outcome, KPI answer, indicators and contribution to target.";
+
+  /** Null when nothing is selected, so no warning shows (the current type is never selectable). */
+  get tocWarning(): string | null {
+    if (!this.selectedResultType) return null;
+    return this.selectedResultType.resultLevelId === this.body?.result_level_id ? this.tocSameLevelWarning : this.tocLevelChangeWarning;
+  }
+
   /** IRD-T-8 F-1: type 9 reads "Impact result" only for a P25 result; P22 keeps the DB name. */
   get currentResultTypeLabel(): string {
     return this.showImpactTypeChangeWarning ? resultTypeDisplayName(this.body?.result_type_id, this.body?.result_type_name) : this.body?.result_type_name;

@@ -168,6 +168,29 @@ describe('RdContributorsAndPartnersComponent — impact result without ToC (IRD-
     });
   });
 
+  /**
+   * @akili-spec changes/qa-toc-aow-kpi-type-change QTA-T-3 (QTA-R-2 S-2.4): the KPI question is mandatory for every non-AVISA
+   * initiative, 2026 included. Reads the `required` / `readOnly` input bound on the rendered `app-pr-yes-or-not`
+   * (NO_ERRORS_SCHEMA keeps the element unrendered, so the bound property is the evidence).
+   */
+  describe('KPI question required binding — QTA-R-2 S-2.4', () => {
+    const plannedEl = () => q('cp-field-result_toc_result.planned_result') as any;
+
+    it('non-AVISA 2026 non-impact result: required=true', () => {
+      build({ result_type_id: 1, portfolio: 'P25', phase_year: 2026, initiative_id: 5, initiative_official_code: 'INIT-05' });
+      expect(component.isCP2026()).toBe(true);
+      expect(plannedEl().required).toBe(true);
+      expect(plannedEl().readOnly).toBe(false);
+    });
+
+    it('AVISA 2026 non-impact result: required=false and readOnly=true (BUT: AVISA stays read-only and not required)', () => {
+      build({ result_type_id: 1, portfolio: 'P25', phase_year: 2026, initiative_id: 41, initiative_official_code: 'SGP-02' });
+      expect(component.isAvisaInitiative()).toBe(true);
+      expect(plannedEl().required).toBe(false);
+      expect(plannedEl().readOnly).toBe(true);
+    });
+  });
+
   describe('type 1 (P25) — Scenario 8.2: unchanged', () => {
     it('keeps the ToC question and the generic linked-results question, without the impact copy', () => {
       build({ result_type_id: 1, portfolio: 'P25', phase_year: 2026 });

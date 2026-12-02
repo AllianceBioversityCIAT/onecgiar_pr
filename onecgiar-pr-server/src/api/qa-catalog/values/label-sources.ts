@@ -86,6 +86,12 @@ export interface TocSource {
    * `columns` include `is_active`, the ACTIVE row first and then the lowest primary key (indicators, P-20, owner decision).
    */
   columns: readonly string[];
+  /**
+   * The column that holds the row's year, for a source whose table has one row per year (`toc_work_packages`). When it is set AND
+   * the label context carries a phase year, the statement adds `yearColumn = phaseYear`: an id with no row for that year is `null`,
+   * never another year's text (QTA-DD-2). A source that omits it is read exactly as before. It is in `columns` (the citation spec).
+   */
+  yearColumn?: string;
   compose: Composer;
   /** The repository SQL that reads these columns: ToC tables have no entity here, so this is what the spec reads as text. */
   sql: Citation;
@@ -121,6 +127,14 @@ const firstOf =
   (columns: readonly string[]): Composer =>
   (row) =>
     columns.map((c) => text(row[c])).find(Boolean) ?? null;
+
+/** `ACRONYM — Name` (acronym trimmed and upper-cased); one of the two alone when the other is blank, `null` when both are (QTA-DD-2). */
+const acronymAndName: Composer = (row) => {
+  const parts = [text(row.acronym).toUpperCase(), text(row.name)].filter(
+    Boolean,
+  );
+  return parts.length ? parts.join(' — ') : null;
+};
 
 // --- builders -------------------------------------------------------------------------------------------------------
 
@@ -440,6 +454,21 @@ export const LABEL_SOURCES: Readonly<Record<string, LabelSource>> = {
       lines: '938,1023-1030',
     },
   },
+  // QTA-R-1: the Area of Work of a ToC result, by `toc_results.wp_id` (= `toc_work_packages.toc_id`), read for the request's year
+  toc_work_packages: {
+    kind: 'toc',
+    source: `${TOC}toc_work_packages`,
+    matchColumns: ['toc_id'],
+    columns: ['toc_id', 'acronym', 'name', 'year'],
+    yearColumn: 'year',
+    compose: acronymAndName,
+    // `wp.acronym`, `wp.name` ... `toc_work_packages wp ON wp.toc_id = tr.wp_id AND wp.year = ?`
+    sql: {
+      tree: 'server',
+      file: 'api/progress-tracker/repositories/pt-porb.repository.ts',
+      lines: '136-137,146-147',
+    },
+  },
   toc_melia_studies: {
     kind: 'toc',
     source: `${TOC}toc_results_melias`,
@@ -469,6 +498,11 @@ export const TOC_LABEL_ONLY_SOURCES: Readonly<
   [`${TOC}toc_results_melias`]: {
     table: 'toc_results_melias',
     primaryKey: 'id',
+  },
+  // PK is (`toc_id`, `year`); `id` is not unique; rows are unique per `toc_id` once the year filter applies (QTA P-18, probed 2026-12-01)
+  [`${TOC}toc_work_packages`]: {
+    table: 'toc_work_packages',
+    primaryKey: 'toc_id',
   },
 };
 

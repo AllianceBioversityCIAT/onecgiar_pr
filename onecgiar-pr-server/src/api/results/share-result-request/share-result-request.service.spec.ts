@@ -27,6 +27,10 @@ import {
   encodeCursor,
 } from '../../../shared/utils/keyset-cursor.util';
 import { ShareResultRequestSeenRepository } from './repositories/share-result-request-seen.repository';
+import {
+  NotificationLevelEnum,
+  NotificationTypeEnum,
+} from '../../notification/enum/notification.enum';
 
 describe('ShareResultRequestService', () => {
   let service: ShareResultRequestService;
@@ -56,10 +60,37 @@ describe('ShareResultRequestService', () => {
   };
   const mockResultsTocResultRepository = {
     getContributionReviewTocByResultAndInitiative: jest.fn(),
+    // CDA-T-1: the contribution decision writes ToC rows (accept) or deactivates them (decline).
+    save: jest.fn(),
+    update: jest.fn(),
+    saveIndicatorsPrimarySubmitter: jest.fn(),
   };
   const mockRoleByUserRepository = {
     $_getMaxRoleByUser: jest.fn(),
     find: jest.fn(),
+    // CDA-T-1: membership comes from these two (design.md §5).
+    isUserAdmin: jest.fn(),
+    hasActiveRoleOnInitiative: jest.fn(),
+    // CDA-T-1: recipients of the contribution-decision notification (lead-centre users).
+    getUserIdsByCenter: jest.fn(),
+  };
+  // CDA-T-1: named doubles (were bare `{}` / an inline object) so the decision specs can observe
+  // the side effects of an accept/decline at the repository boundary.
+  const mockResultByInitiativesRepository = {
+    getResultsByInitiativeByResultIdAndInitiativeIdAndRole: jest.fn(),
+    save: jest.fn(),
+    update: jest.fn(),
+  };
+  const mockResultInitiativeBudgetRepository = {
+    save: jest.fn(),
+    findOne: jest.fn(),
+    update: jest.fn(),
+  };
+  const mockResultsCenterRepository = {
+    getAllResultsCenterByResultId: jest.fn(),
+  };
+  const mockClarisaInitiativesRepository = {
+    findOne: jest.fn(),
   };
   // PERF-T-1: getReceivedResultRequestPopUp needs these resolvable with real values.
   const mockUserRepository = {
@@ -104,24 +135,33 @@ describe('ShareResultRequestService', () => {
         // these suites do not reach — but the constructor needs them resolvable.
         {
           provide: ResultsCenterRepository,
-          useValue: { getAllResultsCenterByResultId: jest.fn() },
+          useValue: mockResultsCenterRepository,
         },
         {
           provide: NotificationService,
           useValue: mockNotificationService,
         },
-        { provide: ResultByInitiativesRepository, useValue: {} },
+        {
+          provide: ResultByInitiativesRepository,
+          useValue: mockResultByInitiativesRepository,
+        },
         {
           provide: ResultsTocResultRepository,
           useValue: mockResultsTocResultRepository,
         },
-        { provide: ResultInitiativeBudgetRepository, useValue: {} },
+        {
+          provide: ResultInitiativeBudgetRepository,
+          useValue: mockResultInitiativeBudgetRepository,
+        },
         {
           provide: RoleByUserRepository,
           useValue: mockRoleByUserRepository,
         },
         { provide: EmailNotificationManagementService, useValue: {} },
-        { provide: ClarisaInitiativesRepository, useValue: {} },
+        {
+          provide: ClarisaInitiativesRepository,
+          useValue: mockClarisaInitiativesRepository,
+        },
         { provide: TemplateRepository, useValue: {} },
         { provide: ResultsTocResultsService, useValue: {} },
         { provide: GlobalParameterRepository, useValue: {} },
@@ -1146,6 +1186,10 @@ describe('ShareResultRequestService', () => {
         owner_initiative_id: 20,
         is_map_to_toc: false,
         from_toc: false,
+        // CDA-T-2: the guard reads the stored row — a pending, active request on result 1.
+        request_status_id: 1,
+        is_active: true,
+        result_id: 1,
         ...overrides,
       };
     }
@@ -1180,6 +1224,12 @@ describe('ShareResultRequestService', () => {
         id: 1,
         is_active: true,
       });
+      // CDA-T-2: a contribution decision is authorized against the row's deciding initiative —
+      // here the acting user is an active member of it (the primary cases never reach this).
+      mockRoleByUserRepository.isUserAdmin.mockResolvedValue(false);
+      mockRoleByUserRepository.hasActiveRoleOnInitiative.mockResolvedValue(
+        true,
+      );
     });
 
     it('a contribution request never calls the primary service and runs the existing flow', async () => {
@@ -1188,7 +1238,7 @@ describe('ShareResultRequestService', () => {
       );
       const updateSpy = jest
         .spyOn(service as any, 'updateShareResultRequest')
-        .mockResolvedValue(undefined);
+        .mockResolvedValue(true);
       const approvalSpy = jest
         .spyOn(service as any, 'handleRequestApproval')
         .mockResolvedValue(undefined);
@@ -1368,7 +1418,7 @@ describe('ShareResultRequestService', () => {
       );
       const updateSpyV2 = jest
         .spyOn(service as any, 'updateShareResultRequestV2')
-        .mockResolvedValue(undefined);
+        .mockResolvedValue(true);
       const approvalSpyV2 = jest
         .spyOn(service as any, 'handleRequestApprovalV2')
         .mockResolvedValue(undefined);
@@ -1450,7 +1500,7 @@ describe('ShareResultRequestService', () => {
       );
       jest
         .spyOn(service as any, 'updateShareResultRequest')
-        .mockResolvedValue(undefined);
+        .mockResolvedValue(true);
       jest
         .spyOn(service as any, 'handleRequestApproval')
         .mockResolvedValue(undefined);
@@ -3020,6 +3070,790 @@ describe('ShareResultRequestService', () => {
           }),
         );
       });
+    });
+  });
+
+  // @akili-spec bugfix/contribution-decision-authorization CDA-T-1
+  // Security regression gate for `PATCH request/update` (V1) and `PATCH v2/request/update` (V2) on
+  // the CONTRIBUTION branch: who may decide, once only, accept/decline only, from the stored row,
+  // and the status write is conditional (a lost race yields 409, no side effects).
+  //
+  // Expected values come from requirements.md §6/§8 and design.md §4/§5 (literals below), never
+  // from the service. Every refusal asserts, on the same call: the status, the exact message, no
+  // write to `share_result_request`, no contributor / ToC / budget write, no notification.
+  // Observation happens at the repository boundary, so the cases do not depend on how the
+  // service splits the guard internally.
+  describe('CDA — contribution decision authorization', () => {
+    const METHODS = [
+      'updateResultRequestByUser',
+      'updateResultRequestByUserV2',
+    ] as const;
+    type DecideMethod = (typeof METHODS)[number];
+    type Decision = 2 | 3;
+
+    // `[method, decision]` for every method x {accept, decline}.
+    const METHODS_X_DECISIONS: ReadonlyArray<
+      readonly [DecideMethod, Decision]
+    > = METHODS.flatMap((method) =>
+      ([2, 3] as const).map((decision) => [method, decision] as const),
+    );
+
+    const REQUEST_ID = 77;
+    const RESULT_ID = 500; // the result stored on the request row
+    const OTHER_RESULT_ID = 999; // an unrelated, active result (the DTO "mismatch" id)
+    const SHARED_INIT = 100; // X: `shared_inititiative_id`
+    const OWNER_INIT = 200; // Y: `owner_initiative_id`
+    const UNRELATED_INIT = 300; // Z: an initiative the caller belongs to, not related to R
+    const caller = { id: 10 } as TokenDto;
+
+    const MSG = {
+      FORBIDDEN: 'You are not authorized to decide this request',
+      ANSWERED: 'This request was already answered',
+      NOT_FOUND: 'The request was not found',
+      INVALID_DECISION:
+        'A contribution request can only be accepted or declined',
+      RESULT_NOT_FOUND: 'The result was not found',
+      SUCCESS: 'The requests have been updated successfully',
+    } as const;
+
+    // A pending contribution request addressed to X (`is_map_to_toc = 0`), owned by Y.
+    const requestRow = (overrides: Record<string, any> = {}) => ({
+      share_result_request_id: REQUEST_ID,
+      request_type: 'contribution',
+      request_status_id: 1,
+      is_active: true,
+      is_map_to_toc: false,
+      shared_inititiative_id: SHARED_INIT,
+      owner_initiative_id: OWNER_INIT,
+      result_id: RESULT_ID,
+      from_toc: false,
+      ...overrides,
+    });
+
+    // `resultId` is what the CALLER sends; the row's own `result_id` is what the server stores.
+    const decisionDto = (
+      request_status_id: any,
+      { resultId = RESULT_ID, withRequestId = true } = {},
+    ) =>
+      ({
+        result_request: withRequestId
+          ? { share_result_request_id: REQUEST_ID, result_id: resultId }
+          : { result_id: resultId },
+        result_toc_result: { planned_result: false, result_toc_results: [] },
+        request_status_id,
+      }) as any;
+
+    /**
+     * Installs the world one decision call runs in.
+     * - `row`: what `findOne` returns for the request id (`null` = unknown id).
+     * - `admin`: what `isUserAdmin` resolves (the real repository returns `null` for "no row").
+     * - `memberOf`: initiatives the caller has an ACTIVE role on, or `'any'` (decoy: says yes for
+     *   every initiative id, including `null`, so a guard that skips the NULL-id rule is caught).
+     *   The double honours the argument order `(userId, initiativeId)`.
+     * - `activeResultIds`: results `findOne({ where: { id, is_active: true } })` finds.
+     */
+    function arrange({
+      row = requestRow() as any,
+      admin = false as boolean | null,
+      memberOf = [SHARED_INIT] as number[] | 'any',
+      activeResultIds = [RESULT_ID, OTHER_RESULT_ID],
+    } = {}) {
+      mockShareResultRequestRepository.findOne.mockResolvedValue(row);
+      mockRoleByUserRepository.isUserAdmin.mockResolvedValue(admin);
+      mockRoleByUserRepository.hasActiveRoleOnInitiative.mockImplementation(
+        async (userId: number, initiativeId: number) =>
+          memberOf === 'any' ||
+          (userId === caller.id && memberOf.includes(initiativeId)),
+      );
+      mockResultRepository.findOne.mockImplementation(async (options: any) =>
+        activeResultIds.includes(options?.where?.id)
+          ? { id: options.where.id, is_active: true }
+          : null,
+      );
+    }
+
+    const decide = (method: DecideMethod, dto: any): Promise<any> =>
+      (service as any)[method](dto, caller);
+
+    // The same `{ response, message, status }` the real `HandlersError` builds, so a failure
+    // swallowed by the service's catch surfaces as that status instead of an `undefined` reply.
+    const realisticErrorRes = ({ error }: { error: any }) => ({
+      response: error?.response ? error.response : { error: true },
+      message: error?.message ? error.message : 'INTERNAL_SERVER_ERROR',
+      status: error?.status ? error.status : HttpStatus.INTERNAL_SERVER_ERROR,
+    });
+
+    // Fixture-integrity guard: nothing in these worlds should throw inside the service. It is
+    // asserted FIRST, so a red caused by a test-side setup error shows up as this assertion
+    // rather than being mistaken for a behavioural red on the status. (Not used where today's
+    // code legitimately fails inside the service: CDA-AC-10.)
+    const expectNoSwallowedError = () =>
+      expect(mockHandlersError.returnErrorRes).not.toHaveBeenCalled();
+
+    // Nothing downstream of an accepted decision happened: no contributor row, no ToC, no budget
+    // (accept: created or reactivated; decline: ToC deactivation) and no notification.
+    function expectNoApprovalSideEffects() {
+      expect(mockResultByInitiativesRepository.save).not.toHaveBeenCalled();
+      expect(mockResultByInitiativesRepository.update).not.toHaveBeenCalled();
+      expect(mockResultInitiativeBudgetRepository.save).not.toHaveBeenCalled();
+      expect(
+        mockResultInitiativeBudgetRepository.update,
+      ).not.toHaveBeenCalled();
+      expect(mockResultsTocResultRepository.save).not.toHaveBeenCalled();
+      expect(mockResultsTocResultRepository.update).not.toHaveBeenCalled();
+      expect(
+        mockResultsTocResultRepository.saveIndicatorsPrimarySubmitter,
+      ).not.toHaveBeenCalled();
+      expect(
+        mockNotificationService.emitResultNotification,
+      ).not.toHaveBeenCalled();
+    }
+
+    // The five assertions every refusal makes on the same call (tasks CDA-T-1).
+    function expectRefused(response: any, status: number, message: string) {
+      expect(response.status).toBe(status);
+      expect(response.message).toBe(message);
+      expect(mockShareResultRequestRepository.update).not.toHaveBeenCalled();
+      expectNoApprovalSideEffects();
+    }
+
+    // "As today" for an authorized decision: stored decision, contributor/budget/ToC effects and
+    // the lead-centre notification (CDA-R-1/R-8). Green before and after the fix.
+    function expectApplied(response: any, decision: Decision) {
+      expectNoSwallowedError();
+      expect(response.status).toBe(HttpStatus.OK);
+      expect(response.message).toBe(MSG.SUCCESS);
+      expect(response.response).toBe('requestData');
+
+      expect(mockShareResultRequestRepository.update).toHaveBeenCalledTimes(1);
+      expect(mockShareResultRequestRepository.update.mock.calls[0][1]).toEqual(
+        expect.objectContaining({
+          approved_by: caller.id,
+          request_status_id: decision,
+          aprovaed_date: expect.any(Date),
+        }),
+      );
+
+      if (decision === 2) {
+        expect(mockResultByInitiativesRepository.save).toHaveBeenCalledTimes(1);
+        expect(mockResultByInitiativesRepository.save).toHaveBeenCalledWith(
+          expect.objectContaining({
+            initiative_id: SHARED_INIT,
+            initiative_role_id: 2,
+            result_id: RESULT_ID,
+            created_by: caller.id,
+          }),
+        );
+        expect(mockResultInitiativeBudgetRepository.save).toHaveBeenCalledWith(
+          expect.objectContaining({
+            result_initiative_id: 900,
+            created_by: caller.id,
+          }),
+        );
+      } else {
+        expect(mockResultByInitiativesRepository.save).not.toHaveBeenCalled();
+        expect(mockResultsTocResultRepository.update).toHaveBeenCalledWith(
+          { result_id: RESULT_ID, initiative_id: SHARED_INIT },
+          { is_active: false },
+        );
+      }
+
+      expect(
+        mockNotificationService.emitResultNotification,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        mockNotificationService.emitResultNotification,
+      ).toHaveBeenCalledWith(
+        NotificationLevelEnum.RESULT,
+        decision === 2
+          ? NotificationTypeEnum.RESULT_CONTRIBUTION_ACCEPTED
+          : NotificationTypeEnum.RESULT_CONTRIBUTION_DECLINED,
+        [21, 22], // lead-centre users minus the caller (10)
+        caller.id,
+        RESULT_ID,
+        expect.stringContaining(decision === 2 ? 'accepted' : 'declined'),
+      );
+    }
+
+    beforeEach(() => {
+      // `jest.clearAllMocks()` (outer beforeEach) keeps implementations and `...Once` queues that
+      // earlier describes left behind, so every double used here is reset explicitly.
+      for (const double of [
+        mockShareResultRequestRepository,
+        mockResultRepository,
+        mockRoleByUserRepository,
+        mockResultByInitiativesRepository,
+        mockResultInitiativeBudgetRepository,
+        mockResultsTocResultRepository,
+        mockResultsCenterRepository,
+        mockClarisaInitiativesRepository,
+        mockNotificationService,
+        mockHandlersError,
+        mockPrimaryProgramRequestService,
+      ]) {
+        Object.values(double).forEach((fn: any) => fn.mockReset());
+      }
+
+      mockHandlersError.returnErrorRes.mockImplementation(realisticErrorRes);
+
+      // Real-DB shaped defaults: an update that matches the pending row affects 1 row.
+      mockShareResultRequestRepository.update.mockResolvedValue({
+        affected: 1,
+      });
+      // No contributor row yet, so an accept creates one (and a budget row) — the observable
+      // side effect a refusal must never produce.
+      mockResultByInitiativesRepository.getResultsByInitiativeByResultIdAndInitiativeIdAndRole.mockResolvedValue(
+        null,
+      );
+      mockResultByInitiativesRepository.save.mockResolvedValue({ id: 900 });
+      mockResultByInitiativesRepository.update.mockResolvedValue(undefined);
+      mockResultInitiativeBudgetRepository.findOne.mockResolvedValue(null);
+      mockResultInitiativeBudgetRepository.save.mockResolvedValue({});
+      mockResultInitiativeBudgetRepository.update.mockResolvedValue(undefined);
+      mockResultsTocResultRepository.save.mockResolvedValue({});
+      mockResultsTocResultRepository.update.mockResolvedValue(undefined);
+      // A lead centre with two other users, so a decision WOULD notify if it got that far.
+      mockResultsCenterRepository.getAllResultsCenterByResultId.mockResolvedValue(
+        [
+          { code: 'CTR-CONTRIB', is_leading_result: 0 },
+          { code: 'CTR-LEAD', is_leading_result: 1 },
+        ],
+      );
+      mockRoleByUserRepository.getUserIdsByCenter.mockResolvedValue([
+        caller.id,
+        21,
+        22,
+      ]);
+      mockClarisaInitiativesRepository.findOne.mockResolvedValue({
+        official_code: 'SP04',
+      });
+      mockNotificationService.emitResultNotification.mockResolvedValue(
+        undefined,
+      );
+
+      arrange();
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // CDA-R-1 — only an admin or a member of the deciding initiative may decide
+    // ------------------------------------------------------------------------------------------
+    describe('CDA-R-1 / CDA-AC-1 — a non-member is refused', () => {
+      beforeEach(() => {
+        // A real user with a role somewhere else (Z) — not X, not an admin.
+        arrange({ memberOf: [UNRELATED_INIT] });
+      });
+
+      it.each(METHODS_X_DECISIONS)(
+        'CDA-AC-1 %s: non-admin without a role on X cannot decide %i — 403, nothing written, no notification',
+        async (method, decision) => {
+          const response = await decide(method, decisionDto(decision));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.FORBIDDEN, MSG.FORBIDDEN);
+        },
+      );
+
+      // `isUserAdmin` resolves `null` (not `false`) for a user with no app-level role row.
+      it.each(METHODS)(
+        'CDA-AC-1 %s: isUserAdmin → null (no app-level role row) is not an admin — 403',
+        async (method) => {
+          arrange({ admin: null, memberOf: [UNRELATED_INIT] });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.FORBIDDEN, MSG.FORBIDDEN);
+        },
+      );
+    });
+
+    describe('CDA-R-1 / CDA-AC-3 — a platform admin decides', () => {
+      it.each(METHODS)(
+        'CDA-AC-3 %s: an admin with no role on X declines — applied as today (green today, must stay green)',
+        async (method) => {
+          arrange({ admin: true, memberOf: [] });
+
+          const response = await decide(method, decisionDto(3));
+
+          expectApplied(response, 3);
+        },
+      );
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // CDA-R-2 — the deciding initiative follows the Received list
+    // ------------------------------------------------------------------------------------------
+    describe('CDA-R-2 / CDA-AC-4 — owner-side vs shared-side', () => {
+      it.each(METHODS)(
+        'CDA-AC-4 %s: is_map_to_toc=1 — a member of the OWNER Y (not of X) accepts — applied (green today, must stay green)',
+        async (method) => {
+          arrange({
+            row: requestRow({ is_map_to_toc: true }),
+            memberOf: [OWNER_INIT],
+          });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectApplied(response, 2);
+        },
+      );
+
+      it.each(METHODS_X_DECISIONS)(
+        'CDA-AC-4 %s: is_map_to_toc=1 — a member of X only (not Y, not admin) cannot decide %i — 403',
+        async (method, decision) => {
+          arrange({
+            row: requestRow({ is_map_to_toc: true }),
+            memberOf: [SHARED_INIT],
+          });
+
+          const response = await decide(method, decisionDto(decision));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.FORBIDDEN, MSG.FORBIDDEN);
+        },
+      );
+
+      // CDA-OQ-1 default / CDA-DD-2: with is_map_to_toc=0 the deciding initiative is X, so the
+      // owner Y has no say (mirrors what Received shows).
+      it.each(METHODS)(
+        'CDA-AC-4 %s: is_map_to_toc=0 — a member of the owner Y only (not X) cannot decide — 403',
+        async (method) => {
+          arrange({
+            row: requestRow({ is_map_to_toc: false }),
+            memberOf: [OWNER_INIT],
+          });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.FORBIDDEN, MSG.FORBIDDEN);
+        },
+      );
+    });
+
+    describe('CDA-R-2 / CDA-AC-5 — no deciding initiative: admin only', () => {
+      // `memberOf: 'any'` makes `hasActiveRoleOnInitiative` say yes to every id, null included.
+      it.each(METHODS)(
+        'CDA-AC-5 %s: is_map_to_toc=0 and shared_inititiative_id NULL — a non-admin gets 403',
+        async (method) => {
+          arrange({
+            row: requestRow({ shared_inititiative_id: null }),
+            memberOf: 'any',
+          });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.FORBIDDEN, MSG.FORBIDDEN);
+        },
+      );
+
+      it.each(METHODS)(
+        'CDA-AC-5 %s: is_map_to_toc=1 and owner_initiative_id NULL — a non-admin (even a member of X) gets 403',
+        async (method) => {
+          arrange({
+            row: requestRow({ is_map_to_toc: true, owner_initiative_id: null }),
+            memberOf: 'any',
+          });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.FORBIDDEN, MSG.FORBIDDEN);
+        },
+      );
+
+      it.each(METHODS)(
+        'CDA-AC-5 %s: a platform admin MAY decide a request with a NULL deciding id (green today, must stay green)',
+        async (method) => {
+          arrange({
+            row: requestRow({ shared_inititiative_id: null }),
+            admin: true,
+            memberOf: [],
+          });
+
+          const response = await decide(method, decisionDto(3));
+
+          expectNoSwallowedError();
+          expect(response.status).toBe(HttpStatus.OK);
+          expect(response.message).toBe(MSG.SUCCESS);
+          expect(mockShareResultRequestRepository.update).toHaveBeenCalledTimes(
+            1,
+          );
+        },
+      );
+    });
+
+    describe('CDA-R-2 / CDA-AC-6 — inactive membership', () => {
+      // `hasActiveRoleOnInitiative` is the repository contract for "active role on an active
+      // initiative" (RoleByUser.repository.ts:277-292): false for both labels below. The decoys
+      // (`find`, `$_getMaxRoleByUser`) still describe the user as holding some role, so a guard
+      // that decides membership any other way than that method authorizes and is caught.
+      it.each(
+        METHODS.flatMap((method) =>
+          (
+            [
+              [
+                'the only role on X is inactive',
+                [{ initiative_id: SHARED_INIT, active: 0 }],
+              ],
+              [
+                'X itself is an inactive initiative',
+                [{ initiative_id: SHARED_INIT, active: 1 }],
+              ],
+            ] as const
+          ).map(([label, roles]) => [method, label, roles] as const),
+        ),
+      )('CDA-AC-6 %s: %s — 403', async (method, _label, roles) => {
+        arrange({ memberOf: [] });
+        mockRoleByUserRepository.find.mockResolvedValue(roles);
+        mockRoleByUserRepository.$_getMaxRoleByUser.mockResolvedValue(3);
+
+        const response = await decide(method, decisionDto(2));
+
+        expectNoSwallowedError();
+        expectRefused(response, HttpStatus.FORBIDDEN, MSG.FORBIDDEN);
+        // the membership verdict comes from the repository contract, asked about the deciding
+        // initiative (X, because is_map_to_toc=0) for THIS caller
+        expect(
+          mockRoleByUserRepository.hasActiveRoleOnInitiative,
+        ).toHaveBeenCalledWith(caller.id, SHARED_INIT);
+      });
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // CDA-R-3 — a request is decided once
+    // ------------------------------------------------------------------------------------------
+    describe('CDA-R-3 / CDA-AC-7 — re-deciding a decided request', () => {
+      const DECIDED_X_DECISION = [2, 3].flatMap((rowStatus) =>
+        ([2, 3] as const).map((decision) => [rowStatus, decision] as const),
+      );
+
+      it.each(
+        METHODS.flatMap((method) =>
+          DECIDED_X_DECISION.map(
+            ([rowStatus, decision]) => [method, rowStatus, decision] as const,
+          ),
+        ),
+      )(
+        'CDA-AC-7 %s: an authorized member re-deciding a request already at status %i with %i — 409, nothing written',
+        async (method, rowStatus, decision) => {
+          arrange({ row: requestRow({ request_status_id: rowStatus }) });
+
+          const response = await decide(method, decisionDto(decision));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.CONFLICT, MSG.ANSWERED);
+        },
+      );
+
+      it.each(METHODS)(
+        'CDA-AC-7 %s: a platform admin re-deciding a decided request is refused too — 409, nothing written',
+        async (method) => {
+          arrange({
+            row: requestRow({ request_status_id: 2 }),
+            admin: true,
+            memberOf: [],
+          });
+
+          const response = await decide(method, decisionDto(3));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.CONFLICT, MSG.ANSWERED);
+        },
+      );
+    });
+
+    describe('CDA-R-3 / CDA-AC-8 — cancelled or draft request', () => {
+      it.each(METHODS)(
+        'CDA-AC-8 %s: a cancelled request (is_active=0, status 1) — 409, nothing written',
+        async (method) => {
+          arrange({
+            row: requestRow({ is_active: false, request_status_id: 1 }),
+          });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.CONFLICT, MSG.ANSWERED);
+        },
+      );
+
+      it.each(METHODS)(
+        'CDA-AC-8 %s: a draft request (status 4, active) — 409, nothing written',
+        async (method) => {
+          arrange({
+            row: requestRow({ request_status_id: 4, is_active: true }),
+          });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.CONFLICT, MSG.ANSWERED);
+        },
+      );
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // CDA-R-4 — only accept (2) or decline (3) is a decision
+    // ------------------------------------------------------------------------------------------
+    describe('CDA-R-4 / CDA-AC-9 — re-opening or garbage via the DTO', () => {
+      // The caller IS authorized and the row IS pending, so the 400 can only come from the value.
+      it.each(
+        METHODS.flatMap((method) =>
+          (
+            [
+              ['1 (pending, re-open)', 1],
+              ['4 (draft)', 4],
+              ['undefined (missing)', undefined],
+              ['null (missing)', null],
+            ] as const
+          ).map(([label, value]) => [method, label, value] as const),
+        ),
+      )(
+        'CDA-AC-9 %s: request_status_id = %s — 400, nothing written',
+        async (method, _label, value) => {
+          const response = await decide(method, decisionDto(value));
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.BAD_REQUEST, MSG.INVALID_DECISION);
+        },
+      );
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // CDA-R-5 — the server decides from its own record
+    // ------------------------------------------------------------------------------------------
+    describe('CDA-R-5 / CDA-AC-10 — unknown request', () => {
+      // No `expectNoSwallowedError` here: on today's code a null row is dereferenced inside the
+      // service and the catch turns it into a 500 — that IS the behaviour under test.
+      it.each(METHODS)(
+        'CDA-AC-10 %s: an id that matches no row — 404 "The request was not found", nothing written',
+        async (method) => {
+          arrange({ row: null });
+
+          const response = await decide(method, decisionDto(2));
+
+          expectRefused(response, HttpStatus.NOT_FOUND, MSG.NOT_FOUND);
+        },
+      );
+
+      // R-5 first bullet: unchanged behaviour (green today, must stay green).
+      it.each(METHODS)(
+        "CDA-R-5 %s: a missing share_result_request_id keeps today's invalid-request response (green today, must stay green)",
+        async (method) => {
+          const response = await decide(
+            method,
+            decisionDto(2, { withRequestId: false }),
+          );
+
+          expect(response.status).toBe(HttpStatus.BAD_REQUEST);
+          expect(response.message).toBe(
+            'No valid share_result_request_id found',
+          );
+          expect(
+            mockShareResultRequestRepository.update,
+          ).not.toHaveBeenCalled();
+          expectNoApprovalSideEffects();
+        },
+      );
+    });
+
+    describe('CDA-R-5 / CDA-AC-11 — the stored result decides, not the body', () => {
+      // R's own result (RESULT_ID) is inactive; the body carries OTHER_RESULT_ID, which is active.
+      it.each(METHODS_X_DECISIONS)(
+        'CDA-AC-11 %s: stored result inactive, body carries an active result id, decision %i — 400 "The result was not found", nothing written',
+        async (method, decision) => {
+          arrange({ activeResultIds: [OTHER_RESULT_ID] });
+
+          const response = await decide(
+            method,
+            decisionDto(decision, { resultId: OTHER_RESULT_ID }),
+          );
+
+          expectNoSwallowedError();
+          expectRefused(response, HttpStatus.BAD_REQUEST, MSG.RESULT_NOT_FOUND);
+        },
+      );
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // CDA-R-6 — concurrent decisions: the conditional write decides the winner
+    // ------------------------------------------------------------------------------------------
+    describe('CDA-R-6 / CDA-AC-12 — a lost race', () => {
+      // The row looked pending when it was loaded, but by the time the status write ran another
+      // decision had won: the conditional UPDATE matched 0 rows.
+      it.each(METHODS_X_DECISIONS)(
+        'CDA-AC-12 %s: the conditional status write affects 0 rows, decision %i — 409, no approval side effects, no notification',
+        async (method, decision) => {
+          mockShareResultRequestRepository.update.mockResolvedValue({
+            affected: 0,
+          });
+
+          const response = await decide(method, decisionDto(decision));
+
+          expectNoSwallowedError();
+          expect(response.status).toBe(HttpStatus.CONFLICT);
+          expect(response.message).toBe(MSG.ANSWERED);
+          // the write WAS attempted (that is where the 409 comes from) — exactly once …
+          expect(mockShareResultRequestRepository.update).toHaveBeenCalledTimes(
+            1,
+          );
+          // … and the loser ran neither the approval nor the notification
+          expectNoApprovalSideEffects();
+        },
+      );
+
+      // requirements §8: "asserts that the status write is conditional on pending" — the write
+      // targets the row only while it is still pending and active (CDA-DD-3).
+      it.each(METHODS)(
+        'CDA-AC-12 %s: the status write is conditional on a pending, active row',
+        async (method) => {
+          const response = await decide(method, decisionDto(2));
+
+          expectNoSwallowedError();
+          expect(response.status).toBe(HttpStatus.OK);
+          expect(mockShareResultRequestRepository.update).toHaveBeenCalledTimes(
+            1,
+          );
+          expect(
+            mockShareResultRequestRepository.update.mock.calls[0][0],
+          ).toEqual(
+            expect.objectContaining({
+              share_result_request_id: REQUEST_ID,
+              request_status_id: 1,
+              is_active: true,
+            }),
+          );
+        },
+      );
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // design.md §5 — check order: value → exists → authorize → pending → result
+    // ------------------------------------------------------------------------------------------
+    describe('design §5 — check order', () => {
+      const ORDER_SCENARIOS = [
+        {
+          label:
+            'authorize before pending: a non-member on a decided request gets 403, not 409',
+          world: {
+            row: requestRow({ request_status_id: 2 }),
+            memberOf: [UNRELATED_INIT],
+          },
+          decision: 2,
+          status: HttpStatus.FORBIDDEN,
+          message: MSG.FORBIDDEN,
+        },
+        {
+          label:
+            'value before authorize: a non-member sending status 1 gets 400, not 403',
+          world: { memberOf: [UNRELATED_INIT] },
+          decision: 1,
+          status: HttpStatus.BAD_REQUEST,
+          message: MSG.INVALID_DECISION,
+        },
+        {
+          label:
+            'authorize before result: a non-member on a request whose stored result is inactive gets 403',
+          world: {
+            memberOf: [UNRELATED_INIT],
+            activeResultIds: [OTHER_RESULT_ID],
+          },
+          decision: 2,
+          status: HttpStatus.FORBIDDEN,
+          message: MSG.FORBIDDEN,
+          resultId: OTHER_RESULT_ID,
+        },
+        {
+          label:
+            'pending before result: a member on a decided request whose stored result is inactive gets 409',
+          world: {
+            row: requestRow({ request_status_id: 3 }),
+            activeResultIds: [OTHER_RESULT_ID],
+          },
+          decision: 2,
+          status: HttpStatus.CONFLICT,
+          message: MSG.ANSWERED,
+          resultId: OTHER_RESULT_ID,
+        },
+      ];
+
+      it.each(
+        METHODS.flatMap((method) =>
+          ORDER_SCENARIOS.map((scenario) => ({ method, scenario })),
+        ),
+      )('$method: $scenario.label', async ({ method, scenario }) => {
+        arrange(scenario.world);
+
+        const response = await decide(
+          method,
+          decisionDto(scenario.decision, { resultId: scenario.resultId }),
+        );
+
+        expectNoSwallowedError();
+        expectRefused(response, scenario.status, scenario.message);
+      });
+    });
+
+    // ------------------------------------------------------------------------------------------
+    // CDA-R-7 / CDA-AC-13 — V1 and V2 answer identically
+    // ------------------------------------------------------------------------------------------
+    describe('CDA-R-7 / CDA-AC-13 — V1 and V2 parity', () => {
+      const PARITY_SCENARIOS: Array<[string, () => void, any, number, string]> =
+        [
+          [
+            'AC-1 non-member',
+            () => arrange({ memberOf: [UNRELATED_INIT] }),
+            2,
+            HttpStatus.FORBIDDEN,
+            MSG.FORBIDDEN,
+          ],
+          [
+            'AC-7 already decided',
+            () => arrange({ row: requestRow({ request_status_id: 2 }) }),
+            3,
+            HttpStatus.CONFLICT,
+            MSG.ANSWERED,
+          ],
+          [
+            'AC-9 invalid value',
+            () => arrange(),
+            1,
+            HttpStatus.BAD_REQUEST,
+            MSG.INVALID_DECISION,
+          ],
+          [
+            'AC-12 lost race',
+            () => {
+              arrange();
+              mockShareResultRequestRepository.update.mockResolvedValue({
+                affected: 0,
+              });
+            },
+            2,
+            HttpStatus.CONFLICT,
+            MSG.ANSWERED,
+          ],
+        ];
+
+      it.each(PARITY_SCENARIOS)(
+        'CDA-AC-13 %s: V1 and V2 return the same response (same code, same message)',
+        async (_label, setup, decision, status, message) => {
+          setup();
+          const v1 = await decide(
+            'updateResultRequestByUser',
+            decisionDto(decision),
+          );
+          const v2 = await decide(
+            'updateResultRequestByUserV2',
+            decisionDto(decision),
+          );
+
+          expect(v1).toMatchObject({ status, message });
+          expect(v2).toEqual(v1);
+        },
+      );
     });
   });
 });
