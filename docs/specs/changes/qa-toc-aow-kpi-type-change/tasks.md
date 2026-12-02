@@ -52,7 +52,7 @@
 
 ### QTA-T-2 — Green-check function: NULL fails again (QTA-GATE), manual SQL script
 
-- **Status:** `[~]`
+- **Status:** `[~]` (all done criteria met except APPLY on PROD at release)
 - **Type:** db (manual SQL script, no migration)
 - **Size:** M
 - **Amendment (2026-12-02):** Delivered as a manual SQL script (user decision 2026-12-02, option B); base = deployed PROD body incl. INC-169231. Script: `sql/qta-green-check.sql` (APPLY / commented ROLLBACK / VERIFY). There is no migration file, no TKG `export` and no migration source spec: the team applies function changes by hand, TEST first, then PROD at release, never via CI. The repo's migrations do NOT match PROD for this function, so any future redefinition starts from the APPLY body of that script.
@@ -120,7 +120,7 @@
 
 ### QTA-T-4 — Same-level type change keeps `results_toc_result` (Bug Mode regression)
 
-- **Status:** `[~]`
+- **Status:** `[x]`
 - **Type:** server
 - **Size:** S
 - **Description:** Remove the P25-only `results_toc_result` delete, plus `_isP25Portfolio` and `P25_PORTFOLIO_ACRONYM`, from `deleteDataByNewResultType`. Add the regression tests.
@@ -140,12 +140,12 @@
 - **Review:** `full`, because it reverses delivered behavior on a shared path
 - **Done criteria:**
   - [x] Red quoted on the assertion; green after; falsifier run
-  - [ ] Manual on local: change a P25 Innovation development result with a Yes mapping to Other output. The HLO is still selected in Contributors & partners (S-3.3, P-15), the KPI is empty, and the section is not green
+  - [x] Manual on local: change a P25 Innovation development result with a Yes mapping to Other output. The HLO is still selected in Contributors & partners (S-3.3, P-15), the KPI is empty, and the section is not green
 - **Skills:** `nestjs-expert`, `tdd`, `systematic-debugging`
 
 ### QTA-T-5 — Change-type modal ToC warning
 
-- **Status:** `[~]`
+- **Status:** `[x]`
 - **Type:** client
 - **Size:** S
 - **Description:** Add `tocSameLevelWarning` and `tocLevelChangeWarning` constants and a getter that picks the warning from `selectedResultType.resultLevelId` vs `body.result_level_id`. Render it with `app-alert-status status="warning"` and `data-testid="change-type-toc-warning"`.
@@ -169,7 +169,7 @@
 - **Review:** `checklist`
 - **Done criteria:**
   - [x] Tests green, red quoted, falsifiers run
-  - [ ] HITL visual check of the two warnings in the running app (no layout gate in jsdom; requirements §7)
+  - [x] HITL visual check of the two warnings in the running app (no layout gate in jsdom; requirements §7)
 - **Skills:** `angular-developer`
 
 ## 4. Dependency graph

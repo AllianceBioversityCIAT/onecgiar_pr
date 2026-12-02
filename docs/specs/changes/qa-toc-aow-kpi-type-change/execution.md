@@ -257,3 +257,18 @@ Implementer (first step only, narrowed by the Leader; no repo file edited; effor
   - Observation: the client footer chip reads "Section complete" and the question has no REQUIRED tag, because the TEST web app still runs the pre-T-3 client (question optional). T-3 (`[required]` on the question, commit a306d3742) removes this mismatch once the branch is deployed.
 - Result 8916 (id 11384, 2026, KPI = Yes, Outcome mapped): sidebar Contributors & partners **green**. Screenshot: `C:\Users\User\AppData\Local\Temp\claude-chrome-screenshots-PmS8SC\screenshot-1796220193245-1.jpg`.
 - Verdict: S-2.1 / S-2.2 hold at runtime on TEST. APPLY-on-TEST verified via the pasted SHOW CREATE FUNCTION (stronger than the VERIFY markers). Remaining for T-2: APPLY on PROD at release (rollout step).
+
+### QTA-T-4 / QTA-T-5 — Manual HITL in the running app (Leader, Claude in Chrome, local stack), 2026-12-02
+
+- Stack: server `npm run start:dev` under a temporary Node 20.20.2 (`npx -p node@20`, user-approved download; `PORT=3000` env override), client `npm start`; both against the shared TEST DB from `.env`. User signed in.
+- Local-env blocker found and worked around (not part of this spec): the untracked local `environment.ts` has `elastic.baseUrl: ''`, and `general-interceptor.service.ts:38` skips the `auth` header when `req.url.includes(environment.elastic.baseUrl)` — `includes('')` is always true, so every local API call got 401 "Authorization token is required". Temporarily set a dummy non-matching baseUrl, then restored the original value after the run (file is gitignored; nothing committed).
+- **T-5** on result 9180 (policy change, Outcome), modal opened and cancelled, nothing saved:
+  - target Other outcome (same level) → warning "Changing the type deletes this result's ToC KPI indicators and contribution to target. The HLO/Outcome mapping is kept." Screenshot `C:\Users\User\AppData\Local\Temp\claude-chrome-screenshots-PmS8SC\screenshot-1796221360885-2.jpg`.
+  - target Other output (different level) → warning "Changing to a different level deletes this result's whole ToC mapping: HLO/Outcome, KPI answer, indicators and contribution to target." Screenshot `…-1796221368239-3.jpg`.
+  - Confirm stays governed only by the pre-existing required reason (grey until a reason is picked, then enabled — seen on result 10197); the warning never blocks. Screenshot `…-1796221383058-4.jpg`.
+- **T-4** on a new test result created for this check (user decision): #10197 "QTA T-4 test delete me", SP02, P25 2026, Innovation development.
+  - Before: KPI question Yes (REQUIRED tag shown — T-3 client change live), HLO tab Level = High Level Output, HLO = AOW01 1.1, KPI statement selected. Screenshot `…-1796221787175-5.jpg`.
+  - Changed type to Other output (same level), reason Error Correction, Confirm.
+  - After: type OTHER OUTPUT; Contributors & partners keeps KPI question Yes and **HLO AOW01 1.1** (S-3.3 / P-15); **KPI statement empty**; sidebar section **not green**. Screenshots `…-1796221895029-6.jpg`, `…-1796221902749-7.jpg`.
+- Test result #10197 left in TEST (title says "delete me"); not deleted by the Leader.
+- Servers stopped after the run.
