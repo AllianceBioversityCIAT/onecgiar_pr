@@ -313,7 +313,7 @@ describe('MdsExportRepository.getMdsRows', () => {
       expect(v.lead_project).toBe('Project Z');
     });
 
-    it('reads a Knowledge Product partner stored as role 8 into external_partners, in name order', async () => {
+    it('reads only the role 8 rows of a Knowledge Product into external_partners (role 2 is not shown by the form)', async () => {
       const { repo } = makeRepo({
         identity: [identity(1, ResultTypeEnum.KNOWLEDGE_PRODUCT)],
         institutions: [
@@ -323,7 +323,21 @@ describe('MdsExportRepository.getMdsRows', () => {
         ],
       });
       const v = (await repo.getMdsRows([1])).get(1)!.values;
-      expect(v.external_partners).toBe('Partner A; Partner B');
+      expect(v.external_partners).toBe('Partner B');
+      expect(v.policy_implementing_orgs).toBe('Ministry X');
+    });
+
+    it('reads only the role 2 rows of a non-Knowledge-Product into external_partners, and role 4 into policy_implementing_orgs', async () => {
+      const { repo } = makeRepo({
+        identity: [identity(1, ResultTypeEnum.POLICY_CHANGE)],
+        institutions: [
+          { result_id: '1', role_id: 2, name: 'Partner A' },
+          { result_id: '1', role_id: 8, name: 'Partner B' },
+          { result_id: '1', role_id: 4, name: 'Ministry X' },
+        ],
+      });
+      const v = (await repo.getMdsRows([1])).get(1)!.values;
+      expect(v.external_partners).toBe('Partner A');
       expect(v.policy_implementing_orgs).toBe('Ministry X');
     });
 
