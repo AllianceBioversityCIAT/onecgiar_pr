@@ -307,9 +307,16 @@ export class MdsExportRepository {
     result: Map<number, MdsRepositoryRow>,
     rows: RawRow[],
   ): void {
+    // The bilateral form stores a Knowledge Product's external partners as role 8 and every
+    // other type's as role 2, so only that role is the one the form shows.
+    const partnerRole = (r: RawRow): number =>
+      result.get(Number(r.result_id))?.result_type_id ===
+      ResultTypeEnum.KNOWLEDGE_PRODUCT
+        ? 8
+        : 2;
     this.applyList(
       result,
-      rows.filter((r) => [2, 8].includes(Number(r.role_id))),
+      rows.filter((r) => Number(r.role_id) === partnerRole(r)),
       'external_partners',
       (r) => this.text(r.name),
     );
