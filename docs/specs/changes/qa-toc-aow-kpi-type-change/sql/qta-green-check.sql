@@ -6,10 +6,11 @@
 -- MANUAL SCRIPT. Run by hand on TEST first, then on PROD at release. Never via CI or a
 -- migration. DEFINER is left to the session user (no DEFINER clause).
 --
--- Base = the body DEPLOYED on PROD (SHOW CREATE FUNCTION, 2026-12-02), which includes the
--- out-of-band INC-169231 hotfix (SR-169231, applied 2026-11-24, never in a migration).
--- The ONLY change vs PROD is the QTA-GATE branch (TKG pass-on-NULL branch replaced by a
--- RETURN FALSE gate). The phase_year DECLARE / SELECT lines keep their text but are
+-- Base = the body DEPLOYED on TEST (SHOW CREATE FUNCTION, 2026-12-02) = the PROD body plus the
+-- P2-4121 Lead Center check (user decision 2026-12-02: P2-4121 goes to PROD with this script).
+-- Both carry the out-of-band INC-169231 hotfix (SR-169231, applied 2026-11-24, never in a migration).
+-- The ONLY change vs TEST is the QTA-GATE branch (TKG pass-on-NULL branch replaced by a
+-- RETURN FALSE gate). On PROD, APPLY adds QTA-GATE and P2-4121. The phase_year DECLARE / SELECT lines keep their text but are
 -- retagged QTA-GATE, so after APPLY the body holds no TKG-GATE marker.
 -- Any later redefinition of this function must start from the body below.
 --
@@ -20,7 +21,7 @@
 --     the session user).
 --  2. In DBeaver use Execute Script (Alt+X), with DELIMITER support, and make sure blank lines are
 --     not treated as statement delimiters (the function body contains blank lines).
---  3. After APPLY, VERIFY must show has_qta=1, has_inc=1, has_tkg=0.
+--  3. After APPLY, VERIFY must show has_qta=1, has_inc=1, has_p2=1, has_tkg=0.
 --  4. The repo migrations do NOT match PROD for this function; any future redefinition starts
 --     from the APPLY body of this file.
 -- ============================================================================
@@ -43,6 +44,7 @@ BEGIN
       DECLARE count_institutions BIGINT DEFAULT 0;
       DECLARE institutions_ids TEXT DEFAULT NULL;
       DECLARE institutions_count_leading BIGINT DEFAULT 0;
+      DECLARE center_count_leading BIGINT DEFAULT 0; -- P2-4121
       DECLARE phase_year INT DEFAULT NULL; -- QTA-GATE
 
       -- IRS-DD-5: load the result type BEFORE the ToC block so type 9 can bypass it.
@@ -130,6 +132,14 @@ BEGIN
       IF (result_id IS NULL) THEN RETURN FALSE; END IF;
       IF (no_applicable_partner IS NULL) THEN RETURN FALSE; END IF;
 
+      -- P2-4121: 2026+ results need an active Lead Center, checked BEFORE the no_applicable_partner shortcut
+      SELECT COUNT(rc.id) INTO center_count_leading
+      FROM results_center rc
+      WHERE rc.result_id = resultId
+          AND rc.is_leading_result = TRUE
+          AND rc.is_active = TRUE; -- P2-4121
+      IF (center_count_leading = 0 AND COALESCE(phase_year, 0) >= 2026) THEN RETURN FALSE; END IF; -- P2-4121
+
       SELECT
          COUNT(rbi.id),
          GROUP_CONCAT(rbi.id)
@@ -200,6 +210,7 @@ END$$
 DELIMITER ;
 
 -- ROLLBACK (exact PROD body incl. INC-169231; uncomment the block and run it to restore)
+-- NOTE: this block is the PROD body as of 2026-12-02 (no P2-4121). Running it on TEST also removes P2-4121.
 -- DROP FUNCTION IF EXISTS validation_contributor_partner_P25;
 --
 -- DELIMITER $$
@@ -373,10 +384,11 @@ DELIMITER ;
 -- END$$
 -- DELIMITER ;
 
--- VERIFY (read-only). Expected after APPLY: has_qta = 1, has_inc = 1, has_tkg = 0.
--- Expected after ROLLBACK: has_qta = 0, has_inc = 1, has_tkg = 1.
+-- VERIFY (read-only). Expected after APPLY: has_qta = 1, has_inc = 1, has_p2 = 1, has_tkg = 0.
+-- Expected after ROLLBACK: has_qta = 0, has_inc = 1, has_p2 = 0, has_tkg = 1.
 SELECT ROUTINE_DEFINITION LIKE '%QTA-GATE%' AS has_qta,
        ROUTINE_DEFINITION LIKE '%INC-169231%' AS has_inc,
+       ROUTINE_DEFINITION LIKE '%P2-4121%' AS has_p2,
        ROUTINE_DEFINITION LIKE '%TKG-GATE%' AS has_tkg
 FROM information_schema.ROUTINES
 WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_NAME = 'validation_contributor_partner_P25';

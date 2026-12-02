@@ -56,7 +56,8 @@
 - **Type:** db (manual SQL script, no migration)
 - **Size:** M
 - **Amendment (2026-12-02):** Delivered as a manual SQL script (user decision 2026-12-02, option B); base = deployed PROD body incl. INC-169231. Script: `sql/qta-green-check.sql` (APPLY / commented ROLLBACK / VERIFY). There is no migration file, no TKG `export` and no migration source spec: the team applies function changes by hand, TEST first, then PROD at release, never via CI. The repo's migrations do NOT match PROD for this function, so any future redefinition starts from the APPLY body of that script.
-- **Description:** `sql/qta-green-check.sql` recreates `validation_contributor_partner_P25` as the PROD body with ONLY the QTA change: the TKG pass-on-NULL branch becomes `IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF; -- QTA-GATE` followed by `IF planned_result = FALSE THEN`. The INC-169231 line and every other line stay identical; the phase_year lines are retagged `QTA-GATE`.
+- **Amendment (2026-12-02, P2-4121):** by user decision, P2-4121 (Lead Center required for 2026+) ships to PROD with this script. APPLY base = the body deployed on TEST (= PROD + P2-4121 + INC-169231). APPLY differs from the TEST body only in the gate lines; vs PROD it also adds the P2-4121 lines (DECLARE `center_count_leading` + the Lead Center block). ROLLBACK equals the PROD body (no P2-4121). On PROD, 2026 results with no active Lead Center (type 9 included) also become not-green.
+- **Description:** `sql/qta-green-check.sql` recreates `validation_contributor_partner_P25` as the TEST body (PROD + P2-4121, see amendment) with ONLY the QTA change: the TKG pass-on-NULL branch becomes `IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF; -- QTA-GATE` followed by `IF planned_result = FALSE THEN`. The INC-169231 line and every other line stay identical; the phase_year lines are retagged `QTA-GATE`.
 - **Implements:** QTA-R-2: S-2.1, S-2.1b (incl. BUT: not passed by complete rows), S-2.2 (incl. BUT), S-2.3 (function bypass for type 9), S-2.5 (incl. AND IT MUST NOT: no reopen, no bulk re-validation, no backfill)
 - **Design refs:** §7.2, QTA-DD-4, P-8 … P-11, P-21
 - **Files:** `docs/specs/changes/qa-toc-aow-kpi-type-change/sql/qta-green-check.sql` (new). No file under `onecgiar-pr-server/` changes for this task.
@@ -69,13 +70,13 @@
   - Operator notes live in the script header (account that owns the routines, DBeaver Execute Script with DELIMITER support, expected VERIFY output).
 - **Tests:** none in the repo. The migration source spec is withdrawn (option B); `contributor-partner-green-check.migration.spec.ts` stays as it was before this spec (TKG pins). Evidence is the proof run plus the manual SQL below.
 - **Verification:**
-  - **Proof (agent, no DB):** a scratchpad node one-off normalizes whitespace and compares the APPLY body with the PROD body: the only differing lines are the gate lines (the three phase_year lines retagged, the NULL gate, and the `IF` replacing `ELSEIF`). The ROLLBACK block equals the PROD body exactly.
+  - **Proof (agent, no DB):** a scratchpad node one-off normalizes whitespace and compares the APPLY body with the TEST body: the only differing lines are the gate lines (the three phase_year lines retagged, the NULL gate, and the `IF` replacing `ELSEIF`). Vs PROD it also adds the P2-4121 lines. The ROLLBACK block equals the PROD body exactly.
   - **Manual (HITL, no automated DB gate, requirements §7), on TEST:**
     1. Create the TEST copy: run `sql/qta-green-check.test-copy.sql` (creates `qta_test_cp2` = the QTA body under another name; it never touches the real function).
     2. Run comparison (a) (2026 non-type-9 results, `verde_actual` vs `verde_nuevo`) and (b) (type 9: no change).
-    3. Run summary (c). Expect `wrong_flips = 0` AND `diffs = fixed`. `P2-4121` exists only on TEST and may add explained diffs.
+    3. Run summary (c). Expect `wrong_flips = 0` AND `diffs = fixed`.
     4. Drop the copy (the script's last statement).
-    5. Run APPLY of `sql/qta-green-check.sql` on TEST, then VERIFY: `has_qta=1, has_inc=1, has_tkg=0`.
+    5. Run APPLY of `sql/qta-green-check.sql` on TEST, then VERIFY: `has_qta=1, has_inc=1, has_p2=1, has_tkg=0`.
     6. UI check on TEST: a 2026 non-impact result with the KPI question unanswered is not green; Yes / No and type 9 behave as before.
     7. At release, run APPLY on PROD, then VERIFY (same expectation).
     8. Quote the outputs in `execution.md`.
@@ -85,9 +86,9 @@
 - **Review:** `lenses`, because it is a correctness-critical change that reverses a decided rule
 - **Done criteria:**
   - [x] P-11/P-21 outcomes recorded and shown at the HITL pause before the script was written
-  - [ ] Script exists; APPLY differs from PROD only in the gate lines; ROLLBACK block is the exact PROD body (proof output quoted)
+  - [ ] Script exists; APPLY differs from the TEST body only in the gate lines (vs PROD it also adds the P2-4121 lines); ROLLBACK block is the exact PROD body (proof output quoted)
   - [ ] TEST copy comparison run: `wrong_flips = 0` and `diffs = fixed` (or explicitly reported unverified)
-  - [ ] APPLY on TEST and VERIFY quoted (`has_qta=1, has_inc=1, has_tkg=0`); UI check done
+  - [ ] APPLY on TEST and VERIFY quoted (`has_qta=1, has_inc=1, has_p2=1, has_tkg=0`); UI check done
   - [ ] APPLY on PROD at release and VERIFY quoted
 - **Skills:** `nestjs-expert`, `tdd`
 

@@ -224,3 +224,18 @@ Implementer (first step only, narrowed by the Leader; no repo file edited; effor
 - **Open (HITL):** TEST copy run over all 2026 results (expect `wrong_flips = 0`, `diffs = fixed`; P2-4121 may explain extra diffs on TEST), APPLY on TEST + VERIFY + UI check, APPLY on PROD at release. Note: APPLY on TEST drops P2-4121 there.
 - **Risk recorded:** repo migrations do not match PROD for `validation_contributor_partner_P25`; any future redefinition starts from `sql/qta-green-check.sql` APPLY body.
 - **Running totals:** T-1, T-3 `[x]`; T-2, T-4, T-5 `[~]` pending HITL · LOC: attempt-1 migration (~270) withdrawn; T-2 now ~380 SQL/doc lines, no server code · budget ~1,100 (user, 2026-12-02).
+
+### QTA-T-2 — HITL TEST-copy run (user, DBeaver, TEST DB, `qta_test_cp2`), 2026-12-02
+
+- (a) 500-row comparison exported (`query_a.csv`): 9 rows 0→1 (12619–12623, 12627, 11164, 12618, 11385), 8 NULL rows 1→0.
+- (b) type 9: 7 rows, `verde_actual = verde_nuevo` on all.
+- (c) all active 2026 non-type-9: `diffs = 60`, `fixed = 24`, `wrong_flips = 36`.
+- Explanation check (read-only, Leader query): of the 36 flips, `sin_lead_center = 36`, `con_lead_center = 0`, `ids_sin_explicar = NULL`. Every flip is a 2026 result with no active Lead Center, which the TEST-only `P2-4121` check fails and the PROD-based APPLY body (no P2-4121) passes. So `diffs = fixed + P2-4121 delta`; no unexplained difference. On PROD (no P2-4121) the expected result is `diffs = fixed`, `wrong_flips = 0`.
+- Copy dropped after the run (user).
+
+### QTA-T-2 — P2-4121 added to the script (user decision), 2026-12-02
+
+- User decision: P2-4121 (Lead Center required for 2026+) goes to PROD with this script. Leader spliced the TEST-deployed P2-4121 lines (DECLARE `center_count_leading` + Lead Center block) into the APPLY body and the test copy; header, VERIFY (`has_p2`) and ROLLBACK note updated.
+- Proof (Leader, normalized diff vs the TEST body from SHOW CREATE FUNCTION): APPLY differs only in the 3 retagged phase_year lines and the gate; test copy IDENTICAL to APPLY apart from the name.
+- Reviewer (`akili-reviewer`, opus — author ≠ auditor since the Leader wrote the splice): round 1 FAIL (docs still said "APPLY differs from PROD only in the gate lines"; SQL correct, 6 traces incl. 2026 with no Lead Center → FALSE); docs fixed (tasks.md amendment/description/proof/done criterion, design.md :118/:170, `has_p2` in VERIFY expectations); round 2 **PASS**.
+- Release-note item: on PROD, 2026 results with no active Lead Center (type 9 included) also become not-green.

@@ -19,6 +19,7 @@ BEGIN
       DECLARE count_institutions BIGINT DEFAULT 0;
       DECLARE institutions_ids TEXT DEFAULT NULL;
       DECLARE institutions_count_leading BIGINT DEFAULT 0;
+      DECLARE center_count_leading BIGINT DEFAULT 0; -- P2-4121
       DECLARE phase_year INT DEFAULT NULL; -- QTA-GATE
 
       -- IRS-DD-5: load the result type BEFORE the ToC block so type 9 can bypass it.
@@ -105,6 +106,14 @@ BEGIN
 
       IF (result_id IS NULL) THEN RETURN FALSE; END IF;
       IF (no_applicable_partner IS NULL) THEN RETURN FALSE; END IF;
+
+      -- P2-4121: 2026+ results need an active Lead Center, checked BEFORE the no_applicable_partner shortcut
+      SELECT COUNT(rc.id) INTO center_count_leading
+      FROM results_center rc
+      WHERE rc.result_id = resultId
+          AND rc.is_leading_result = TRUE
+          AND rc.is_active = TRUE; -- P2-4121
+      IF (center_count_leading = 0 AND COALESCE(phase_year, 0) >= 2026) THEN RETURN FALSE; END IF; -- P2-4121
 
       SELECT
          COUNT(rbi.id),
@@ -211,8 +220,8 @@ WHERE r.is_active = TRUE
 ORDER BY r.result_type_id, r.id
 LIMIT 500;
 
--- (c) summary over ALL active 2026 non-type-9 results. Expected: wrong_flips = 0;
--- Expected: wrong_flips = 0 AND diffs = fixed (P2-4121 exists only on TEST and may add explained diffs)
+-- (c) summary over ALL active 2026 non-type-9 results.
+-- Expected: wrong_flips = 0 AND diffs = fixed (body includes P2-4121, same as TEST).
 -- fixed = results with planned_result NULL that were green and are now red.
 SELECT
   SUM(verde_actual <> verde_nuevo) AS diffs,
