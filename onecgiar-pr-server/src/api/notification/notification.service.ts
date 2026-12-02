@@ -23,6 +23,10 @@ import {
   mergeKeysetLists,
 } from '../../shared/utils/keyset-cursor.util';
 import { BILATERAL_DECISION_NOTICE_COPY } from './constants/bilateral-decision-notice.constants';
+import {
+  taggedLinkVisibilityConditions,
+  taggedLinkVisibilityFindWhere,
+} from './tagged-link-visibility';
 
 /**
  * `PSR-T-7`/`PSR-DD-7` — the 3 Center-notice types (`emitCenterNotice` in
@@ -346,6 +350,8 @@ export class NotificationService {
         read: false,
         obj_result: resultScopedObjResult(versionId),
         obj_notification_type: { type: Not(In(CENTER_NOTICE_TYPES)) },
+        // ITSM-1529 / STN-DD-1: a tagged row about an inactive/deleted link is not pending.
+        ...taggedLinkVisibilityFindWhere(),
       },
       centerNotice: this.centerNoticeWhere(userId, { read: false, versionId }),
       aiJob: this.bilateralAiJobWhere(userId, { read: false }),
@@ -661,6 +667,9 @@ export class NotificationService {
   }
 
   private buildResultNotificationBaseQuery(levelId: number) {
+    // ITSM-1529 / STN-DD-6: defensive copy; the filter that matters is inside the MAX() subquery.
+    const [centerVisible, projectVisible] =
+      taggedLinkVisibilityConditions('notification');
     return this._notificationRepository
       .createQueryBuilder('notification')
       .innerJoinAndSelect('notification.obj_result', 'result')
@@ -688,19 +697,26 @@ export class NotificationService {
           levelId,
           resultActive: true,
         },
-      );
+      )
+      .andWhere(centerVisible)
+      .andWhere(projectVisible);
   }
 
   private async getGlobalResultNotifications(
     levelId: number,
     limit: number,
   ): Promise<Notification[]> {
+    const [centerVisible, projectVisible] =
+      taggedLinkVisibilityConditions('notification');
     const latestNotifications = await this._notificationRepository
       .createQueryBuilder('notification')
       .select('MAX(notification.notification_id)', 'notification_id')
       .addSelect('notification.result_id', 'result_id')
       .where('notification.notification_level = :levelId', { levelId })
       .andWhere('notification.result_id IS NOT NULL')
+      // ITSM-1529 / STN-DD-6: filter BEFORE the MAX() so a hidden latest row cannot mask an older visible one.
+      .andWhere(centerVisible)
+      .andWhere(projectVisible)
       .groupBy('notification.result_id')
       .orderBy('MAX(notification.created_date)', 'DESC')
       .limit(limit)
@@ -909,6 +925,8 @@ export class NotificationService {
                   obj_notification_type: {
                     type: Not(In(CENTER_NOTICE_TYPES)),
                   },
+                  // ITSM-1529 / STN-DD-1: hide tagged rows of inactive/deleted links.
+                  ...taggedLinkVisibilityFindWhere(),
                 },
                 cursor,
                 NOTIFICATION_KEYSET_FIELDS,
@@ -1085,6 +1103,8 @@ export class NotificationService {
         // `PSR-DD-7`: excluded here — read back only through
         // `findCenterNoticeNotifications`'s ownerless path below.
         obj_notification_type: { type: Not(In(CENTER_NOTICE_TYPES)) },
+        // ITSM-1529 / STN-DD-1: hide tagged rows of inactive/deleted links.
+        ...taggedLinkVisibilityFindWhere(),
       };
 
       if (userLastViewed.last_pop_up_viewed) {

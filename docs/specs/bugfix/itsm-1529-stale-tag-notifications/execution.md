@@ -103,3 +103,44 @@
   - Readability: the two `resolveTaggedLink` branches are duplicated. The emit code uses truthy checks, so an id of 0 would be dropped (auto-increment never produces 0).
 - **spawns:** implementer 66 calls, 224232 tokens, ended complete; reviewer (spec lens) 7 calls, 88999 tokens, ended complete; reviewer (data lens) 21 calls, 103611 tokens, ended complete
 - **Running totals vs budget:** tasks 2/5 · LOC ~744 (197 + ~547 code and specs; spec-doc edits not counted)/~1100 · review rounds 3/6 (T-2 used two parallel lens verdicts). Within budget, but LOC is at about 68% after 2 of 4 code tasks. It is tracked at every finalize.
+
+### STN-T-3 — The visibility predicate on all six read sites — PASS
+
+- **Date:** 2026-12-02 · **Final status:** PASS (attempt 1 of 3) · **Effort:** high
+- **Skills:** `nestjs-data`, `nestjs-feature`, `nestjs-testing` (as listed; no deviation)
+- **Requirements covered:** STN-R-1, R-2 (including the named-project-only scenario), R-3, R-4, R-7; AC-1..6, 11. P-23 settled.
+- **Attempt 1**
+  - Files changed: `onecgiar-pr-server/src/api/notification/notification.service.ts` (+21/-1: import; `...taggedLinkVisibilityFindWhere()` at the history `find` inside `applyKeysetCursor`, at `buildPendingWheres().resultScoped` (which feeds the pending `find` and `countPendingUpdates`) and at the pop-up `find`; two plain `andWhere` strings from `taggedLinkVisibilityConditions('notification')` at `buildResultNotificationBaseQuery` (defensive) and inside the global feed's `MAX()` subquery before `groupBy`, per DD-6), `…/notification.service.spec.ts` (+39/-0: one `toEqual` pin gains only `results_center_id`/`result_by_project_id: expect.any(FindOperator)`; a new `predicate SQL text` describe with 2 cases). The P-24 reads (`findOne` at emit, `updateReadStatus`, `updateAllReadStatus`) stay unfiltered. The helper is unchanged.
+  - Green run: `npx jest src/api/notification --silent --reporters=summary --forceExit` → `Tests: 217 passed, 217 total` (all 7 T-1 cases green). `Test Suites: 1 failed, 3 passed`: the failure is `notification.module.spec.ts`, which fails at import under Node v26 (`@nestjs/jwt`, 0 tests).
+  - Mutations (each applied, observed red, reverted):
+    1. Predicate removed from `buildPendingWheres` → `Tests: 3 failed, 119 passed, 122 total` (`T6: scope=pending without limit keeps the legacy shape…`, `site 2 pending find…`, `site 3 countPendingUpdates…`).
+    2. Predicate only on the base query, not in `MAX()` → `Tests: 1 failed` (`site 6 global feed MAX() subquery references both link columns (STN-R-4, DD-6)`).
+    3. `EXISTS` removed from the center predicate ("NULL OR active") → `Tests: 2 failed` (`predicate SQL text › QueryBuilder form…`, `predicate SQL text › find form…`).
+  - **Behaviour check (disposable MySQL 8, real `NotificationService` with real repositories; only the socket and share-request services stubbed; scratchpad `stn-gate/behaviour.ts`):**
+    - Seed for user 1, result 1. Center links 11 (active) and 12 (inactive); project links 21 (project 100, active) and 22 (project 101, inactive). Rows: A bound to 11; B bound to 12 (read); C bound to deleted id 13; D bound to 21; E bound to 22; F bound to deleted id 23; G unbound tagged; H non-tagged; I newest, read, bound to deleted id 13.
+    - Leader re-run, verbatim: `[before] updates.status=200 pending(4)=A_center_active,D_proj_active,G_unbound_tagged,H_non_tagged` · `[before] viewed(0)=(none)` · `[before] attention-counts.status=200 unreadUpdates=4 (list unread length=4)` · `[before] pop-up.status=200 (4)=A_center_active,D_proj_active,G_unbound_tagged,H_non_tagged` · `[before] recent-activity.status=200 (1) ids=42` (H; the newer row bound to a deleted link does not mask it) · `[before] paged pending(4)=…same 4`.
+    - `[after reactivate 12 and 22] pending(5)=A_center_active,D_proj_active,E_proj_inactive,G_unbound_tagged,H_non_tagged` · `viewed(1)=B_center_inactive_READ` (read state kept, STN-R-3) · `unreadUpdates=5 (list unread length=5)` · `pop-up (5)` · `paged pending(5)`.
+    - **R-2 named-project-only:** on the same result and user, E (project 101, inactive) is hidden while D (project 100, active) is shown, and no other row appears. This covers the tasks.md §5 row directly (the Reviewer advisory asked to confirm this).
+    - **P-23 settled:** a `find` and a `count` with `relations` plus root-alias `Raw` keys, and the paged keyset `find`, all execute on MySQL and filter.
+    - Behaviour-check seed note: the Implementer nulled `users.last_pop_up_viewed` (it defaults to now, which would have emptied the pop-up). This is a seed artifact, not a code issue.
+  - Evidence re-run (Leader inline, non-author): **VERIFIED**. Same `217 passed`; tsc and eslint (`src/api/notification --quiet`) clean; the behaviour script re-run gives the lines quoted above.
+  - **Full server suite (DoD):** `npx jest --silent --reporters=summary --forceExit` on local Node v26.13.1 → `Test Suites: 23 failed, 399 passed, 422 total` · `Tests: 2 failed, 7832 passed, 7834 total`.
+    - 21 suites fail to run with `TypeError: Cannot read properties of undefined (reading 'prototype')` at `import { JwtModule } from '@nestjs/jwt'` (via `buffer-equal-constant-time`): the known Node v26 incompatibility, 0 tests in those suites.
+    - Of the 2 failed tests, `primary-program-request.load-order` fails with the same TypeError. `qa-catalog snapshot integrity (real catalog) › committed snapshot is current` is a catalog content-hash mismatch; this spec touches no `qa-catalog` file.
+    - **Owed to CI on Node 20:** the 21 import-failing suites and the coverage gate. Running Node 20 locally via `npx node@20` was denied by the session's permission classifier and was not worked around. The suite must be green in CI before promotion.
+  - Reviewers (parallel lens mode), both `opus`; the session restarted mid-review and both were resumed by message (runtime event, Reviewer ladder rung 3; no attempt consumed):
+    - **Spec + reliability + readability: PASS.** Every P-13 site walked with line numbers; P-24 untouched; the pin only gains keys; mutation 3 traces to SQL-text assertions; the behaviour check closes T-1's presence gap.
+    - **Baseline + performance + risk: PASS.** `(col IS NULL OR EXISTS …)` passes non-tagged and unbound rows; the EXISTS probes a PK; no forced scan of `notifications`; the keyset spread keeps the `Raw` keys; payload shape unchanged.
+- **ADVISORY (never gating):**
+  - Recent activity: a result whose only visible row was hidden disappears from recent activity (consistent with STN-R-1). T-5 should expect it.
+  - The fixed subquery aliases `stn_rc` / `stn_rbp` would shadow each other if the predicate were ever applied twice in one query (low likelihood).
+  - The find-form test reaches `getSql` on the `Raw` operator; a short comment would help.
+  - **EXPLAIN targets for STN-T-5 (carry them):**
+    1. `attention-counts` COUNT: the outer `notifications` access uses `(target_user, read, created_date)`, not ALL; two `DEPENDENT SUBQUERY` rows on `results_center` / `results_by_projects` with `eq_ref`/`const`, key `PRIMARY`, rows=1.
+    2. The pending `find` and the history `find` with a cursor: same index, no fallback to a full scan or index_merge.
+    3. The global-feed `MAX()`: the same access on `notifications` as before, plus only the two eq_ref subqueries.
+    4. The pop-up `find` with `last_pop_up_viewed`.
+    5. `EXPLAIN ANALYZE` for a bound-heavy user (the IFPRI reporter).
+- **spawns:** implementer 69 calls, 191513 tokens, ended complete; reviewer (spec lens) not reported by host (resumed after restart: 0 further calls, 68624 tokens), ended complete; reviewer (perf lens) not reported by host (resumed: 0 further calls, 60114 tokens), ended complete
+- **runtime events:** session restart ×2 → reviewers resumed by message (rung 3); full suite relaunched as a detached process after two interrupted runs
+- **Running totals vs budget:** tasks 3/5 · LOC ~804/~1100 · review rounds 5/6. Within budget. T-4 (`Review: full`) needs at least 1 round, which brings the total to 6 of 6. **Any T-4 rework or a second lens verdict there would trip the review-round budget**, and that would be a stop for the user.

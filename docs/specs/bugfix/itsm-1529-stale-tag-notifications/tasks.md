@@ -16,7 +16,7 @@
 | Module / feature | notifications → tagged notifications (Center / bilateral project) |
 | Linked spec | `requirements.md` STN-R-1..R-8 and `design.md` in this folder; `judgment.md` (APPROVED); `docs/prd.md` AC-9; `docs/trd/trd.md`: none (no new module); `docs/ux-ui/design.md`: no UI change |
 | Owner | PRMS dev team |
-| Status | approved (2026-12-02, Phase 3 "Continue"); in-progress (T-1, T-2 done) |
+| Status | approved (2026-12-02, Phase 3 "Continue"); in-progress (T-1, T-2, T-3 done; T-3 full-suite gate owed to CI) |
 | Budget (design §1) | 5 tasks · ~1100 LOC · 6 review rounds |
 
 ## 2. Pre-flight
@@ -107,7 +107,7 @@
 
 ### STN-T-3 — The visibility predicate on all six read sites
 
-- **Status:** [ ]
+- **Status:** [x]
 - **Type:** server
 - **Description:**
   - Apply the predicate helper from T-2 at every site in P-13:
@@ -140,10 +140,10 @@
     - If `Raw` on `count` with `relations` errors or is ignored (P-23 refuted), go to Pivot. Do not switch to an OR-array where without approval.
   - **Consumers:** `notification.controller.spec.ts` (mocks the service; no change expected), `notification.service.spec.ts`, client callers `results-api.service.ts:880, 885, 889, 1651` and `results-notifications.service.ts:208` (no change; payload shape unchanged).
 - **Definition of done:**
-  - [ ] All T-1 cases green; the three mutations observed red and reverted.
-  - [ ] Local DB behaviour check quoted.
-  - [ ] Full server suite `npx jest --silent --reporters=summary --forceExit` green, with coverage gates met (on Node 20, or CI if the local Node is newer; see `bugfix/contribution-decision-authorization` execution.md).
-  - [ ] tsc and eslint clean.
+  - [x] All T-1 cases green; the three mutations observed red and reverted.
+  - [x] Local DB behaviour check quoted.
+  - [~] **Owed to CI (Node 20)** — local Node v26 run: 7832 passed; 21 suites fail at the `@nestjs/jwt` import, plus an unrelated `qa-catalog` snapshot test; see execution.md. Full server suite `npx jest --silent --reporters=summary --forceExit` green, with coverage gates met (on Node 20, or CI if the local Node is newer; see `bugfix/contribution-decision-authorization` execution.md).
+  - [x] tsc and eslint clean.
 
 ### STN-T-4 — Text matcher and backfill (migration B)
 

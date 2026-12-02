@@ -13,6 +13,10 @@ import {
 } from './enum/notification.enum';
 import { TokenDto } from '../../shared/globalInterfaces/token.dto';
 import { FindOperator, In, Not } from 'typeorm';
+import {
+  taggedLinkVisibilityConditions,
+  taggedLinkVisibilityFindWhere,
+} from './tagged-link-visibility';
 
 const mockNotificationLevelRepository = {
   findOne: jest.fn(),
@@ -2546,6 +2550,8 @@ describe('NotificationService', () => {
             obj_result_by_initiatives: { initiative_role_id: 1 },
           },
           obj_notification_type: { type: Not(In(CENTER_TYPES)) },
+          results_center_id: expect.any(FindOperator),
+          result_by_project_id: expect.any(FindOperator),
         });
         expect(calls[0][0].take).toBeUndefined();
         expect(calls[2][0].where).toEqual({
@@ -3376,6 +3382,39 @@ describe('NotificationService', () => {
       const sql = sqlOf(maxQb);
       expect(sql).toContain('results_center_id');
       expect(sql).toContain('result_by_project_id');
+    });
+
+    // STN-T-3 — the predicate text itself (DD-1, JD-1): NULL, or a link row with that id EXISTS
+    // and is active. A dangling id (deleted link) must hide the row, so "exists" is mandatory.
+    describe('predicate SQL text', () => {
+      it('QueryBuilder form: NULL or an EXISTS active link row, for both columns', () => {
+        const [center, project] =
+          taggedLinkVisibilityConditions('notification');
+        expect(center).toBe(
+          '(notification.results_center_id IS NULL OR EXISTS (SELECT 1 FROM results_center stn_rc WHERE stn_rc.id = notification.results_center_id AND stn_rc.is_active = 1))',
+        );
+        expect(project).toBe(
+          '(notification.result_by_project_id IS NULL OR EXISTS (SELECT 1 FROM results_by_projects stn_rbp WHERE stn_rbp.id = notification.result_by_project_id AND stn_rbp.is_active = 1))',
+        );
+      });
+
+      it('find form: the Raw keys render the same condition on the root alias', () => {
+        const where = taggedLinkVisibilityFindWhere();
+        const centerSql = (where.results_center_id as any).getSql(
+          'Notification.results_center_id',
+        );
+        const projectSql = (where.result_by_project_id as any).getSql(
+          'Notification.result_by_project_id',
+        );
+        expect(centerSql).toContain(
+          'IS NULL OR EXISTS (SELECT 1 FROM results_center',
+        );
+        expect(centerSql).toContain('stn_rc.is_active = 1');
+        expect(projectSql).toContain(
+          'IS NULL OR EXISTS (SELECT 1 FROM results_by_projects',
+        );
+        expect(projectSql).toContain('stn_rbp.is_active = 1');
+      });
     });
   });
 });
