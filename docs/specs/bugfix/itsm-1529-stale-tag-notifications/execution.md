@@ -144,3 +144,186 @@
 - **spawns:** implementer 69 calls, 191513 tokens, ended complete; reviewer (spec lens) not reported by host (resumed after restart: 0 further calls, 68624 tokens), ended complete; reviewer (perf lens) not reported by host (resumed: 0 further calls, 60114 tokens), ended complete
 - **runtime events:** session restart ×2 → reviewers resumed by message (rung 3); full suite relaunched as a detached process after two interrupted runs
 - **Running totals vs budget:** tasks 3/5 · LOC ~804/~1100 · review rounds 5/6. Within budget. T-4 (`Review: full`) needs at least 1 round, which brings the total to 6 of 6. **Any T-4 rework or a second lens verdict there would trip the review-round budget**, and that would be a stop for the user.
+
+### STN-T-4 — Text matcher and backfill (migration B) — in progress
+
+- **Resumed:** 2026-12-02, after T-1..T-3 were rebased and pushed to `origin/qa-development-2026-ss` (head `26da3bc4b`; the rebase changed the T-1..T-3 commit hashes quoted above).
+- **Unattributed partial work found at start:** `onecgiar-pr-server/src/api/notification/utils/tagged-link-matcher.ts` (157 lines) and `tagged-link-matcher.spec.ts` (305 lines, 29 cases), untracked and written 2026-12-02 16:52–16:56, with no entry here. This is most likely an Implementer from an earlier session that was cut off. Migration B does not exist. **User decision (2026-12-02):** keep the draft. A fresh Implementer audits it against the spec and continues (runtime ladder rung 4: a fresh worker continues from the partial diff). The Reviewer audits the whole diff.
+- **P-20 / P-19 access:** the Leader has no access to the PRTest DB. **User decision:** the Leader writes read-only SQL, the user runs it on PRTest and pastes the results without credentials. The Implementer starts on the matcher in the meantime.
+- **Local DB:** Docker Desktop was off at the pre-check. The user will start it for the migration B gate.
+- **Budget change (user-approved 2026-12-02):** review rounds raised from **6 to 8**. T-4 is migration-bearing and data-derived, so it gets parallel lens Reviewers (2 rounds), plus 1 round of margin for a rework. Tasks (5) and LOC (~1100) are unchanged.
+- **P-20 (PRTest, read-only, run by the user on 2026-12-02):** `Result Bilateral Project Tagged` 503 rows / 29 results; `Result Center Tagged` 7,303 rows / 427 results. Top results by rows: 34792 (111), 35148 (110), 34488 (99), 35209 (85), 35250 (83). Per-result batches stay small, so a single migration with per-result commits is viable. **P-20 settled.**
+- **P-19 (PRTest sample, 40 newest project rows; P3 shape only):**
+  - `S-YOR30 (ICRISAT)`: the result links `S-YOR30`, so short_name equals the code.
+  - `C-A511 (CIAT (Alliance))`: the result links `C-A511`, so short_name equals the code. **The owner group can be nested.** The matcher must strip the last *balanced* top-level group. This was relayed to the Implementer.
+  - `D-200385 (ICARDA)` (results 35222 and 35223): no link row with that code on the result, in any state, so the backfill outcome is `none` (unbound, visible). Open question O-1 below.
+  - Result 31436 (the reporter's): **0 project-tagged rows**. Its one link (rbp 1553, project 43, active) has short_name `A-AG10156 AICCRA PROJECT`, which holds more than a bare code. Open question O-2 below.
+  - P-19 is confirmed for P3 on 2 of 2 matchable codes. P1, P2, P4, P5 and P6 have no sample yet.
+- **O-1 (open):** project-tagged rows whose code matches no link row of the result in any state. If link rows are ever physically deleted (as `results_center` rows are by the KP reset), such stale tags stay visible after migration B (STN-R-6 "unknown → visible"). Pending a PRTest check of the deletion path and the shape distribution.
+- **O-2 (open):** AC-12 names result 31436 and project tags, but PRTest holds no project-tagged rows for it. Pending a check of the other notification types on 31436.
+- **Correction (2026-12-02):** the P-20 and P-19 queries above ran on **PROD** (`PRPROD` / `prdb`, read-only, by the user), not on PRTest. The numbers and samples are PROD data. T-5 still verifies on PRTest.
+  - The reporter's "31436" is a **`result_code`**, and its internal `results.id` is **34792** (version 8, status 1). The Leader's first O-2 query filtered `notifications.result_id = 31436`, which is the internal id of another result (result_code 28080, version 6). That bullet above is void.
+  - On `result_code` 31436 (id 34792): `Result Bilateral Project Tagged` has 98 rows, 98 distinct users and 11 distinct texts; `Result Center Tagged` has 13 rows, 13 users and 1 text. That is 111 in total, the largest in PROD, which matches the proposal's 111.
+  - The design and tasks text that says "result 31436" means `result_code` 31436. T-5 step 2 must look it up by `result_code`.
+- **O-2 closed (PROD, read-only, user, 2026-12-02): the reporter's case is matchable.**
+  - Result id 34792 (result_code 31436) has **138** `results_by_projects` rows, **all `is_active = 0`**, with no repeated `short_name`. This fits the "tag many, then untag" pattern of STN-R-2.
+  - The 98 project-tagged rows carry 11 distinct texts, all in the P3 shape `<code> (<owner>)`, and none of them is read. Each code maps to exactly **one** link row, and `short_name` equals the code:
+    - `T-PJ-003357` → rbp 3419
+    - `S-YIT24` → 3538
+    - `R-A-2019-188` → 3450
+    - `P-1520-GOO0` → 3521
+    - `N-341007` → 3504 (63 rows, the IFPRI ones)
+    - `M-C0042` → 3489
+    - `L-AGR003` → 3477
+    - `F-AG10499` → 3533
+    - `D-200287` → 3520
+    - `B-A1585` (owner `Bioversity (Alliance)`, nested) → 3458
+    - `A-AG10173` → 3409
+  - **Expected outcome:** migration B binds all 98 rows, and the T-3 predicate hides them, because every link is inactive. This is AC-12 at the data level.
+  - The 13 center-tagged rows read the bare `IITA` (C3). The only center link is `results_center` 55789, `CENTER-11`, active, so those rows are expected to bind and stay visible. That is correct: IITA is still tagged.
+  - The data is in the user's CSV export, copied to the session scratchpad. The fixtures were relayed to the Implementer.
+- **P-19 status:** confirmed for P3 on 13 of 13 matchable codes in PROD (11 on 34792, plus `S-YOR30` and `C-A511`). P1, P2, P4, P5 and P6 have no sample yet; the shape-distribution query is pending. T-5 remains the final gate on PRTest.
+- **O-1 still open:** `D-200385 (ICARDA)` on results 35222 and 35223 has no link row in any state. The code base has no hard-delete of `results_by_projects` (grep), so the tag probably came through another path. Those rows will stay `none` (visible).
+
+#### STN-T-4 — closing record — PASS
+
+- **Date:** 2026-12-02 · **Final status:** PASS (attempt 1 of 3) · **Effort:** xhigh (derived data that the readers trust)
+- **Skills:** `tdd`, `nestjs-data`, `nestjs-testing` (as listed; no deviation)
+- **Requirements covered:** STN-R-6, NFR data safety and observability; AC-8, 9, 10.
+  - STN-R-6: unambiguous → bound; ambiguous or unknown → unbound and visible; text, read state and dates untouched.
+  - NFR data safety: idempotent, never binds an ambiguous row, `down` touches tagged rows only. NFR observability: counts only.
+  - AC-12 at the data level, through the result 34792 fixture.
+
+##### Attempt 1
+
+A fresh Implementer continued the unattributed draft (runtime ladder rung 4).
+
+- **Files changed** (all new and untracked):
+  - `onecgiar-pr-server/src/api/notification/utils/tagged-link-matcher.ts` (199 lines)
+  - `.../tagged-link-matcher.spec.ts` (550 lines; 57 tests plus 6 `it.todo`)
+  - `onecgiar-pr-server/src/migrations/1794000000000-STN-BackfillTaggedNotificationLinks.ts` (268 lines)
+- **Migration B draft:** a draft of migration B also existed, although the Leader's `ls` had not shown it at the start. The Implementer audited and revised it:
+  - uses the Nest `Logger`, and the log carries counts only;
+  - resolves centers from an in-memory `clarisa_center` index, to avoid a collation mismatch;
+  - logs the counts in `finally`.
+- **Matcher fix found by the PROD data:** the draft's last-group regex `[^()]+` returned `none` for `C-A511 (CIAT (Alliance))`. It now strips the last balanced top-level group.
+- **Red run** (`predicted — greenfield artifact`): the true greenfield red could not be observed, because the user decided to keep the draft. The new cases, run against the draft matcher, gave `Tests: 3 failed, 6 todo, 39 passed`. All three failures are nested-owner cases and fail on behavioural assertions (`+ "outcome": "none"`).
+
+**Falsifier.** Each mutation was applied, observed red, and restored byte-identical.
+
+| # | Mutation | Result |
+|---|---|---|
+| 1 | `includes` | 2 failed: `never matches a substring…`, `collision: N-1 never matches N-12` |
+| 2 | Strip the first group | 6 failed, including `a project name containing parentheses: only the LAST group is the owner`, `B-A1585`, `C-A511`. The non-balanced regex variant: 4 failed |
+| 3 | Resolve against all results | 4 failed: `binds against its own result…`, `a label that only exists in another result is none` |
+| 4 | First candidate on ambiguity | 4 failed: `two Centers sharing an acronym are ambiguous…`, `duplicate short_name…` |
+| 5 | Both-NULL guard removed | pre-bound rows changed (`id=1009 expect=pre got rc=12`); the second up logged `matched: 119/26`. The row checksum alone cannot catch this, because MySQL skips writing a row whose value is unchanged |
+| extra | Prefix match | 2 failed |
+
+**Migration gate.** Local MySQL 8, with `up()` inside an outer transaction that simulates `transaction: 'all'`. The seed is 166 rows over 11 results, including a clone of result 34792 with its 138 inactive links and its 11 real texts.
+
+| Step | Outcome |
+|---|---|
+| S1 up | Rows bound as annotated. The checksum of `text`, `read`, `read_date` and `created_date` is identical. Log: `{"type":"Result Center Tagged","matched":118,"none":4,"ambiguous":3} {"type":"Result Bilateral Project Tagged","matched":25,"none":4,"ambiguous":1}` |
+| S2 second up | Checksum identical, `Innodb_rows_updated` 0, matched 0 |
+| S3 down | Nulls tagged rows only |
+| S4 re-up | Same bindings as S1 |
+| S5 failure injected | Earlier results stayed committed; the re-run converged |
+
+- Timing: the longest per-result transaction took 121 ms (111 rows), and the whole run took 258 ms.
+- `schema:log`: `on_notifications 0`. Its 324 total diff statements are drift that already existed on other tables.
+
+**Implementer verification:**
+
+- `npx jest src/api/notification --silent --reporters=summary --forceExit` → `Tests: 6 todo, 274 passed, 280 total`. The one failing suite is `notification.module.spec.ts`, the known Node v26 import failure, with 0 tests.
+- tsc 0; eslint 0 (the eslint config ignores migrations); prettier clean.
+
+**Evidence re-run** (Leader inline, non-author): **VERIFIED**. Same `Tests: 6 todo, 274 passed, 280 total`; tsc=0, eslint=0.
+
+**Reviewers** (parallel lens mode, both `opus`):
+
+- **Spec, reliability and readability: PASS.**
+  - Every P-17 shape is handled.
+  - Comparison is exact; only the last balanced group is stripped.
+  - Matching is result-scoped, over link rows of any state; an ambiguous result never binds.
+  - The both-NULL guard sits in three places; the log carries counts only; `down` is tagged-only; the freeze notice is present.
+  - The `down` behaviour is **not a spec tension**: design §3 and tasks.md prescribe exactly this.
+- **Baseline, data safety, performance and risk: PASS.**
+  - The outer transaction (`transaction: 'all'` by default; `orm.config.ts` sets no mode) runs only SELECTs, and the worker's DML is lock-compatible with it.
+  - `release()` is called in `finally`.
+  - The UPDATE is a primary-key update of one link column behind the guard, and `created_date` has no `ON UPDATE` in the repo DDL.
+  - Estimated runtime on Jenkins at PROD scale: tens of seconds.
+
+##### Not Done / Assumptions
+
+Carried verbatim in substance. None of this is Implementer work still owed.
+
+- **P-19 for P1, P2, P4, P5, P6 and the `project <id>` fallback:** these shapes have invented-text cases plus 6 `it.todo` only. This is the Disqualifier's allowed path: P-19 stays open, and **STN-T-5 is its only gate** for those shapes.
+- **Fixture assumptions:**
+  - some PROD-sample fixtures use placeholder link ids;
+  - the `IITA` acronym is assumed for link 55789;
+  - the prefix decoy `N-3410070` is synthetic.
+- **Duplicate link rows:** two link rows for one center or project → `ambiguous`, even when one of them is inactive (DD-5, P-5).
+- **`migration:check`:** not run locally, because the `.env` DB is unknown. **Owed to CI** (`migration:check:ci`). The class name and ordering were checked offline.
+- **`down`:** also nulls the bindings made at emit time. The next up re-derives them by text.
+
+##### ADVISORY
+
+Never gating. Recorded here, not as new tasks.
+
+- **Reliability:** running B `down` alone and then B `up` again leaves the rows the emit code bound to the lowest id (DD-3) as `ambiguous`. `down` is meant to run together with A `down` (design §10). Mention this in any rollback note.
+- **Reliability:** `projectCandidates` also tries the label without its last group in P1 and P2. After a CLARISA rename, `X (Y)` could bind to a linked `X`. This is rare, and the ambiguity guard usually catches it.
+- **Reliability (decide before master, because the matcher freezes):** `centers.get(String(r.center_id))` is case- and whitespace-exact. A `center_id` that differs only in case or trailing spaces loses its acronym and name and falls to `none` (visible). That direction is safe, but it lowers the matched count.
+- **Readability:**
+  - The header should say why the P-18 parsers were rewritten rather than imported: the freeze.
+  - `byTypeId.get(...)` should get a guard or a non-null assertion.
+- **Resilience:**
+  - If `rollbackTransaction()` throws inside `catch`, it hides the original error.
+  - The header should state that no row-writing migration on `notifications` may run before B in the same run.
+- **Owed at STN-T-5:**
+  - Time migration B on PRTest. The result-34792 transaction must stay under 1 s (the Disqualifier).
+  - Run `migration:run` on PRTest's real migration history.
+  - Run `SHOW CREATE TABLE notifications` on PRTest to confirm `created_date` has no drifted `ON UPDATE`.
+  - Look up the reporter's "31436" by `result_code`; its internal id is 34792.
+
+##### Spawns
+
+- Implementer: 85 calls, 270254 tokens, ended complete.
+- Reviewer, spec lens: 11 calls, 69491 tokens, ended complete.
+- Reviewer, data lens: 23 calls, 81684 tokens, ended complete.
+
+##### Running totals vs budget
+
+- Tasks: 4/5.
+- Review rounds: 7/8, within the raised budget.
+- **LOC: ≈1821 against ~1100. BUDGET TRIPWIRE.**
+  - T-1..T-3 ≈804, plus T-4 1017: matcher 199, migration 268, spec 550.
+  - The overrun is mostly in test specs. The design estimated ≈650 LOC of specs in total; T-4's spec alone is 550, and T-1..T-3 added ≈400 more.
+  - The run stops here for the user (Step 2.4 Budget Tripwire). The tripwire is never logged `auto-approved`.
+
+- **Tripwire decision (user, 2026-12-02):** LOC budget raised from ~1100 to **~1900** (the overrun is test-spec coverage, not new scope). **center_id normalization advisory adopted before the freeze:** the user asked for the one-line trim and upper-case fix of both keys of the `clarisa_center` index lookup in migration B now. It runs as a small follow-up under STN-T-4, with one Reviewer (round 8 of 8). **Commit and push** of T-4 to `origin/qa-development-2026-ss` were approved once the follow-up passes.
+
+#### STN-T-4 follow-up — center_id normalization (user-approved advisory) — PASS
+
+- **Date:** 2026-12-02 · **Effort:** high · **Skills:** `nestjs-data`
+- **Files changed:** `onecgiar-pr-server/src/migrations/1794000000000-STN-BackfillTaggedNotificationLinks.ts`
+  - Added the `centerKey` helper (`String(code).trim().toUpperCase()`). The `clarisa_center` index key and the `results_center.center_id` lookup both go through it.
+  - Added one JSDoc sentence about it.
+  - `byTypeId.get(...)!` (advisory-grade).
+  - The matcher, the other SQL, the logging and `down` are untouched.
+- **Falsifier:** a gate seed row `results_center [111, 11, '  c5 ', 1, 1]` against `clarisa_center` code `C5` (acronym GMM).
+  - **Before the edit:** `mismatch id=1166 result=11 expect=111 got rc=null rp=null`, and the log showed Center `matched 118, none 5`.
+  - **After the edit:** `RESULT: ALL PASS`, logged `{"type":"Result Center Tagged","matched":119,"none":4,"ambiguous":3} {"type":"Result Bilateral Project Tagged","matched":25,"none":4,"ambiguous":1}`.
+  - The gate seed is now 167 rows over 12 results.
+- **Evidence re-run (Leader inline, non-author): VERIFIED.**
+  - The gate re-run gave `RESULT: ALL PASS`, with the same logged counts and S2 `delta=0`.
+  - tsc 0; matcher jest `6 todo, 57 passed`.
+- **Reviewer (opus, lens checklist): PASS.**
+  - The scope is confined to what was asked.
+  - A key collision is not possible in practice, because `clarisa_center.code` is the PK (`varchar(15)`) under a `_ci` collation. The live column collation was not checked; this rests on the entity definition.
+  - The `!` is lint-clean and safe.
+- **Assumption:** a null `center_id` still becomes the key `'NULL'`, as before. It matches nothing.
+- **spawns:**
+  - implementer: 23 calls, 106626 tokens, ended complete
+  - reviewer: not reported by host, ended complete
+- **Running totals vs budget:** tasks 4/5 · LOC ≈1830 of ~1900 · review rounds 8/8. The budget is exhausted for review rounds, and T-5 is HITL with no Reviewer.

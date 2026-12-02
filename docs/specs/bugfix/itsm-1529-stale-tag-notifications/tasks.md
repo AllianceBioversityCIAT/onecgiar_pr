@@ -16,8 +16,8 @@
 | Module / feature | notifications → tagged notifications (Center / bilateral project) |
 | Linked spec | `requirements.md` STN-R-1..R-8 and `design.md` in this folder; `judgment.md` (APPROVED); `docs/prd.md` AC-9; `docs/trd/trd.md`: none (no new module); `docs/ux-ui/design.md`: no UI change |
 | Owner | PRMS dev team |
-| Status | approved (2026-12-02, Phase 3 "Continue"); in-progress (T-1, T-2, T-3 done; T-3 full-suite gate owed to CI) |
-| Budget (design §1) | 5 tasks · ~1100 LOC · 6 review rounds |
+| Status | approved (2026-12-02, Phase 3 "Continue"); in-progress (T-1..T-4 done; T-3 full-suite gate and migration:check:ci owed to CI; T-5 HITL pending) |
+| Budget (design §1) | 5 tasks · ~1900 LOC (raised from ~1100 by the user, 2026-12-02, at the STN-T-4 tripwire) · 8 review rounds (raised from 6 by the user, 2026-12-02, at STN-T-4; see execution.md) |
 
 ## 2. Pre-flight
 
@@ -147,7 +147,7 @@
 
 ### STN-T-4 — Text matcher and backfill (migration B)
 
-- **Status:** [ ]
+- **Status:** [x]
 - **Type:** server + migration
 - **Description:**
   - **First step: settle P-20.** On PRTest (read-only), count the stored tagged rows by type. Record the count, which sizes the batch.
@@ -188,11 +188,11 @@
     - If the P-20 count shows the backfill would hold locks noticeably (per-result batches above about 1 s on PRTest), stop and report before shipping.
   - **Consumers:** none outside the new files. Migrations are excluded from test discovery and coverage (`onecgiar-pr-server/CLAUDE.md` §9), so the matcher carries the coverage.
 - **Definition of done:**
-  - [ ] P-20 recorded; P-19 sample outcome recorded.
-  - [ ] The five mutations observed red and reverted.
-  - [ ] Migration B up / second-up / down verified locally; `schema:log` shows no diff on `notifications`.
-  - [ ] Logs contain counts only.
-  - [ ] tsc and eslint clean.
+  - [x] P-20 recorded; P-19 sample outcome recorded (P3 confirmed on PROD; other shapes owed to T-5).
+  - [x] The five mutations observed red and reverted.
+  - [x] Migration B up / second-up / down verified locally; `schema:log` shows no diff on `notifications`.
+  - [x] Logs contain counts only.
+  - [x] tsc and eslint clean.
 
 ### STN-T-5 — PRTest verification (HITL)
 

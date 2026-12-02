@@ -17,7 +17,7 @@
 | Status | approved (2026-12-02): Judgment Day APPROVED after 2 fix rounds (`judgment.md`); Phase 2 "Continue to tasks" |
 | Requirements | `requirements.md` STN-R-1..R-8, STN-AC-1..14 |
 | Stack route | NestJS 11 + TypeORM (Skill Map) → `nestjs-feature`, `nestjs-data`, `nestjs-testing`; `error-handling-patterns` for the backfill's fail-soft. `software-architect` → `references/backend-routing.md` not read: there is no new module or integration, and the persistence change is additive columns on an existing table |
-| Budget | **5 tasks** (4 code + 1 HITL) · **~1100 LOC** (≈300 production, ≈150 migrations, ≈650 specs) · **6 review rounds** (4 code tasks × 1, plus 2 margin for the shared-reader task) |
+| Budget | **5 tasks** (4 code + 1 HITL) · **~1900 LOC** (≈300 production, ≈150 migrations, ≈650 specs as estimated; raised from ~1100 by the user on 2026-12-02 at the STN-T-4 tripwire, the overrun being test specs) · **8 review rounds** (4 code tasks × 1, plus 2 margin for the shared-reader task; raised from 6 to 8 by the user on 2026-12-02 at STN-T-4: parallel lens review of migration B plus 1 rework margin) |
 | Exploration | Design scout, 2026-12-02 (citations as run below); Leader reads of `result-tagged-notification.service.ts` and `notification.service.ts:470-710` |
 
 ## 1A. Premise Ledger
