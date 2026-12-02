@@ -16,21 +16,21 @@
 | Module / feature | notifications → tagged notifications (Center / bilateral project) |
 | Linked spec | `requirements.md` STN-R-1..R-8 and `design.md` in this folder; `judgment.md` (APPROVED); `docs/prd.md` AC-9; `docs/trd/trd.md`: none (no new module); `docs/ux-ui/design.md`: no UI change |
 | Owner | PRMS dev team |
-| Status | approved (2026-12-02, Phase 3 "Continue"); not-started |
+| Status | approved (2026-12-02, Phase 3 "Continue"); in-progress (T-1 done) |
 | Budget (design §1) | 5 tasks · ~1100 LOC · 6 review rounds |
 
 ## 2. Pre-flight
 
 - [x] `requirements.md` approved (Phase 1, 2026-12-02); `design.md` Judgment Day APPROVED and Phase 2 "Continue to tasks" (2026-12-02).
-- [ ] No conflicting in-flight spec. `grep -rl "notification.service\|result-tagged-notification" docs/specs --include=tasks.md`, excluding `archive/`, lists none `in-progress`. Confirm at execute.
+- [x] No conflicting in-flight spec. `grep -rl "notification.service\|result-tagged-notification" docs/specs --include=tasks.md`, excluding `archive/`, lists none `in-progress`. Confirm at execute.
 - [ ] Migration-bearing (T-2 and T-4): one migration task at a time (`leader.md` boundary table).
-- [ ] Branch: a new `bugfix/itsm-1529-stale-tag-notifications` from `qa-development-2026-ss`.
+- [x] Branch: superseded by the user (2026-12-02): work on `qa-development-2026-ss` itself (see execution.md Document Control).
 
 ## 3. Task list
 
 ### STN-T-1 — Regression tests at every read site and at the dedup (red on current code)
 
-- **Status:** [ ]
+- **Status:** [x]
 - **Type:** tests
 - **Description:**
   - Add a `describe('STN — tagged notification visibility')` to `notification.service.spec.ts`, and one to `result-tagged-notification.service.spec.ts`.
@@ -53,10 +53,10 @@
     - **This is a presence assertion. It proves the predicate is wired at every site, not that the SQL hides rows**, because the unit harness mocks TypeORM and evaluates no SQL. The behaviour proof is STN-T-3's local DB check and STN-T-5 on PRTest. Record this limit in `execution.md`.
   - **Consumers:** `notification.service.spec.ts` pins `where` with `toEqual` (design P-16, e.g. `:2541-2557`). T-1 adds cases and does not edit those pins; T-3 updates them. The full files must stay green apart from the STN cases: run `npx jest src/api/notification --silent --reporters=summary`.
 - **Definition of done:**
-  - [ ] Every STN case is red on today's code at its key or SQL assertion, quoted per site.
-  - [ ] All existing tests in both files are still green.
-  - [ ] The presence-assertion limit is recorded.
-  - [ ] eslint is quiet on both spec files.
+  - [x] Every STN case is red on today's code at its key or SQL assertion, quoted per site.
+  - [x] All existing tests in both files are still green.
+  - [x] The presence-assertion limit is recorded.
+  - [x] eslint is quiet on both spec files.
 
 ### STN-T-2 — Link columns, emit-time binding and the dedup predicate
 

@@ -4,6 +4,7 @@ import {
   NotificationTypeEnum,
 } from '../enum/notification.enum';
 import { SourceEnum } from '../../results/entities/result.entity';
+import { FindOperator } from 'typeorm';
 
 describe('ResultTaggedNotificationService', () => {
   let service: ResultTaggedNotificationService;
@@ -1371,6 +1372,28 @@ describe('ResultTaggedNotificationService', () => {
       );
       expect(centerCall?.[5]).toBe(
         'reported by ICRISAT has tagged the CIP Name. Click to see the result.',
+      );
+    });
+  });
+
+  // STN-T-1 — dedup visibility (STN-R-8, AC-13), seam level. This case pins only that the
+  // already-notified lookup carries the visibility predicate on BOTH link columns; TypeORM is
+  // mocked, so it proves wiring, not that SQL hides rows.
+  describe('STN — tagged notification visibility', () => {
+    it('getAlreadyNotifiedUserIds filters through both link columns with Raw operators (STN-R-8)', async () => {
+      await (service as any).getAlreadyNotifiedUserIds(RESULT_ID);
+
+      // Presence: the lookup ran (passes on today's code).
+      expect(notificationRepo.find).toHaveBeenCalledTimes(1);
+
+      const where = notificationRepo.find.mock.calls[0][0].where;
+      expect(where).toHaveProperty('results_center_id');
+      expect(where).toHaveProperty('result_by_project_id');
+      expect((where.results_center_id as FindOperator<unknown>).type).toBe(
+        'raw',
+      );
+      expect((where.result_by_project_id as FindOperator<unknown>).type).toBe(
+        'raw',
       );
     });
   });

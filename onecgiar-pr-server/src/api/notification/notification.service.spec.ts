@@ -3131,4 +3131,178 @@ describe('NotificationService', () => {
       });
     });
   });
+
+  // STN-T-1 — tagged-notification visibility at every read site (STN-R-1, R-2, R-4;
+  // design P-13). Seam-level presence assertions: each case first asserts the site's
+  // find/count/builder WAS called, then that the query carries the visibility predicate on BOTH
+  // link columns. TypeORM is mocked, so this proves wiring, not that SQL hides rows.
+  describe('STN — tagged notification visibility', () => {
+    const user: TokenDto = {
+      id: 42,
+      email: 'user@cgiar.org',
+      first_name: 'Test',
+      last_name: 'User',
+    };
+
+    /** `where` may be an object or a keyset-OR array; every entry must carry the predicate. */
+    const whereEntries = (where: any): any[] =>
+      Array.isArray(where) ? where : [where];
+
+    const expectRawVisibilityKeys = (where: any) => {
+      for (const entry of whereEntries(where)) {
+        expect(entry).toHaveProperty('results_center_id');
+        expect(entry).toHaveProperty('result_by_project_id');
+        expect((entry.results_center_id as FindOperator<unknown>).type).toBe(
+          'raw',
+        );
+        expect((entry.result_by_project_id as FindOperator<unknown>).type).toBe(
+          'raw',
+        );
+      }
+    };
+
+    const isOp = (value: unknown, type: string) =>
+      value instanceof FindOperator && (value as any).type === type;
+
+    /** Result-scoped (non Center-notice) path: `obj_notification_type.type` is `Not(In(..))`. */
+    const resultScopedFinds = (read: boolean) =>
+      mockNotificationRepository.find.mock.calls
+        .map((call) => call[0])
+        .filter((opts) =>
+          whereEntries(opts?.where).every(
+            (entry) =>
+              entry?.read === read &&
+              entry?.obj_result &&
+              isOp(entry?.obj_notification_type?.type, 'not'),
+          ),
+        );
+
+    const sqlOf = (qb: any): string =>
+      [...qb.where.mock.calls, ...qb.andWhere.mock.calls]
+        .map((call) => String(call[0]))
+        .join(' AND ');
+
+    const makeBuilder = (rawOrMany: Record<string, jest.Mock> = {}): any => ({
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      innerJoinAndSelect: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([]),
+      getMany: jest.fn().mockResolvedValue([]),
+      ...rawOrMany,
+    });
+
+    beforeEach(() => {
+      mockNotificationRepository.find.mockResolvedValue([]);
+      mockNotificationRepository.count.mockResolvedValue(0);
+      mockNotificationLevelRepository.findOne.mockResolvedValue({
+        notifications_level_id: 1,
+      });
+      mockShareResultRequestService.countPendingReceived.mockResolvedValue({
+        pendingRequests: 0,
+        unseenRequests: 0,
+      });
+      mockShareResultRequestService.getReceivedResultRequestPopUp.mockResolvedValue(
+        [],
+      );
+      mockUserRepository.findOne.mockResolvedValue({
+        last_pop_up_viewed: null,
+      });
+    });
+
+    it('site 1 history find carries Raw visibility keys on both link columns (STN-R-4)', async () => {
+      await service.getAllNotifications(user);
+
+      const history = resultScopedFinds(true);
+      // Presence: the history find was made (passes on today's code).
+      expect(history).toHaveLength(1);
+      expectRawVisibilityKeys(history[0].where);
+    });
+
+    it('site 2 pending find carries Raw visibility keys on both link columns (STN-R-4)', async () => {
+      await service.getAllNotifications(user);
+
+      const pending = resultScopedFinds(false);
+      // Presence: the pending find was made (passes on today's code).
+      expect(pending).toHaveLength(1);
+      expectRawVisibilityKeys(pending[0].where);
+    });
+
+    it('site 3 countPendingUpdates carries Raw visibility keys on both link columns (STN-R-4)', async () => {
+      await service.getAttentionCounts(user);
+
+      const counts = mockNotificationRepository.count.mock.calls
+        .map((call) => call[0])
+        .filter((opts) =>
+          isOp(opts?.where?.obj_notification_type?.type, 'not'),
+        );
+      // Presence: the result-scoped count was made (passes on today's code).
+      expect(counts).toHaveLength(1);
+      expectRawVisibilityKeys(counts[0].where);
+    });
+
+    it('site 4 pop-up find carries Raw visibility keys on both link columns (STN-R-4)', async () => {
+      await service.getPopUpNotifications(user);
+
+      const popUps = mockNotificationRepository.find.mock.calls
+        .map((call) => call[0])
+        .filter(
+          (opts) =>
+            opts?.where?.read === false &&
+            opts?.where?.obj_result?.obj_result_by_initiatives,
+        );
+      // Presence: the pop-up find was made (passes on today's code).
+      expect(popUps).toHaveLength(1);
+      expectRawVisibilityKeys(popUps[0].where);
+    });
+
+    it('site 5 recent activity base query references both link columns (STN-R-1, R-2, R-4)', async () => {
+      mockUserRepository.InitiativeByUser.mockResolvedValue([{ id: 1 }]);
+      const baseQb = makeBuilder();
+      mockNotificationRepository.createQueryBuilder.mockReturnValue(baseQb);
+
+      await service.getRecentResultActivity(user, 5);
+
+      // Presence: the per-user base query ran (passes on today's code).
+      expect(baseQb.where).toHaveBeenCalled();
+      expect(baseQb.getMany).toHaveBeenCalled();
+      const sql = sqlOf(baseQb);
+      expect(sql).toContain('results_center_id');
+      expect(sql).toContain('result_by_project_id');
+    });
+
+    it('site 6 global feed MAX() subquery references both link columns (STN-R-4, DD-6)', async () => {
+      mockUserRepository.InitiativeByUser.mockResolvedValue([]);
+      const maxQb = makeBuilder({
+        getRawMany: jest
+          .fn()
+          .mockResolvedValue([{ notification_id: 10, result_id: 200 }]),
+      });
+      const baseQb = makeBuilder();
+      mockNotificationRepository.createQueryBuilder
+        .mockReturnValueOnce(maxQb)
+        .mockReturnValueOnce(baseQb);
+
+      await service.getRecentResultActivity(user, 5);
+
+      // Presence: the MAX() builder ran, and the base query after it (passes on today's code).
+      expect(maxQb.select).toHaveBeenCalledWith(
+        'MAX(notification.notification_id)',
+        'notification_id',
+      );
+      expect(maxQb.getRawMany).toHaveBeenCalled();
+      expect(baseQb.getMany).toHaveBeenCalled();
+      // The predicate must be inside the MAX() builder itself (DD-6, JD-8), not only the base.
+      const sql = sqlOf(maxQb);
+      expect(sql).toContain('results_center_id');
+      expect(sql).toContain('result_by_project_id');
+    });
+  });
 });
