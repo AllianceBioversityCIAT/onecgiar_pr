@@ -593,13 +593,18 @@ export class ResultsListFiltersComponent implements OnInit, OnChanges, OnDestroy
     this.resultsListFilterSE.phasesOptions.set(this.buildPhaseOptions(response));
     this.resultsListFilterSE.phasesOptionsOld.set(this.resultsListFilterSE.phasesOptions());
 
-    const requestedPhase = this.resultsListFilterSE.phasesOptions().find(item => item.id == this.resultsListFilterSE.requestedPhaseId());
+    const phaseOptions = this.resultsListFilterSE.phasesOptions();
+    const requestedPhase = phaseOptions.find(item => item.id == this.resultsListFilterSE.requestedPhaseId());
     this.resultsListFilterSE.requestedPhaseId.set(null);
-    this.resultsListFilterSE.selectedPhases.set(
-      requestedPhase
-        ? [requestedPhase]
-        : this.resultsListFilterSE.phasesOptions().filter(item => this.api.dataControlSE?.reportingCurrentPhase?.portfolioId == item.portfolio_id)
-    );
+    // ITSM-1529: the filter service is a singleton, so a phase selection made before opening a result
+    // must survive the way back. Re-map it to the fresh option objects (chips compare by reference).
+    const previousIds = new Set(this.resultsListFilterSE.selectedPhases().map(phase => phase?.id));
+    const previousPhases = phaseOptions.filter(item => previousIds.has(item.id));
+    let nextPhases;
+    if (requestedPhase) nextPhases = [requestedPhase];
+    else if (previousPhases.length) nextPhases = previousPhases;
+    else nextPhases = phaseOptions.filter(item => this.api.dataControlSE?.reportingCurrentPhase?.portfolioId == item.portfolio_id);
+    this.resultsListFilterSE.selectedPhases.set(nextPhases);
 
     const initialSubmitterOptions = this.getFilteredSubmitterOptions(
       this.resultsListFilterSE.selectedPhases(),
