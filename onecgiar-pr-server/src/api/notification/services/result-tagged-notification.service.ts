@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { NotificationService } from '../notification.service';
+import {
+  NotificationService,
+  TaggedLinkReference,
+} from '../notification.service';
+import { taggedLinkVisibilityFindWhere } from '../tagged-link-visibility';
 import { NotificationRepository } from '../repositories/notification.respository';
 import {
   NotificationLevelEnum,
@@ -33,6 +37,17 @@ interface TaggedTarget {
    * `emitFor`'s existing composition runs byte-identically.
    */
   text?: string;
+  /**
+   * STN-DD-3 — the bilateral project id of a direct-flow project target, so `emitFor` can resolve
+   * the active `results_by_projects` row. Unset for Center targets and for BCT targets.
+   */
+  projectId?: number;
+  /**
+   * STN-DD-3 — the link row id when the caller already holds it (BCT loads both link tables). When
+   * set, `emitFor` binds it as is and does no lookup; when unset it resolves the active link by
+   * (result, center code) or (result, project id).
+   */
+  linkId?: number | null;
 }
 
 /**
@@ -145,6 +160,7 @@ export class ResultTaggedNotificationService {
         centerCode,
         label: `${projectCode} (${ownerCenterLabel})`,
         type: NotificationTypeEnum.RESULT_BILATERAL_PROJECT_TAGGED,
+        projectId: Number(project.id),
       });
     }
 
@@ -241,6 +257,7 @@ export class ResultTaggedNotificationService {
           label: `${projectCode} of your center (${ownerCenterLabel})`,
           type: NotificationTypeEnum.RESULT_BILATERAL_PROJECT_TAGGED,
           text: `${reporterLabel} has tagged the bilateral project ${projectCode.trim()} from your center (${ownerCenterLabel.trim()})`,
+          linkId: projectRow.id ?? null,
         });
       }
 
@@ -255,6 +272,7 @@ export class ResultTaggedNotificationService {
             centerRow.clarisa_center_object?.clarisa_institution?.name ??
             centerRow.center_id,
           type: NotificationTypeEnum.RESULT_CENTER_TAGGED,
+          linkId: centerRow.id ?? null,
         });
       }
 
@@ -372,6 +390,8 @@ export class ResultTaggedNotificationService {
           ? target.label
           : `${resolvedLeadIn} has tagged the ${target.label}. Click to see the result.`);
 
+      const taggedLink = await this.resolveTaggedLink(resultId, target);
+
       await this._notificationService.emitResultNotification(
         NotificationLevelEnum.RESULT,
         target.type,
@@ -379,6 +399,8 @@ export class ResultTaggedNotificationService {
         emitterUserId,
         resultId,
         text,
+        undefined,
+        taggedLink,
       );
 
       // Within one call, a centre that appears twice (lead + project owner) must not notify the
@@ -386,6 +408,62 @@ export class ResultTaggedNotificationService {
       // direct flow, the shared cross-type set in BCT).
       userIds.forEach((id) => notifiedSet.add(id));
     }
+  }
+
+  /**
+   * STN-DD-3 — the link row this target's notification is about, as the reference `emitResultNotification`
+   * stores. BCT already holds the id (`target.linkId`). The direct flows look the ACTIVE link up by
+   * (result, center code) or (result, project id): one match binds it; several (the link tables
+   * carry no unique key, STN-P-5) bind the lowest `id`; none leaves the row unbound, which is
+   * today's visible behaviour. The two odd outcomes log a count only, never user ids (JD-5).
+   */
+  private async resolveTaggedLink(
+    resultId: number,
+    target: TaggedTarget,
+  ): Promise<TaggedLinkReference> {
+    const isCenter = target.type === NotificationTypeEnum.RESULT_CENTER_TAGGED;
+    const asReference = (id: number | null): TaggedLinkReference =>
+      isCenter ? { resultsCenterId: id } : { resultByProjectId: id };
+
+    if (target.linkId !== undefined) return asReference(target.linkId);
+
+    let ids: number[];
+    if (isCenter) {
+      const rows = await this.resultsCenterRepo.find({
+        where: {
+          result_id: resultId,
+          center_id: target.centerCode,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      ids = (rows ?? []).map((row) => Number(row.id));
+    } else {
+      if (!target.projectId) return asReference(null);
+      const rows = await this.resultsByProjectsRepo.find({
+        where: {
+          result_id: resultId,
+          project_id: target.projectId,
+          is_active: true,
+        },
+        select: { id: true },
+      });
+      ids = (rows ?? []).map((row) => Number(row.id));
+    }
+
+    const table = isCenter ? 'results_center' : 'results_by_projects';
+    if (!ids.length) {
+      this.logger.warn(
+        `No active ${table} link found for a tagged notification on result ${resultId} — leaving it unbound`,
+      );
+      return asReference(null);
+    }
+    if (ids.length > 1) {
+      this.logger.warn(
+        `${ids.length} active ${table} links match a tagged notification on result ${resultId} — binding the lowest id`,
+      );
+    }
+    return asReference(Math.min(...ids));
   }
 
   /**
@@ -404,6 +482,9 @@ export class ResultTaggedNotificationService {
         obj_notification_type: {
           type: In(ResultTaggedNotificationService.TAGGED_TYPES),
         },
+        // STN-DD-4 — a row whose link is no longer active is hidden from every reader, so it must
+        // not block a new notification either. Two `Raw` keys on the same object, never an OR array.
+        ...taggedLinkVisibilityFindWhere(),
       },
       relations: { obj_notification_type: true },
     });

@@ -52,7 +52,7 @@
 
 ### QTA-T-2 — Green-check function: NULL fails again (QTA-GATE), manual SQL script
 
-- **Status:** `[~]` (all done criteria met except APPLY on PROD at release)
+- **Status:** `[x]`
 - **Type:** db (manual SQL script, no migration)
 - **Size:** M
 - **Amendment (2026-12-02):** Delivered as a manual SQL script (user decision 2026-12-02, option B); base = deployed PROD body incl. INC-169231. Script: `sql/qta-green-check.sql` (APPLY / commented ROLLBACK / VERIFY). There is no migration file, no TKG `export` and no migration source spec: the team applies function changes by hand, TEST first, then PROD at release, never via CI. The repo's migrations do NOT match PROD for this function, so any future redefinition starts from the APPLY body of that script.
@@ -89,7 +89,7 @@
   - [x] Script exists; APPLY differs from the TEST body only in the gate lines (vs PROD it also adds the P2-4121 lines); ROLLBACK block is the exact PROD body (proof output quoted)
   - [x] TEST copy comparison run: `wrong_flips = 0` and `diffs = fixed` (or explicitly reported unverified)
   - [x] APPLY on TEST and VERIFY quoted (`has_qta=1, has_inc=1, has_p2=1, has_tkg=0`); UI check done
-  - [ ] APPLY on PROD at release and VERIFY quoted
+  - [x] APPLY on PROD at release and VERIFY quoted
 - **Skills:** `nestjs-expert`, `tdd`
 
 ### QTA-T-3 — KPI question required in the catalog and the form

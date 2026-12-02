@@ -272,3 +272,10 @@ Implementer (first step only, narrowed by the Leader; no repo file edited; effor
   - After: type OTHER OUTPUT; Contributors & partners keeps KPI question Yes and **HLO AOW01 1.1** (S-3.3 / P-15); **KPI statement empty**; sidebar section **not green**. Screenshots `…-1796221895029-6.jpg`, `…-1796221902749-7.jpg`.
 - Test result #10197 left in TEST (title says "delete me"); not deleted by the Leader.
 - Servers stopped after the run.
+
+### QTA-T-2 — APPLY on PROD (user, DBeaver, PRPROD), 2026-12-02
+
+- User ran `sql/qta-green-check.apply-prod.sql` on PRPROD.
+- VERIFY (read-only, user-run): `has_qta = 1`, `has_inc = 1`, `has_p2 = 1`, `has_tkg = 0`.
+- `SHOW CREATE FUNCTION` (user-run, DEFINER not recorded): Leader normalized diff against the APPLY body → IDENTICAL (150 code lines), same as TEST.
+- T-2 closed. On PROD from now on: 2026 non-impact results with the KPI question unanswered are not green; 2026 results with no active Lead Center are not green (P2-4121); INC-169231 kept.

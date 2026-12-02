@@ -23,6 +23,10 @@ import {
   mergeKeysetLists,
 } from '../../shared/utils/keyset-cursor.util';
 import { BILATERAL_DECISION_NOTICE_COPY } from './constants/bilateral-decision-notice.constants';
+import {
+  taggedLinkVisibilityConditions,
+  taggedLinkVisibilityFindWhere,
+} from './tagged-link-visibility';
 
 /**
  * `PSR-T-7`/`PSR-DD-7` — the 3 Center-notice types (`emitCenterNotice` in
@@ -57,6 +61,15 @@ const resultScopedObjResult = (versionId?: number) => ({
   obj_result_by_initiatives: { initiative_role_id: 1 },
   ...(versionId !== undefined ? { version_id: versionId } : {}),
 });
+
+/**
+ * ITSM-1529 / STN-DD-1 — which link row a tagged notification is about. Only the tagged emitter
+ * passes it; both ids are optional and an absent one leaves its column NULL ("unbound").
+ */
+export interface TaggedLinkReference {
+  resultsCenterId?: number | null;
+  resultByProjectId?: number | null;
+}
 
 /** `getAllNotifications` scope/cursor options (PAGE-R-1, R-2, R-3, R-6, R-7). */
 export interface GetAllNotificationsOptions {
@@ -100,6 +113,10 @@ export class NotificationService {
    *   is about (a bilateral Reject). Stored as `review_history_id` on every row written here so the
    *   readout can join THAT decision's justification. It never reaches the text builders — the
    *   wording of every type is unchanged (`RRC-R-16`). Omitted -> the column stays NULL.
+   * @param taggedLink `STN-DD-3`: the `results_center` / `results_by_projects` row a tagged
+   *   notification is about, written onto every row of the batch (`results_center_id` /
+   *   `result_by_project_id`) so the readers can hide the row once that link is inactive. Omitted
+   *   (every other emitter) or an id left empty -> the column stays NULL.
    */
   async emitResultNotification(
     notificationLevel: NotificationLevelEnum,
@@ -109,6 +126,7 @@ export class NotificationService {
     resultId: number,
     renderedText?: string,
     reviewHistoryId?: number,
+    taggedLink?: TaggedLinkReference,
   ) {
     try {
       const notificationLevelData =
@@ -144,6 +162,12 @@ export class NotificationService {
         notification_type: notificationTypeData.notifications_type_id,
         ...(renderedText ? { text: renderedText } : {}),
         ...(reviewHistoryId ? { review_history_id: reviewHistoryId } : {}),
+        ...(taggedLink?.resultsCenterId
+          ? { results_center_id: taggedLink.resultsCenterId }
+          : {}),
+        ...(taggedLink?.resultByProjectId
+          ? { result_by_project_id: taggedLink.resultByProjectId }
+          : {}),
       }));
 
       if (notificationsToPersist.length) {
@@ -326,6 +350,8 @@ export class NotificationService {
         read: false,
         obj_result: resultScopedObjResult(versionId),
         obj_notification_type: { type: Not(In(CENTER_NOTICE_TYPES)) },
+        // ITSM-1529 / STN-DD-1: a tagged row about an inactive/deleted link is not pending.
+        ...taggedLinkVisibilityFindWhere(),
       },
       centerNotice: this.centerNoticeWhere(userId, { read: false, versionId }),
       aiJob: this.bilateralAiJobWhere(userId, { read: false }),
@@ -641,6 +667,9 @@ export class NotificationService {
   }
 
   private buildResultNotificationBaseQuery(levelId: number) {
+    // ITSM-1529 / STN-DD-6: defensive copy; the filter that matters is inside the MAX() subquery.
+    const [centerVisible, projectVisible] =
+      taggedLinkVisibilityConditions('notification');
     return this._notificationRepository
       .createQueryBuilder('notification')
       .innerJoinAndSelect('notification.obj_result', 'result')
@@ -668,19 +697,26 @@ export class NotificationService {
           levelId,
           resultActive: true,
         },
-      );
+      )
+      .andWhere(centerVisible)
+      .andWhere(projectVisible);
   }
 
   private async getGlobalResultNotifications(
     levelId: number,
     limit: number,
   ): Promise<Notification[]> {
+    const [centerVisible, projectVisible] =
+      taggedLinkVisibilityConditions('notification');
     const latestNotifications = await this._notificationRepository
       .createQueryBuilder('notification')
       .select('MAX(notification.notification_id)', 'notification_id')
       .addSelect('notification.result_id', 'result_id')
       .where('notification.notification_level = :levelId', { levelId })
       .andWhere('notification.result_id IS NOT NULL')
+      // ITSM-1529 / STN-DD-6: filter BEFORE the MAX() so a hidden latest row cannot mask an older visible one.
+      .andWhere(centerVisible)
+      .andWhere(projectVisible)
       .groupBy('notification.result_id')
       .orderBy('MAX(notification.created_date)', 'DESC')
       .limit(limit)
@@ -889,6 +925,8 @@ export class NotificationService {
                   obj_notification_type: {
                     type: Not(In(CENTER_NOTICE_TYPES)),
                   },
+                  // ITSM-1529 / STN-DD-1: hide tagged rows of inactive/deleted links.
+                  ...taggedLinkVisibilityFindWhere(),
                 },
                 cursor,
                 NOTIFICATION_KEYSET_FIELDS,
@@ -1065,6 +1103,8 @@ export class NotificationService {
         // `PSR-DD-7`: excluded here — read back only through
         // `findCenterNoticeNotifications`'s ownerless path below.
         obj_notification_type: { type: Not(In(CENTER_NOTICE_TYPES)) },
+        // ITSM-1529 / STN-DD-1: hide tagged rows of inactive/deleted links.
+        ...taggedLinkVisibilityFindWhere(),
       };
 
       if (userLastViewed.last_pop_up_viewed) {
