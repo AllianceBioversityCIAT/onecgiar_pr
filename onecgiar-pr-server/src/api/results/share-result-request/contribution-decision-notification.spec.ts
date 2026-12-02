@@ -26,7 +26,11 @@ describe('ShareResultRequestService — contribution decision notification (P2-3
   let service: ShareResultRequestService;
   let notificationService: { emitResultNotification: jest.Mock };
   let resultsCenterRepository: { getAllResultsCenterByResultId: jest.Mock };
-  let roleByUserRepository: { getUserIdsByCenter: jest.Mock };
+  let roleByUserRepository: {
+    getUserIdsByCenter: jest.Mock;
+    isUserAdmin: jest.Mock;
+    hasActiveRoleOnInitiative: jest.Mock;
+  };
   let clarisaInitiativesRepository: { findOne: jest.Mock };
 
   const user = { id: 10 } as TokenDto;
@@ -34,7 +38,13 @@ describe('ShareResultRequestService — contribution decision notification (P2-3
   const ACCEPTED = 2;
   const DECLINED = 3;
 
-  const findShare = { result_id: 555, shared_inititiative_id: 88 };
+  // CDA-T-2: also the stored request row the decision guard reads — pending and active.
+  const findShare = {
+    result_id: 555,
+    shared_inititiative_id: 88,
+    request_status_id: 1,
+    is_active: true,
+  };
 
   const emit = (statusId: number, share: any = findShare) =>
     (
@@ -58,6 +68,10 @@ describe('ShareResultRequestService — contribution decision notification (P2-3
     };
     roleByUserRepository = {
       getUserIdsByCenter: jest.fn().mockResolvedValue([21, 22]),
+      // CDA-T-2: the V2 decision flow authorizes the caller first; here an active member of the
+      // deciding initiative (the V2 cases below are about the emission, not the authorization).
+      isUserAdmin: jest.fn().mockResolvedValue(false),
+      hasActiveRoleOnInitiative: jest.fn().mockResolvedValue(true),
     };
     clarisaInitiativesRepository = {
       findOne: jest.fn().mockResolvedValue({ official_code: 'SP04' }),
@@ -263,9 +277,8 @@ describe('ShareResultRequestService — contribution decision notification (P2-3
       svc._shareResultRequestRepository = {
         findOne: jest.fn().mockResolvedValue(findShare),
       };
-      jest
-        .spyOn(svc, 'updateShareResultRequestV2')
-        .mockResolvedValue(undefined);
+      // CDA-T-2: the conditional write now reports whether this call won the race.
+      jest.spyOn(svc, 'updateShareResultRequestV2').mockResolvedValue(true);
       jest.spyOn(svc, 'handleRequestApprovalV2').mockResolvedValue(undefined);
       emitSpy = jest
         .spyOn(svc, 'emitContributionDecisionNotification')
