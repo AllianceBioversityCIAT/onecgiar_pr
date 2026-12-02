@@ -239,9 +239,9 @@ export class ResultSectionsService {
   /** Second line of defence for `runAiReview()`, so the TS guard holds even if the button renders. */
   get aiReviewDisabled(): boolean {
     const r = this.dataControlSE.currentResult;
-    return (
-      this.rolesSE.readOnly || !this.greenChecksSE.submit || !!(r?.inQA && this.api.globalVariablesSE.get?.in_qa && r?.status_id == 1)
-    );
+    // PAU-R-4 / DD-7b: a global admin is not held back by the QA hold, global-variable branch included.
+    const qaGlobalLock = !this.rolesSE.isAdmin && !!(r?.inQA && this.api.globalVariablesSE.get?.in_qa && r?.status_id == 1);
+    return this.rolesSE.readOnly || !this.greenChecksSE.submit || qaGlobalLock;
   }
 
   get aiReviewLabel(): string {
@@ -272,6 +272,8 @@ export class ResultSectionsService {
    */
   private get lockedByQa(): boolean {
     const r = this.dataControlSE.currentResult;
+    // PAU-R-4 / DD-7b: both the util and the global-variable branch give way for a global admin.
+    if (this.rolesSE.isAdmin) return false;
     return isResultLockedByQaReview(r) || !!(r?.inQA && this.api.globalVariablesSE.get?.in_qa);
   }
 
@@ -320,6 +322,13 @@ export class ResultSectionsService {
 
   get showInQaNotice(): boolean {
     return this.lockedByQa;
+  }
+
+  /** DD-9: what an admin sees instead of the non-admin notice while the result is In QA. */
+  get showAdminQaNotice(): boolean {
+    if (!this.rolesSE.isAdmin) return false;
+    const r = this.dataControlSE.currentResult;
+    return isResultLockedByQaReview(r) || !!(r?.inQA && this.api.globalVariablesSE.get?.in_qa);
   }
 
   runAiReview(): void {

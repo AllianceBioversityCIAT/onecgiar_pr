@@ -89,6 +89,10 @@ export class ResultsNotificationsService {
   typeFilter: string[] = [];
   fundingFilter: string[] = [];
   resultTypeFilter: string[] = [];
+  // ITSM-1529: the Received/Sent toggle and the decision tab survive a round trip to a result, like
+  // the facets above. The component reads them on init and writes them back on destroy.
+  lastActiveTab: 'all' | 'decision' | 'info' = 'all';
+  lastActiveSource: 'received' | 'sent' = 'received';
 
   // NOTIF-T-11 (rework attempt 2): Phase/Program state moved here from `ResultsNotificationsComponent`
   // AND `RequestsComponent` — those two components each had their OWN copy, which meant switching
@@ -1013,6 +1017,8 @@ export class ResultsNotificationsService {
       sentContributionsDone: null
     };
     this.phaseFilter = null;
+    this.lastActiveTab = 'all';
+    this.lastActiveSource = 'received';
     this.resetFilters();
   }
 

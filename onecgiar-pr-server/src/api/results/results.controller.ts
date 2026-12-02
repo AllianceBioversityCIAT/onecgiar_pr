@@ -11,8 +11,11 @@ import {
   HttpCode,
   HttpStatus,
   ParseIntPipe,
+  ValidationPipe,
 } from '@nestjs/common';
 import { ResultsService } from './results.service';
+import { MdsExportDto } from './mds-export/mds-export.dto';
+import { MdsExportService } from './mds-export/mds-export.service';
 import { CreateResultDto } from './dto/create-result.dto';
 import { TokenDto } from '../../shared/globalInterfaces/token.dto';
 import { MapLegacy } from './dto/map-legacy.dto';
@@ -47,6 +50,7 @@ export class ResultsController {
   constructor(
     private readonly resultsService: ResultsService,
     private readonly reportingFullMetadataExportService: ReportingFullMetadataExportService,
+    private readonly mdsExportService: MdsExportService,
   ) {}
 
   @Post('create/header')
@@ -913,6 +917,34 @@ export class ResultsController {
       includeProjectTagging === 'true',
       scope === 'bilateral',
     );
+  }
+
+  @Post('bilateral-center-results/mds-export')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Export the MDS rows of a bilateral center list',
+    description:
+      'CME-R-2/CME-R-6. `centerId` is a center **code or acronym**, resolved like the `bilateral-center-results` list (unknown: 404, ambiguous: 400). Allowed for platform admins and for role-9 users of that center (otherwise 403). The server recomputes the list scope for every id in `versionIds` (optional `scope=bilateral`), keeps only the `resultIds` inside it, and returns `{ rows, excludedCount }` with the rows in the order of `resultIds`. `includeProjectTagging` is not accepted.',
+  })
+  @ApiBody({ type: MdsExportDto })
+  @ApiOkResponse({ description: 'MDS rows retrieved successfully.' })
+  async exportBilateralCenterMds(
+    @UserToken() user: TokenDto,
+    @Body(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    )
+    dto: MdsExportDto,
+  ) {
+    const response = await this.mdsExportService.exportRows(user, dto);
+    return {
+      response,
+      message: 'MDS export rows retrieved successfully.',
+      status: HttpStatus.OK,
+    };
   }
 
   @Get('by-program-and-centers')

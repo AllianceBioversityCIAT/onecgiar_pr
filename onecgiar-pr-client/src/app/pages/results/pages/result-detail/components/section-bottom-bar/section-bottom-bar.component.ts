@@ -265,7 +265,7 @@ export class SectionBottomBarComponent implements AfterViewInit, OnDestroy {
    * flags already exist in `RolesService`; anything else falls back to the generic sentence.
    */
   viewOnlyReason(): string {
-    if (isResultLockedByQaReview(this.dataControlSE.currentResult)) return QA_REVIEW_LOCK_REASON;
+    if (isResultLockedByQaReview(this.dataControlSE.currentResult, this.rolesSE.isAdmin)) return QA_REVIEW_LOCK_REASON;
     if (this.rolesSE.platformIsClosed) return 'The reporting phase is closed, so this result can only be viewed.';
     const initiativeId = this.dataControlSE.currentResult?.initiative_id;
     if (initiativeId != null && this.rolesSE.validateInitiative?.(initiativeId) === false && !this.rolesSE.isAdmin) {
@@ -275,8 +275,9 @@ export class SectionBottomBarComponent implements AfterViewInit, OnDestroy {
   }
 
   get canSave(): boolean {
-    // The QA review lock wins over the `editable` escape hatch: nobody saves while QA holds it.
-    if (isResultLockedByQaReview(this.dataControlSE.currentResult)) return false;
+    // The QA review lock wins over the `editable` escape hatch: nobody saves while QA holds it, except a
+    // global admin (PAU-R-4 / DD-7).
+    if (isResultLockedByQaReview(this.dataControlSE.currentResult, this.rolesSE.isAdmin)) return false;
     return !this.rolesSE.readOnly || this.editable;
   }
 

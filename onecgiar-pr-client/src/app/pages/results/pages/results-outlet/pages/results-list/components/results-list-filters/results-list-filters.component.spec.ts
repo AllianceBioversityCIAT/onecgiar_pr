@@ -230,6 +230,24 @@ describe('ResultsListFiltersComponent', () => {
       expect(mockResultsListFilterService.requestedPhaseId()).toBeNull();
     });
 
+    it('keeps a phase chosen before leaving the page instead of the portfolio default (ITSM-1529)', () => {
+      mockResultsListFilterService.selectedPhases.set([{ id: 102 }]);
+
+      component.getData();
+
+      const selected = mockResultsListFilterService.selectedPhases();
+      expect(selected.map(p => p.id)).toEqual([102]);
+      expect(selected[0]).toBe(mockResultsListFilterService.phasesOptions().find(p => p.id === 102));
+    });
+
+    it('drops a previous phase that no longer exists and falls back to the portfolio default', () => {
+      mockResultsListFilterService.selectedPhases.set([{ id: 999 }]);
+
+      component.getData();
+
+      expect(mockResultsListFilterService.selectedPhases().map(p => p.id)).toEqual([101]);
+    });
+
     it('an unknown requested phase falls back to the portfolio default', () => {
       mockResultsListFilterService.requestedPhaseId.set(999);
 

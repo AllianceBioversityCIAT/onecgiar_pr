@@ -1694,7 +1694,18 @@ export class ShareResultRequestService {
         where: { share_result_request_id: rr.share_result_request_id },
       });
 
-      if (loadedRequest?.request_type === RequestTypeEnum.PRIMARY) {
+      // @akili-spec bugfix/contribution-decision-authorization (CDA-R-5, design §2 step 3): an id
+      // that matches no row is a 404 — before the primary dispatch, so nothing below dereferences
+      // a null row.
+      if (!loadedRequest) {
+        return this.refuseContributionDecision(
+          'not_found',
+          rr.share_result_request_id,
+          user.id,
+        );
+      }
+
+      if (loadedRequest.request_type === RequestTypeEnum.PRIMARY) {
         return this.dispatchPrimaryDecision(
           loadedRequest,
           request_status_id,
@@ -1703,7 +1714,28 @@ export class ShareResultRequestService {
         );
       }
 
-      await this.updateShareResultRequest(rr, user, request_status_id);
+      const refusal = await this.guardContributionDecision(
+        loadedRequest,
+        request_status_id,
+        user,
+      );
+      if (refusal) {
+        return refusal;
+      }
+
+      const decisionWon = await this.updateShareResultRequest(
+        loadedRequest,
+        user,
+        request_status_id,
+      );
+      if (!decisionWon) {
+        // Lost the race (CDA-R-6): another decision already left `pending`. No approval, no notification.
+        return this.refuseContributionDecision(
+          'conflict',
+          loadedRequest.share_result_request_id,
+          user.id,
+        );
+      }
 
       const findShare = await this._shareResultRequestRepository.findOne({
         where: { share_result_request_id: rr.share_result_request_id },
@@ -2004,18 +2036,150 @@ export class ShareResultRequestService {
     };
   }
 
+  /**
+   * @akili-spec bugfix/contribution-decision-authorization (CDA-R-6, CDA-DD-3)
+   * Conditional write: the row is updated only while it is still pending (`request_status_id = 1`)
+   * and active, in ONE statement, so two concurrent decisions cannot both win. Resolves `true`
+   * when this call made the transition, `false` when it matched no row (a decision already landed
+   * between the guard's read and this write) — the caller then answers 409 and skips the approval
+   * side effects and the notification. `affected` is the matched-row count and a match always
+   * changes the status (1 → 2 or 3), so `=== 1` means "this call won".
+   */
   private async updateShareResultRequest(
-    rr: any,
+    row: ShareResultRequest,
     user: TokenDto,
     request_status_id: number,
-  ) {
-    await this._shareResultRequestRepository.update(
-      rr.share_result_request_id,
+  ): Promise<boolean> {
+    const result = await this._shareResultRequestRepository.update(
+      {
+        share_result_request_id: row.share_result_request_id,
+        request_status_id: 1,
+        is_active: true,
+      },
       {
         approved_by: user.id,
         aprovaed_date: new Date(),
         request_status_id: request_status_id,
       },
+    );
+    return result?.affected === 1;
+  }
+
+  /**
+   * @akili-spec bugfix/contribution-decision-authorization (CDA-R-1..R-5, CDA-DD-1, CDA-DD-2)
+   * Server-side gate for a CONTRIBUTION decision, shared by V1 and V2, run before any write.
+   * Returns `null` to proceed, or the ready refusal response. Order (design §5, amended
+   * 2026-12-01; the "exists" check is the caller's 404): value → authorize → pending → result.
+   * Authorizing before the state check keeps a non-member from learning the request's state.
+   * Every input comes from the loaded row and the JWT user; the DTO only contributes the decision value.
+   */
+  private async guardContributionDecision(
+    row: ShareResultRequest,
+    requestStatusId: number,
+    user: TokenDto,
+  ): Promise<{ response: any; message: string; status: HttpStatus } | null> {
+    if (requestStatusId !== 2 && requestStatusId !== 3) {
+      return this.refuseContributionDecision(
+        'invalid_decision',
+        row.share_result_request_id,
+        user.id,
+      );
+    }
+
+    if (!(await this.canDecideContributionRequest(row, user.id))) {
+      return this.refuseContributionDecision(
+        'forbidden',
+        row.share_result_request_id,
+        user.id,
+      );
+    }
+
+    if (row.request_status_id !== 1 || !row.is_active) {
+      return this.refuseContributionDecision(
+        'conflict',
+        row.share_result_request_id,
+        user.id,
+      );
+    }
+
+    // CDA-R-5 / CDA-DD-4: the stored row's own result, not the DTO's (that check stays as is).
+    const ownResult = await this._resultRepository.findOne({
+      where: { id: row.result_id, is_active: true },
+    });
+    if (!ownResult) {
+      this.logContributionRefusal(
+        'not_found',
+        row.share_result_request_id,
+        user.id,
+      );
+      return {
+        response: {},
+        message: 'The result was not found',
+        status: HttpStatus.BAD_REQUEST,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * CDA-R-1 / CDA-R-2 / CDA-DD-2: a platform admin, or an active member of the DECIDING initiative
+   * — the one the Received list shows the request to (`shared_inititiative_id` when
+   * `!is_map_to_toc`, `owner_initiative_id` when `is_map_to_toc`; see `getReceivedResultRequest`).
+   * A NULL deciding id leaves admins only. Admin check first: cheap, and it short-circuits.
+   */
+  private async canDecideContributionRequest(
+    row: ShareResultRequest,
+    userId: number,
+  ): Promise<boolean> {
+    if (await this._roleByUserRepository.isUserAdmin(userId)) {
+      return true;
+    }
+
+    const decidingInitiativeId = !row.is_map_to_toc
+      ? row.shared_inititiative_id
+      : row.owner_initiative_id;
+    if (decidingInitiativeId === null || decidingInitiativeId === undefined) {
+      return false;
+    }
+
+    return !!(await this._roleByUserRepository.hasActiveRoleOnInitiative(
+      userId,
+      decidingInitiativeId,
+    ));
+  }
+
+  /**
+   * Logs a refused contribution decision and builds its response. The 403/404/409 texts are the
+   * strings the primary branch already returns (`mapPrimaryDecisionOutcomeToResponse`), reused
+   * rather than copied so the two branches cannot drift (CDA-R-7).
+   */
+  private refuseContributionDecision(
+    reason: 'invalid_decision' | 'forbidden' | 'conflict' | 'not_found',
+    requestId: number,
+    userId: number,
+  ): { response: any; message: string; status: HttpStatus } {
+    this.logContributionRefusal(reason, requestId, userId);
+
+    if (reason === 'invalid_decision') {
+      return {
+        response: {},
+        message: 'A contribution request can only be accepted or declined',
+        status: HttpStatus.BAD_REQUEST,
+      };
+    }
+
+    return this.mapPrimaryDecisionOutcomeToResponse({ ok: false, reason });
+  }
+
+  /** Design §9: the reason, the request id and the user id — never the DTO, the token or names. */
+  private logContributionRefusal(
+    reason: 'invalid_decision' | 'forbidden' | 'conflict' | 'not_found',
+    requestId: number,
+    userId: number,
+  ): void {
+    this._logger.warn(
+      `Contribution decision refused (${reason}): request ${requestId}, user ${userId}`,
     );
   }
 
@@ -2280,7 +2444,16 @@ export class ShareResultRequestService {
         where: { share_result_request_id: rr.share_result_request_id },
       });
 
-      if (loadedRequestV2?.request_type === RequestTypeEnum.PRIMARY) {
+      // @akili-spec bugfix/contribution-decision-authorization (CDA-R-5, CDA-R-7): same 404 as V1.
+      if (!loadedRequestV2) {
+        return this.refuseContributionDecision(
+          'not_found',
+          rr.share_result_request_id,
+          user.id,
+        );
+      }
+
+      if (loadedRequestV2.request_type === RequestTypeEnum.PRIMARY) {
         return this.dispatchPrimaryDecision(
           loadedRequestV2,
           request_status_id,
@@ -2289,7 +2462,28 @@ export class ShareResultRequestService {
         );
       }
 
-      await this.updateShareResultRequestV2(rr, user, request_status_id);
+      // Same guard and conditional write as V1 (CDA-DD-1: one shared guard, V1/V2 parity by construction).
+      const refusal = await this.guardContributionDecision(
+        loadedRequestV2,
+        request_status_id,
+        user,
+      );
+      if (refusal) {
+        return refusal;
+      }
+
+      const decisionWon = await this.updateShareResultRequestV2(
+        loadedRequestV2,
+        user,
+        request_status_id,
+      );
+      if (!decisionWon) {
+        return this.refuseContributionDecision(
+          'conflict',
+          loadedRequestV2.share_result_request_id,
+          user.id,
+        );
+      }
 
       const findShare = await this._shareResultRequestRepository.findOne({
         where: { share_result_request_id: rr.share_result_request_id },
@@ -2329,12 +2523,12 @@ export class ShareResultRequestService {
    * Can be modified independently from V1
    */
   private async updateShareResultRequestV2(
-    rr: any,
+    row: ShareResultRequest,
     user: TokenDto,
     request_status_id: number,
-  ) {
+  ): Promise<boolean> {
     // Currently same as V1, but can be modified independently
-    await this.updateShareResultRequest(rr, user, request_status_id);
+    return this.updateShareResultRequest(row, user, request_status_id);
   }
 
   /**

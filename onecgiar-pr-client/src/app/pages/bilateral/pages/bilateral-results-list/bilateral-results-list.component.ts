@@ -4,6 +4,7 @@ import {
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   HostListener,
   inject,
   OnDestroy,
@@ -15,7 +16,10 @@ import {
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, ParamMap, Params, Router } from '@angular/router';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { combineLatest, filter, take, map, distinctUntilChanged, forkJoin, switchMap } from 'rxjs';
+import { combineLatest, filter, take, map, distinctUntilChanged, forkJoin, switchMap, firstValueFrom } from 'rxjs';
+import { saveAs } from 'file-saver';
+import { buildMdsWorkbook } from './mds-export/mds-workbook';
+import { MDS_FIELD_CATALOG } from './mds-export/mds-field-catalog';
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { FormsModule } from '@angular/forms';
 import { PrFilterMultiselectModule } from '../../../../shared/components/pr-filter-multiselect/pr-filter-multiselect.module';
@@ -397,6 +401,14 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
     return this.selectedPhases()[0] ?? null;
   });
 
+  // Export menu (CME-T-4): List (CSV) + MDS (Excel)
+  /** Hard cap shared with the server (`resultIds` 1..5000). */
+  static readonly MDS_EXPORT_MAX = 5000;
+  readonly exportMenuOpen = signal(false);
+  readonly mdsExporting = signal(false);
+  @ViewChild('exportMenuButton') private exportMenuButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild('exportMenu') private exportMenu?: ElementRef<HTMLElement>;
+
   // Row menu
   readonly openMenuKey = signal<string | null>(null);
 
@@ -630,6 +642,16 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
    * predicate and the table-reset effect depend on flat rows).
    */
   readonly groupedResults = computed(() => groupCenterResults(this.filteredResults()));
+
+  /** Why MDS (Excel) is disabled; `null` when it can run. Counts the flat rows the export sends, not groups. */
+  readonly mdsDisabledReason = computed<string | null>(() => {
+    const count = this.filteredResults().length;
+    if (count === 0) return 'There are no results to export';
+    if (count > BilateralResultsListComponent.MDS_EXPORT_MAX) {
+      return 'Too many results to export (maximum 5,000). Narrow the filters';
+    }
+    return null;
+  });
 
   /** "Showing N of M" counts result groups, not versions (`CRK-R-1`). */
   readonly totalCount = computed(() => this.groupedResults().length);
@@ -1206,6 +1228,7 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
   @HostListener('document:click', ['$event'])
   onDocumentClick(event?: MouseEvent): void {
     if (this.openMenuKey()) this.openMenuKey.set(null);
+    if (this.exportMenuOpen()) this.exportMenuOpen.set(false);
     if (this.columnsOpen()) this.columnsOpen.set(false);
 
     const target = event?.target as HTMLElement | null;
@@ -1215,6 +1238,7 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.exportMenuOpen()) this.closeExportMenu(true);
     if (this.openMenuKey()) this.openMenuKey.set(null);
     if (this.filterPopoverOpen()) this.filterPopoverOpen.set(false);
   }
@@ -1323,6 +1347,7 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
   toggleColumnsPanel(event?: Event): void {
     event?.stopPropagation();
     this.closeRowMenu();
+    this.exportMenuOpen.set(false);
     this.filterPopoverOpen.set(false);
     this.columnsOpen.update(v => !v);
   }
@@ -1426,6 +1451,122 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
       document.removeEventListener('click', this.resizeClickGuard, true);
       this.resizeClickGuard = null;
     }
+  }
+
+  /** Export menu: opens on click/ArrowDown, first enabled item takes focus. */
+  toggleExportMenu(event?: Event, forceOpen = false): void {
+    event?.stopPropagation();
+    this.closeRowMenu();
+    this.columnsOpen.set(false);
+    this.filterPopoverOpen.set(false);
+    const open = forceOpen || !this.exportMenuOpen();
+    this.exportMenuOpen.set(open);
+    if (open) setTimeout(() => this.exportMenuItems()[0]?.focus());
+  }
+
+  /** `returnFocus`: hand focus back to the Export button (Escape, item pick). */
+  closeExportMenu(returnFocus = false): void {
+    this.exportMenuOpen.set(false);
+    if (returnFocus) this.exportMenuButton?.nativeElement.focus();
+  }
+
+  onExportMenuKeydown(event: KeyboardEvent): void {
+    const items = this.exportMenuItems();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        items[(index + 1) % items.length]?.focus();
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        items[index <= 0 ? items.length - 1 : index - 1]?.focus();
+        break;
+      case 'Home':
+        event.preventDefault();
+        items[0]?.focus();
+        break;
+      case 'End':
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+        break;
+      case 'Tab':
+        this.closeExportMenu();
+        break;
+    }
+  }
+
+  private exportMenuItems(): HTMLElement[] {
+    const root = this.exportMenu?.nativeElement;
+    if (!root) return [];
+    return Array.from(root.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+  }
+
+  /** CSV item: the unchanged `exportCsv()`, then the menu closes. */
+  exportCsvFromMenu(): void {
+    this.closeExportMenu(true);
+    this.exportCsv();
+  }
+
+  /**
+   * CME-T-4 — MDS workbook for exactly the rows the list shows (flat `filteredResults()`), across every
+   * selected phase, built client-side from the server rows (CME-R-2, CME-R-7).
+   */
+  async exportMds(): Promise<void> {
+    this.closeExportMenu(true);
+    if (this.mdsExporting() || this.mdsDisabledReason()) return;
+
+    const resultIds = [...new Set(this.filteredResults().map(r => r.id))];
+    const scope = this.fetchScope();
+    this.mdsExporting.set(true);
+    try {
+      const res = await firstValueFrom(
+        this.bilateralApiService.POST_bilateralCenterMdsExport({
+          centerId: (this.ctx.centerId() ?? this.ctx.centerAcronym()) as string,
+          versionIds: [...this.selectedPhaseIds()],
+          ...(scope ? { scope } : {}),
+          resultIds,
+        }),
+      );
+      const payload = res?.response;
+      const workbook = await buildMdsWorkbook(payload?.rows ?? [], MDS_FIELD_CATALOG);
+      const buffer = await workbook.xlsx.writeBuffer();
+      saveAs(
+        new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+        this.mdsFileName(),
+      );
+      const excluded = Number(payload?.excludedCount ?? 0);
+      if (excluded > 0) {
+        this.toastSE.add({
+          key: 'globalUserNotification',
+          severity: 'info',
+          summary: `${excluded} ${excluded === 1 ? 'result' : 'results'} changed since the list loaded and ${excluded === 1 ? 'was' : 'were'} left out`,
+        });
+      }
+    } catch {
+      this.toastSE.add({
+        key: 'globalUserNotification',
+        severity: 'error',
+        summary: 'The MDS export could not be generated. Please try again',
+      });
+    } finally {
+      this.mdsExporting.set(false);
+    }
+  }
+
+  /** `bilateral-mds-<CENTER>-<PHASE|multi-phase>-<YYYY-MM-DD>.xlsx` — plain phase name (P-17), not the list's concatenated one. */
+  private mdsFileName(): string {
+    const phases = this.selectedPhases();
+    const phase = phases.length === 1 ? phases[0] : null;
+    const phaseLabel =
+      phases.length === 1
+        ? (phase?.phase_name ?? (phase?.phase_year ? `Reporting ${phase.phase_year}` : 'phase'))
+        : 'multi-phase';
+    const safe = (v: string) => v.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    return `bilateral-mds-${safe(this.ctx.centerAcronym() || 'center')}-${safe(phaseLabel)}-${date}.xlsx`;
   }
 
   /** Immediate client-side CSV of the currently filtered rows and visible columns. */

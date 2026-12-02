@@ -1,6 +1,6 @@
 # result-detail
 
-**Verified:** 2026-11-25 · fix/result-detail-required-counter (P2-4123): la barra no pinta números intermedios al llegar a una sección (`feedbackLoading` + `feedbackReady`); prior: 2026-10-19 · JuanGuzman-io/investigate-p2-3969-chrome · `bugfix/result-detail-not-found-navigation` (P2-3969): chips de fase por módulo y redirect de tipo 10 a IPSR; prior: 2026-09-25 · bugfix/p2-3542-section-bar-toc-tabs · b0d320f5d · `fieldFeedbackList` pliega gaps de secciones fuera de pantalla (P2-3542); prior: 2026-09-16 · performance-refactor · 01891aebd · reserva de 88px bajo la barra y pliegue suspendido con un dropdown abierto; prior: 2026-09-11 · branch qa-development-2026-ss · changes/unsaved-changes-alert `UCA-T-12` (new "Unsaved-changes guard" section documenting `CanComponentDeactivate`, the routing-node fix, and the recurring child-mutation bug class); prior: 2026-09-11 · branch performance-refactor · 624d4a017 (P2-3659: `Next` guarda antes de navegar); prior: 2026-09-04 · qa-development-2026 · 2b7232fff (adds the one-line pointer to the shared `pr-viewport-page` mixin, spec `changes/sp-shell-app-viewport` SAV-T-6; no code change); prior: 2026-09-03 · 6963df5af
+**Verified:** 2026-11-30 · feat/ppu-admin-unsubmit-in-qa · 7ce8bee28 (PAU-T-4): `canSave` / `viewOnlyReason` del bottom bar pasan `rolesSE.isAdmin` a `isResultLockedByQaReview` (el admin global no queda bloqueado por QA); prior: 2026-11-25 · fix/result-detail-required-counter (P2-4123): la barra no pinta números intermedios al llegar a una sección (`feedbackLoading` + `feedbackReady`); prior: 2026-10-19 · JuanGuzman-io/investigate-p2-3969-chrome · `bugfix/result-detail-not-found-navigation` (P2-3969): chips de fase por módulo y redirect de tipo 10 a IPSR; prior: 2026-09-25 · bugfix/p2-3542-section-bar-toc-tabs · b0d320f5d · `fieldFeedbackList` pliega gaps de secciones fuera de pantalla (P2-3542); prior: 2026-09-16 · performance-refactor · 01891aebd · reserva de 88px bajo la barra y pliegue suspendido con un dropdown abierto; prior: 2026-09-11 · branch qa-development-2026-ss · changes/unsaved-changes-alert `UCA-T-12` (new "Unsaved-changes guard" section documenting `CanComponentDeactivate`, the routing-node fix, and the recurring child-mutation bug class); prior: 2026-09-11 · branch performance-refactor · 624d4a017 (P2-3659: `Next` guarda antes de navegar); prior: 2026-09-04 · qa-development-2026 · 2b7232fff (adds the one-line pointer to the shared `pr-viewport-page` mixin, spec `changes/sp-shell-app-viewport` SAV-T-6; no code change); prior: 2026-09-03 · 6963df5af
 
 ## Qué es
 
@@ -188,6 +188,9 @@ Cada sección `rd-*` implementa `CanComponentDeactivate` (`shared/guards/unsaved
   el diálogo Save/Discard (`shared/components/unsaved-changes-dialog/`, sobre `hlm-dialog` — nunca
   `app-pr-dialog`, que no tiene focus trap). `[appBeforeUnloadWarning]` (directiva compartida) cubre
   el cierre/refresh de pestaña.
+- `canSave` y `viewOnlyReason()` (bottom bar) llaman `isResultLockedByQaReview(result, rolesSE.isAdmin)`:
+  con el resultado In QA, el bloqueo aplica a todos MENOS al admin global (PAU-R-4 / DD-7). Si falta
+  el flag, el util responde "bloqueado" (falla cerrado). El flag es sólo UI: decide el servidor.
 - ⚠️ **Bug recurrente en TODA esta implementación (5+ ocurrencias, secciones distintas): un hijo
   renderizado por la sección muta el objeto trackeado DESPUÉS del snapshot de carga** (p. ej.
   `app-sub-geoscope` en `rd-geographic-location`, `CPMultipleWPsComponent`/`CPNormalSelectorComponent`

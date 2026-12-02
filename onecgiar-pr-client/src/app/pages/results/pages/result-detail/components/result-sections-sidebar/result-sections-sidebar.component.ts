@@ -3,6 +3,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { PrTooltipDirectiveModule } from '../../../../../../shared/directives/pr-tooltip-directive.module';
 import { isMyResultsTab, isProgrammeResultsTab, SmartNavigationService, splitNavUrl } from '../../../../../../shared/services/smart-navigation.service';
 import { FieldsManagerService } from '../../../../../../shared/services/fields-manager.service';
+import { RESULT_SECTIONS_COPY } from '../../../../../../internationalization/result-sections.copy';
 import { ResultSectionsService, ROLE_CANNOT_SUBMIT_NOTICE } from './result-sections.service';
 import { CopyButtonComponent } from '../../../../../../shared/components/copy-button/copy-button.component';
 import { GreenChecksService } from '../../../../../../shared/services/global/green-checks.service';
@@ -82,6 +83,9 @@ export class ResultSectionsSidebarComponent {
   /** Copy for the role notice that stands in for Submit (P2-3691). Held here so the template
    *  binds a constant instead of repeating the sentence. */
   readonly roleCannotSubmitNotice = ROLE_CANNOT_SUBMIT_NOTICE;
+
+  /** Admin-only notice for a result In QA (PAU-R-4 / DD-9). */
+  readonly adminQaNotice = RESULT_SECTIONS_COPY.adminQaNotice;
 
   /** Pending marker. Held here, not in the template: an arbitrary-value class cannot go inside
    *  a `[class.…]` binding — the brackets break Angular's template parser. */

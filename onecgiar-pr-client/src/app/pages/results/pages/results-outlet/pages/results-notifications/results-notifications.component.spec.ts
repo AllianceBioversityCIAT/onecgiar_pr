@@ -62,6 +62,8 @@ describe('ResultsNotificationsComponent', () => {
       filteredInitiatives: [],
       entityLabel: 'Entity',
       phaseFilter: null,
+      lastActiveTab: 'all',
+      lastActiveSource: 'received',
       initiativeIdFilter: null,
       searchFilter: null,
       centerIdsFilter: [],
@@ -1652,8 +1654,30 @@ describe('ResultsNotificationsComponent', () => {
       expect(resultsNotificationsServiceMock.phaseFilter).toBe('30');
       expect(resultsNotificationsServiceMock.initiativeIdFilter).toBe('5');
       expect(resultsNotificationsServiceMock.searchFilter).toBe('abc');
+      // ITSM-1529: filters persist across visits now, so a bell link (init/search) starts clean.
+      expect(resultsNotificationsServiceMock.resetFilters).toHaveBeenCalled();
+      expect(component.activeSource()).toBe('received');
+    });
+
+    it('ITSM-1529: leaving keeps the filters and remembers the toggle/tab; coming back restores them', () => {
+      component.activeSource.set('sent');
+      component.activeTab.set('decision');
+      resultsNotificationsServiceMock.resetFilters.mockClear();
+
+      component.ngOnDestroy();
+
+      expect(resultsNotificationsServiceMock.resetFilters).not.toHaveBeenCalled();
+      expect(resultsNotificationsServiceMock.lastActiveSource).toBe('sent');
+      expect(resultsNotificationsServiceMock.lastActiveTab).toBe('decision');
+
+      component.activeSource.set('received');
+      component.activeTab.set('all');
+      activatedRouteMock.snapshot.queryParams = {};
+      component.ngOnInit();
+
       expect(resultsNotificationsServiceMock.resetFilters).not.toHaveBeenCalled();
       expect(component.activeSource()).toBe('sent');
+      expect(component.activeTab()).toBe('decision');
     });
 
     it('autoActionConsumed -> router.navigate clears request/action with replaceUrl, and no row keeps autoAction', () => {

@@ -170,6 +170,7 @@ export class ResultsNotificationsComponent implements OnInit, OnDestroy {
 
   setActiveTab(tab: NotifDecisionTab): void {
     this.activeTab.set(tab);
+    this.resultsNotificationsSE.lastActiveTab = tab;
   }
 
   /**
@@ -189,6 +190,7 @@ export class ResultsNotificationsComponent implements OnInit, OnDestroy {
    */
   setActiveSource(source: NotifSourceView): void {
     this.activeSource.set(source);
+    this.resultsNotificationsSE.lastActiveSource = source;
     // DSP-T-6 / DSP-R-3: a Received<->Sent switch must close any open detail panel regardless of
     // which row key owns it — `closeAll()` (not `close(key)`) is the unconditional form for exactly
     // this page-level event (design.md §2.2 step 6 / §6.2).
@@ -435,6 +437,10 @@ export class ResultsNotificationsComponent implements OnInit, OnDestroy {
       this.resultsNotificationsSE.loadInbox();
     });
     this.shareRequestModalSE.inNotifications = true;
+    // ITSM-1529: come back to the same Received/Sent view and tab the user left (a bell hand-off in
+    // `setQueryParams()` below still overrides them).
+    this.activeSource.set(this.resultsNotificationsSE.lastActiveSource);
+    this.activeTab.set(this.resultsNotificationsSE.lastActiveTab);
     this.setQueryParams();
     // BELL-T-5 attempt 2 (BELL-T-6 D-1): a bell hand-off while this page is ALREADY open only changes the
     // query params on the same route, so `setQueryParams()` (init-time snapshot) never sees it. `skip(1)`
@@ -444,8 +450,12 @@ export class ResultsNotificationsComponent implements OnInit, OnDestroy {
     this.api.dataControlSE.getCurrentIPSRPhase().subscribe();
   }
 
+  /** ITSM-1529: filters are kept on purpose (they live in the root service), so opening a result and
+   * coming back lands on the same filtered list. Only the toggle/tab, which are component signals,
+   * need saving. */
   ngOnDestroy() {
-    this.resultsNotificationsSE.resetFilters();
+    this.resultsNotificationsSE.lastActiveSource = this.activeSource();
+    this.resultsNotificationsSE.lastActiveTab = this.activeTab();
   }
 
   setQueryParams() {
@@ -460,6 +470,15 @@ export class ResultsNotificationsComponent implements OnInit, OnDestroy {
     if (request && (action === 'accept' || action === 'decline')) {
       this.armBellHandoff(String(request), action);
       return;
+    }
+
+    // ITSM-1529: filters now persist across visits, so a bell link (`init`/`search`) starts from a clean
+    // slate — otherwise a facet left from an earlier visit could hide the notification it points to.
+    const { init, search } = this.activatedRoute.snapshot.queryParams;
+    if (init || search) {
+      this.resultsNotificationsSE.resetFilters();
+      this.activeSource.set('received');
+      this.activeTab.set('all');
     }
 
     if (this.activatedRoute.snapshot.queryParams['init']) {

@@ -1250,6 +1250,72 @@ describe('ResultRepository — getResultById binds the id (P2-3498)', () => {
 });
 
 /**
+ * PAU-R-1 / PAU-NFR-2 / DD-4 — two unsubmit writes. The guarded one (QIN-R-6) is unchanged; the
+ * admin one has the same SET and no QA predicate. Neither may ever write `in_qa`.
+ */
+describe('ResultRepository — unsubmit writes (PAU-DD-4)', () => {
+  let repo: ResultRepository;
+  let queryMock: jest.Mock;
+
+  const mockDataSource = {
+    createEntityManager: jest.fn(() => ({}) as any),
+  } as unknown as DataSource;
+
+  const normalize = (sql: string) => sql.replace(/\s+/g, ' ').trim();
+
+  beforeEach(() => {
+    repo = new ResultRepository(mockDataSource, {} as any);
+    queryMock = jest.fn().mockResolvedValue({ affectedRows: 1 });
+    (repo as any).query = queryMock;
+  });
+
+  describe('unsubmitAsAdmin', () => {
+    it('sets status = 0, status_id = 1 by id only: no in_qa and no version predicate anywhere', async () => {
+      await repo.unsubmitAsAdmin(321);
+
+      const [sql, params] = queryMock.mock.calls[0];
+      expect(normalize(sql)).toBe(
+        'UPDATE `result` r SET r.status = 0, r.status_id = 1 WHERE r.id = ?',
+      );
+      expect(sql).not.toMatch(/in_qa/i);
+      expect(params).toEqual([321]);
+    });
+
+    it('returns the matched row count as a number', async () => {
+      queryMock.mockResolvedValueOnce({ affectedRows: '1' });
+      await expect(repo.unsubmitAsAdmin(321)).resolves.toBe(1);
+
+      queryMock.mockResolvedValueOnce(undefined);
+      await expect(repo.unsubmitAsAdmin(321)).resolves.toBe(0);
+    });
+  });
+
+  describe('unsubmitUnlessUnderQaReview (unchanged, QIN-R-6)', () => {
+    it('keeps its statement byte for byte', async () => {
+      await repo.unsubmitUnlessUnderQaReview(321);
+
+      const [sql, params] = queryMock.mock.calls[0];
+      expect(sql).toBe(`
+      UPDATE \`result\` r
+      JOIN \`version\` v ON v.id = r.version_id
+      SET r.status = 0, r.status_id = 1
+      WHERE r.id = ? AND NOT (r.in_qa = 1 AND v.status = 1)
+    `);
+      expect(params).toEqual([321]);
+    });
+
+    it('never writes in_qa: it only reads it in the WHERE guard', async () => {
+      await repo.unsubmitUnlessUnderQaReview(321);
+
+      const set = /SET (.+?) WHERE/i.exec(
+        normalize(queryMock.mock.calls[0][0]),
+      );
+      expect(set?.[1]).toBe('r.status = 0, r.status_id = 1');
+    });
+  });
+});
+
+/**
  * P2-3527 — the similar-results list of the result creator is served from MySQL again (the Elastic
  * host stopped resolving). Uncapped, `title like '%a%'` answered with ~10 360 rows / 8 MB and the
  * UI fires the search while the user types, so the cap and the relevance order are the contract.
