@@ -57,6 +57,7 @@
 
 ### CME-T-2 — Authorized MDS export endpoint with per-version row scoping
 
+- **Status:** [x] PASS on attempt 1, 2026-12-02 (see `execution.md`)
 - **Type:** server
 - **Description:** adds the DTO, the service and the controller route.
   - **DTO:** `centerId`; `versionIds` (1..10); `scope?` (`'bilateral'`); `resultIds` (1..5000, ints). `includeProjectTagging` is rejected.
@@ -93,10 +94,10 @@
     - `results.controller.ts` (route added; existing routes untouched)
     - `results.controller.spec.ts`, if it enumerates routes: one grep for the controller's route list, in the T-2 execution notes
 - **Definition of done:**
-  - [ ] Cases (a)–(g) green; mutations (d) and (e) observed red, then reverted
-  - [ ] Swagger summary on the new route (centerId documented as a **code or acronym**)
-  - [ ] `npm run build` and server `npm test` green
-  - [ ] Commit: `✨ feat(bilateral-mds-export) [ITSM-1317]: add the authorized MDS export endpoint scoped per phase [SPEC:bilateral/center-mds-export]`
+  - [x] Cases (a)–(g) green; mutations (d) and (e) observed red, then reverted
+  - [x] Swagger summary on the new route (centerId documented as a **code or acronym**)
+  - [x] `npm run build` and server `npm test` green (CME suites green; 21 boot-crash suites + qa-catalog snapshot fail identically on a branch without CME code, Node 26 — see `execution.md`)
+  - [x] Commit: `✨ feat(bilateral-mds-export) [ITSM-1317]: add the authorized MDS export endpoint scoped per phase [SPEC:bilateral/center-mds-export]`
 
 ### CME-T-3 — MDS field catalog and workbook builder (client)
 

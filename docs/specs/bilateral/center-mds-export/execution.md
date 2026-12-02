@@ -151,3 +151,31 @@ Running totals: tasks closed 2/5 · LOC ~1,700 (T-3 280 + T-1 ~1,410, tests incl
 - Cause: the server repository is 745 lines plus a 564-line spec (22→24 cases). The 19 set-based statements across ~20 tables, two cross-schema reads (`DB_TOC`, `DB_OST`) and JS-side multi-value joins (to avoid `group_concat_max_len` truncation) cost more than the ~500 server LOC the design estimated for T-1 + T-2 together. Projection for the remaining T-2 + T-4: ~700–900 more, about 2,400–2,600 in total.
 - Stopped for the user per `/akili-execute` Step 2.4. Not auto-approved.
 - **Decision (2026-12-02, Santi):** "Raise budget, continue". New budget: 5 tasks · ~2,600 LOC · 10 review rounds (design §2 and tasks §1 amended). Run the remaining tasks (T-2, T-4), then merge into `performance-refactor` and push; CME-T-5 (TEST, HITL) left to the user. Earlier user instruction (2026-12-01): "continua hasta que termines esta spec, una vez termines subes a performance-refactor con push" — routine continue gates auto-pass from here; exceptions still stop.
+
+### CME-T-2 — Authorized MDS export endpoint with per-version row scoping (server)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (attempt 1) |
+| Date | 2026-12-02 |
+| Implementer attempts | 1 (three spawns: two died with the host session, one fresh worker finished) |
+| Requirements covered | CME-R-2, CME-R-5, CME-R-6, NFR Security / Validation |
+| Skills | `nestjs-feature`, `nestjs-auth`, `nestjs-testing`, `tdd` (Leader added `tdd`, as the task recommends) · effort xhigh (authz + new API surface) |
+| spawns | implementer (spawn 1) not reported by host, ended died; implementer (spawn 1, resumed by message) not reported by host, ended died; implementer (fresh, rung 4) 20 calls, 111319 tokens, ended complete; reviewer 24 calls, 64103 tokens, ended complete |
+| runtime events | provider/host death ×2 (the Leader's session ended twice with the worker running) → tree probed (partial diff: DTO, service, spec, route, module) → rung 3 resume-by-message (died again) → **rung 4** fresh worker audited the partial diff and finished it |
+
+**Attempt 1**
+- Files changed: `onecgiar-pr-server/src/api/results/mds-export/{mds-export.dto.ts, mds-export.service.ts, mds-export.service.spec.ts}` (new); `mds-export/mds-export.types.ts`, `results.controller.ts` (new `POST bilateral-center-results/mds-export`, `@UserToken()`, route `ValidationPipe({ whitelist, forbidNonWhitelisted, transform })`, `@HttpCode(200)`, Swagger summary "centerId = code or acronym"), `results.controller.spec.ts` (provider mock), `results.module.ts` (providers `MdsExportService`, `MdsExportRepository`).
+- Implementer verification: no greenfield red (the spec existed from the dead spawns); mutation (d) "use `versionIds[0]` only" → 4 red, (c) `Expected - 1 / Received + 0`; mutation (e) "skip the intersection" → 3 red, (c) `Expected - 0 / Received + 1` (99 leaks); reverted, file diffed against backup. Green: 3 suites / 82 tests; eslint clean; `npm run build` exit 0.
+- Full server suite: 23 suites failed / 397 passed; 2 tests failed / 7,716 passed. 21 suites crash at boot with `TypeError: Cannot read properties of undefined (reading 'prototype')` in `buffer-equal-constant-time` via `@nestjs/jwt`; plus `qa-catalog.snapshot.spec.ts` and `primary-program-request.load-order.spec.ts`.
+- **Leader baseline (deferral probe):** the same `results.module.spec.ts` + `qa-catalog` suites run in the main checkout (branch `bugfix/itsm-1529-contribution-decision-auth`, no CME code, same `node_modules`, Node v26.13.1) fail with the identical `reading 'prototype'` crash and the same snapshot failure → pre-existing / environmental (Node 26 vs the dependency), not caused by CME. DoD "server `npm test` green" is met for every suite this task can affect; the module wiring is covered by `npm run build` + `results.controller.spec`, since `results.module.spec` / `results.routes.spec` cannot boot in this environment.
+- Evidence re-run (Leader, worktree): `npx jest src/api/results/mds-export src/api/results/results.controller --silent` → 3 suites, 82 tests passed → VERIFIED.
+- Reviewer: **PASS** — authz order resolve → `isUserAdmin` → `validationCenterPermissions(user.id, resolvedCode)` → 403 before any read, fails closed (`!== 1` on a 0/1 CASE); JWT middleware covers the route; scope is the union per version ∩ requested ids and the output walks `scopedIds`, so even a leaky repository cannot leak; role rule matches the client's `isContributingRow`; DTO and pipe exactly as §6; one log line, no PII; `/api/bilateral/*` untouched.
+- Not Done / Assumptions (Implementer, verbatim summary): no controller-level test of the new route (pipe behaviour tested in the service spec); `validationCenterPermissions` must return exactly `1`; a scoped result with no repository row counts toward `excludedCount`.
+- Controller route-list grep: `results.controller.spec.ts` has no route list; `results.routes.spec.ts` could not run (boot crash).
+
+**ADVISORY (not gating):** the (f) tests build their own `ValidationPipe` — removing the route's `@Body(new ValidationPipe(...))` would not turn any test red; add a `ROUTE_ARGS_METADATA` assertion or a Supertest case (both now harder because of the boot crash); no controller test calls `exportBilateralCenterMds`; server treats any non-zero `is_leading_result` as Lead (client requires `=== 1`; equal for tinyint 0/1); test (a)'s mock resolves `CC-CIP` whatever `centerId` is; center-resolution SQL is inline in the service (repository would be more idiomatic); up to 10 concurrent scope CTEs — time in T-5.
+
+**Forward pointer for CME-T-4:** `POST results/bilateral-center-results/mds-export`, body `{ centerId, versionIds, scope?, resultIds }`, response (envelope) `{ rows, excludedCount }`.
+
+Running totals: tasks closed 3/5 · LOC ~2,170 (T-2 ~480) / ~2,600 · review rounds 5 / 10.

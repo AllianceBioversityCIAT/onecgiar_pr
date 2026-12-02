@@ -75,3 +75,17 @@ export interface MdsRepositoryRow {
   source: string | null;
   values: Record<MdsValueKey, MdsValue>;
 }
+
+/** Role of a result in the center's list: `Lead` / `Contributor`, or null (empty cell) when neither applies. */
+export type MdsRole = 'Lead' | 'Contributor' | null;
+
+/** One exported result (design 6): the repository row plus the `role` taken from the list scope. */
+export interface MdsExportRow extends MdsRepositoryRow {
+  role: MdsRole;
+}
+
+export interface MdsExportResponse {
+  rows: MdsExportRow[];
+  /** Requested ids that are not in the center's scope for the requested versions (or no longer exist). */
+  excludedCount: number;
+}
