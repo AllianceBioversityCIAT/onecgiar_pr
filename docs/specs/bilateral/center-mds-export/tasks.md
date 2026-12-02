@@ -99,6 +99,7 @@
 
 ### CME-T-3 — MDS field catalog and workbook builder (client)
 
+- **Status:** [x] PASS on attempt 2, 2026-12-01 (see `execution.md`)
 - **Type:** client
 - **Description:** adds `mds-field-catalog.ts`, the design §8.2 catalog as ordered data, and `mds-workbook.ts`, a pure function `(rows, catalog) → ExcelJS.Workbook` that builds:
   - a Summary sheet
@@ -114,15 +115,15 @@
 - **Review:** `checklist`
 - **Verification:**
   - **Falsifier:**
-    - (a) Rows of Policy change and Innovation development only → sheet names exactly `[Summary, Policy change, Innovation development]`. The mutation "build every type sheet" gives 7 sheets and goes red.
+    - (a) Rows of Policy change and Innovation development only → sheet names exactly `[Summary, Policy change, Innovation development]`. The mutation "build every type sheet" gives 6 sheets (Summary + the 5 type sheets of §8.2; corrected from "7" at execute time, 2026-12-01) and goes red.
     - (b) Each sheet's header row equals the catalog headers for that sheet, compared value by value against a fixture list copied from design §8.2. It is a static list, not derived from the catalog file.
     - (c) A row with `lead_contact_person: null` and `capdev_female: 0` → cell `''` and number `0`. The mutation `value || ''` turns the 0 into `''` and goes red.
   - **Red run:** predicted — greenfield artifact (observed in CME-T-3)
   - **Disqualifier:** if (b) derives its expected headers from the catalog file itself, it is tautological and must be replaced with the static fixture.
   - **Consumers:** none (new files only)
 - **Definition of done:**
-  - [ ] Spec green, with reds quoted; client `npm run build` green
-  - [ ] Commit: `✨ feat(bilateral-mds-export) [ITSM-1317]: add the MDS field catalog and workbook builder [SPEC:bilateral/center-mds-export]`
+  - [x] Spec green, with reds quoted; client `npm run build` green
+  - [x] Commit: `✨ feat(bilateral-mds-export) [ITSM-1317]: add the MDS field catalog and workbook builder [SPEC:bilateral/center-mds-export]`
 
 ### CME-T-4 — Export menu and MDS export wiring on the center list
 
