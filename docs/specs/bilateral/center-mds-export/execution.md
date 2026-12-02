@@ -238,3 +238,22 @@ Then draft the ITSM-1317 reply for Nicoleta.
 - Environment notes: the branch lives in worktree `D:\PRMS\onecgiar_pr-cme` (main checkout switched by GitHub Desktop mid-run); client `node_modules` junction + copied gitignored `environment*.ts`; full server suite has 21 boot-crash suites + the qa-catalog snapshot failing identically without CME code (Node 26.13.1).
 - Pending items: `akili doctor --agents --fix` on `staging` (leader.md / tester.md drift); the user's stashes (`stash@{0}` GitHub Desktop on `bugfix/itsm-1529-…` holds copies of the 4 client `mds-export` files — delete them if popped there; `stash@{1}` the qa-catalog change); follow-ups from design §11 (list endpoint center check bug, `docs/context-ai/mds.md` refresh, PPU access).
 - Delivery: per the user's instruction (2026-12-01/02), the branch is merged into `performance-refactor` and pushed.
+
+### CME-T-3 follow-up — CI fix: mock `exceljs` in the workbook spec (client)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (attempt 1) |
+| Date | 2026-12-02 |
+| Trigger | GitHub Actions `reporting-tool-dev-cicd` (run 46885747903), job "frontend checks", step "Unit tests with coverage" (Node 20) failed on `3c27d244f` and `2f4684832`; green on `28f118ffd` (before CME). Local Node 26.13.1: full client coverage green (714 suites / 15,724 tests); CME specs green under `TZ=UTC`. CI log not available (no `gh`); Node 20 local reproduction not permitted |
+| Hypothesis | `UNVERIFIED`: `mds-workbook.spec.ts` was the only client spec loading the REAL `exceljs` (lazy `import('exceljs')`) with a hand-written `uuid` mock — Node-20 or heap sensitive. Confirmation is the next green CI run |
+| User decision | 2026-12-02: "hazlo ya usa akili" |
+| Skills | `angular-developer` · effort medium |
+| spawns | implementer 14 calls, 111283 tokens, ended partial (assumptions only); reviewer not reported by host, ended complete |
+
+- Files changed: `onecgiar-pr-client/src/app/pages/bilateral/pages/bilateral-results-list/mds-export/mds-workbook.spec.ts` only (+51/−2): `jest.mock('exceljs')` with a minimal fake `Workbook` (`{ __esModule: true, default: { Workbook }, Workbook }`, the `export-tables.service.spec.ts` shape), `uuid` mock dropped; all 5 tests, assertions and the static §8.2 header fixture unchanged. Production code unchanged.
+- Implementer verification: mutation "build every type sheet" → (a) red (1 failed / 4 passed); mutation `|| ''` → (c) red; both reverted (`cmp` clean). Scoped 150/150; lint clean; full `npm run test:coverage -- --ci --silent` exit 0, 714 suites / 15,724 tests (Node 26).
+- Evidence re-run (Leader): scoped 150/150; `git diff --stat` = the spec only → VERIFIED.
+- Reviewer: **PASS** — the fake matches what `mds-workbook.ts` calls (lazy default import, `addWorksheet(name, { views })`, `addRow`, `font`, `getColumn().width`); no assertion trivially true; CME-R-3..5 still covered.
+- ADVISORY: the fake does not enforce real exceljs sheet-name rules (≤ 31 chars, no `[]:*?/\`, unique) — a future catalog rename would only fail at runtime; a one-line assertion over `MDS_SHEET_ORDER` would cover it.
+- Open: CI green on Node 20 is the confirmation. If it stays red, get the step log before the next change.

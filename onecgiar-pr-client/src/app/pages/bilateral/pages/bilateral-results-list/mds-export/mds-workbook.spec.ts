@@ -1,5 +1,54 @@
-// exceljs pulls uuid (ESM-only in the browser build); stub it so the real workbook builder runs under Jest.
-jest.mock('uuid', () => ({ v4: () => 'test-uuid' }));
+// exceljs is mocked with a minimal recording fake (same style as export-tables.service.spec.ts):
+// the real library (and its uuid dependency) is never loaded, so the spec is independent of Node/ESM interop.
+jest.mock('exceljs', () => {
+  class FakeRow {
+    font?: { bold?: boolean };
+    constructor(private readonly cells: unknown[]) {}
+    // exceljs row.values is 1-based: index 0 is empty.
+    get values(): unknown[] {
+      return [undefined, ...this.cells];
+    }
+    getCell(col: number) {
+      return { value: this.cells[col - 1] };
+    }
+  }
+  class FakeWorksheet {
+    rows: FakeRow[] = [];
+    views: unknown[];
+    constructor(
+      public name: string,
+      options?: { views?: unknown[] }
+    ) {
+      this.views = options?.views ?? [];
+    }
+    addRow(cells: unknown[]) {
+      const r = new FakeRow(cells);
+      this.rows.push(r);
+      return r;
+    }
+    getRow(n: number) {
+      return this.rows[n - 1];
+    }
+    getColumn() {
+      return { width: 0 };
+    }
+    get rowCount() {
+      return this.rows.length;
+    }
+  }
+  class FakeWorkbook {
+    worksheets: FakeWorksheet[] = [];
+    addWorksheet(name: string, options?: { views?: unknown[] }) {
+      const ws = new FakeWorksheet(name, options);
+      this.worksheets.push(ws);
+      return ws;
+    }
+    getWorksheet(name: string) {
+      return this.worksheets.find(w => w.name === name);
+    }
+  }
+  return { __esModule: true, default: { Workbook: FakeWorkbook }, Workbook: FakeWorkbook };
+});
 
 import { buildMdsWorkbook } from './mds-workbook';
 import { MDS_FIELD_CATALOG } from './mds-field-catalog';
