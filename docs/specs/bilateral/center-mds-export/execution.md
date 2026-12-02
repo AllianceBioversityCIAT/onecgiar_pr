@@ -179,3 +179,62 @@ Running totals: tasks closed 2/5 · LOC ~1,700 (T-3 280 + T-1 ~1,410, tests incl
 **Forward pointer for CME-T-4:** `POST results/bilateral-center-results/mds-export`, body `{ centerId, versionIds, scope?, resultIds }`, response (envelope) `{ rows, excludedCount }`.
 
 Running totals: tasks closed 3/5 · LOC ~2,170 (T-2 ~480) / ~2,600 · review rounds 5 / 10.
+
+### CME-T-4 — Export menu and MDS export wiring on the center list (client)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (attempt 2) |
+| Date | 2026-12-02 |
+| Implementer attempts | 2 |
+| Requirements covered | CME-R-1, CME-R-2 (client), CME-R-6 (hidden option), CME-R-7, NFR Accessibility |
+| Skills | `angular-developer`, `impeccable-bridge` (menu polish) · effort high (attempt 1) → xhigh (attempt 2) |
+| spawns | implementer (att. 1) not reported by host, ended died; implementer (att. 1, resumed by message) 6 calls, 154100 tokens, ended partial (assumptions only); reviewer (att. 1) 9 calls, 59456 tokens, ended fail; implementer (att. 2, resumed) 4 calls, 160445 tokens, ended partial (assumptions only); reviewer (att. 2, resumed) not reported by host, ended complete |
+| runtime events | host death ×1 (the Leader's session ended with the worker running) → tree probed (partial diff: html +62, ts +143, spec +243, api +8) → **rung 3** resume-by-message recovered the attempt |
+
+**Attempt 1**
+- Files changed: `onecgiar-pr-client/src/app/shared/services/api/bilateral-api.service.ts` (`POST_bilateralCenterMdsExport`), `pages/bilateral/pages/bilateral-results-list/bilateral-results-list.component.{html,ts,spec.ts}`, `bilateral-results-list/CLAUDE.md` (Export menu + `mds-export/` section).
+- Implementer verification: no clean greenfield red (spec and code landed together; the only red was a wrong acronym fixture in two file-name specs); mutation (b) `versionIds: [this.selectedPhaseIds()[0]]` → 1 red `Expected - 1 / Received + 0`; mutation (d) `totalCount()` → 1 red `Expected: true / Received: false`; reverted. Green 3 suites / 179 tests; `ng lint` clean; `npm run build` OK; Cypress `grep -rln "Export CSV\|rc-btn--primary" cypress` → 0 files.
+- Evidence re-run (Leader, worktree): 179/179; spec diff 0 deleted lines (existing `exportCsv` specs unedited) → VERIFIED.
+- Reviewer: **FAIL** — (1) the Export button kept `[disabled]="totalCount() === 0"`, so the 0-row reason "There are no results to export" was unreachable and spec (d) opened the menu in code (CME-R-7 Empty scope, design §8.3); (2) hard-coded colour fallback `text-[var(--pr-text-secondary,#5f5b6b)]` (`docs/ux-ui/design.md` §7).
+- Not Done / Assumptions (Implementer, summarised verbatim): disabled reason shown as a visible second line plus `title` on a `role="none"` wrapper (no `prTooltip`, which adds role/tabindex); menu is an inline absolute `.pr-row-menu`, not a CDK overlay, Tab also closes it; spec mocks `file-saver` and `buildMdsWorkbook` (real download and ExcelJS interop → T-5); file-name acronym sanitised (`Bioversity (Alliance)` → `Bioversity-Alliance`); phase part = plain `phase_name`, fallback "Reporting <year>"; local date.
+
+**Attempt 2**
+- Leader decision (brief): either keep the button disabled and expose the reason by wrapper/`aria-describedby`, or open the menu at 0 rows with CSV still blocked; the CSV path and its specs must not change. The Implementer chose the second.
+- Files changed: Export button no longer `[disabled]`; the List (CSV) item carries `[disabled]="totalCount() === 0"` (same condition, CSV still blocked at 0 rows; `exportCsv()` untouched; the item calls `exportCsvFromMenu()` = close menu + `exportCsv()`); hex fallback removed; advisory-grade items applied: CRK-R-1 JSDoc back above `totalCount`, ArrowUp from index -1 → last item, `aria-busy` + spinning `progress_activity` icon on the Export button while `mdsExporting()`.
+- Implementer verification: reworked spec "(d) a user can open the menu at 0 rows and sees why MDS (Excel) is disabled" (real `exportButton().click()`) red against attempt-1 code `Expected: false / Received: true`, then green; 179/179; lint clean; build OK; spec diff +245 / −0.
+- Evidence re-run (Leader, worktree): 179/179; `#5f5b6b` count 0; spec deletions 0 → VERIFIED.
+- Reviewer: **PASS** — both issues resolved; CSV output, file name, "no new endpoint" and 0-row block equivalent to before (CME-R-1); mutation traces still hold.
+- Copy: "There are no results to export" · "Too many results to export (maximum 5,000). Narrow the filters" · info toast "N results changed since the list loaded and were left out" (singular form for 1) · error toast "The MDS export could not be generated. Please try again".
+
+**ADVISORY (not gating):** at 0 rows both items are disabled and skipped by the arrow keys, so a keyboard / screen-reader user cannot reach the reason text (APG-allowed; `aria-disabled` focusable items or `aria-describedby` on the button would fix it); a user without `canManageW3()` at 0 rows sees one disabled CSV item with no reason; disabled items are skipped, so the ">5,000" reason is not keyboard-reachable either; the item class string is duplicated (Sonar risk); picking MDS closes the menu, the busy state is now on the button. Process: no clean greenfield red before implementation in attempt 1 — the evidence is the two mutation reds plus the attempt-2 red on spec (d).
+
+**Manual checks owed to CME-T-5:** real `.xlsx` download in the browser (ExcelJS interop), keyboard-only use of the menu, menu look at 1440 px and 390 px (design route evidence sentence).
+
+Running totals: tasks closed 4/5 · LOC ~2,630 (T-4 ~459) against ~2,600 (+1 %, within "about"; recorded, not a stop) · review rounds 7 / 10.
+
+### CME-T-5 — Real-data check on TEST (HITL) · pending (user)
+
+Not executed by the Leader: it needs both PRs deployed to TEST and three real accounts (a CIP center user, an admin, another center's user). The task stays `[ ]`. Checklist to run and record here (tasks.md CME-T-5):
+1. Export with one phase, then two phases: Summary row count = list count each time.
+2. One result per type: every cell equals the detail page (watch External partners on KP — role 8, fixed in T-1 attempt 2; geo scopes 3/4 both "Country"; ToC level/result alignment when a mapping has nulls; Innovation use investment duplicates).
+3. Time 3 runs on CIP's full list, target ≤ 15 s for 500 results; report the spread if runs vary > 30 % (watch the correlated `CONVERT … COLLATE` ToC/MELIA sub-selects and up to 10 parallel scope CTEs).
+4. Other center's user: no MDS option; a forced POST gets 403.
+5. Keyboard-only menu use (arrows, Enter, Escape, focus return); note the 0-row reason is not keyboard-reachable (advisory).
+6. CSV unchanged; real `.xlsx` opens in Excel (ExcelJS interop); menu look at 1440 px and 390 px.
+Then draft the ITSM-1317 reply for Nicoleta.
+
+## 3. Summary (2026-12-02)
+
+| Task | Result | Attempts | Commit |
+|---|---|---|---|
+| CME-T-1 column map + batched repository | PASS | 2 | `db61603a0` |
+| CME-T-2 authorized endpoint | PASS | 1 (3 spawns: 2 host deaths, rung 4) | `c22698d4b` |
+| CME-T-3 catalog + workbook | PASS | 2 (att. 2 = relocation only) | `be1146352` |
+| CME-T-4 Export menu + wiring | PASS | 2 | this commit |
+| CME-T-5 TEST real-data check | **pending — user (HITL)** | — | — |
+
+- Budget: ~2,630 LOC (raised budget ~2,600) · 7 / 10 review rounds · 4 / 5 tasks.
+- Environment notes: the branch lives in worktree `D:\PRMS\onecgiar_pr-cme` (main checkout switched by GitHub Desktop mid-run); client `node_modules` junction + copied gitignored `environment*.ts`; full server suite has 21 boot-crash suites + the qa-catalog snapshot failing identically without CME code (Node 26.13.1).
+- Pending items: `akili doctor --agents --fix` on `staging` (leader.md / tester.md drift); the user's stashes (`stash@{0}` GitHub Desktop on `bugfix/itsm-1529-…` holds copies of the 4 client `mds-export` files — delete them if popped there; `stash@{1}` the qa-catalog change); follow-ups from design §11 (list endpoint center check bug, `docs/context-ai/mds.md` refresh, PPU access).
+- Delivery: per the user's instruction (2026-12-01/02), the branch is merged into `performance-refactor` and pushed.

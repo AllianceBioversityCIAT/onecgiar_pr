@@ -129,6 +129,7 @@
 
 ### CME-T-4 — Export menu and MDS export wiring on the center list
 
+- **Status:** [x] PASS on attempt 2, 2026-12-02 (see `execution.md`)
 - **Type:** client
 - **Description:**
   - **API method:** `POST_bilateralCenterMdsExport(body)` in `bilateral-api.service.ts`.
@@ -158,9 +159,9 @@
   - **Disqualifier:** if any existing `exportCsv` spec has to be edited to pass, the CSV path changed, which violates CME-R-1. Stop and report. A presence check of the menu item does not prove it is keyboard-operable; that needs the manual check in T-5.
   - **Consumers:** `bilateral-results-list.component.spec.ts:496, 510, 2181` (`exportCsv`). Cypress: `grep -rln "Export CSV|rc-btn--primary" cypress` → 0 files (design P-12).
 - **Definition of done:**
-  - [ ] Specs (a)–(e) green; client `npm run build` green; lint clean
-  - [ ] New user-facing strings follow the page's existing copy pattern
-  - [ ] Commit: `✨ feat(bilateral) [ITSM-1317]: turn Export into a menu with List CSV and MDS Excel on the center list [SPEC:bilateral/center-mds-export]`
+  - [x] Specs (a)–(e) green; client `npm run build` green; lint clean
+  - [x] New user-facing strings follow the page's existing copy pattern
+  - [x] Commit: `✨ feat(bilateral) [ITSM-1317]: turn Export into a menu with List CSV and MDS Excel on the center list [SPEC:bilateral/center-mds-export]`
 
 ### CME-T-5 — Real-data check on TEST (HITL)
 
