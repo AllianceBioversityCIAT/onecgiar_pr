@@ -34,6 +34,8 @@
           [attr.aria-selected]="activeSource() === 'received'"
           [attr.data-active]="activeSource() === 'received' ? '' : null"
           (click)="setActiveSource('received')"
+          [prTooltip]="copy.sourceToggle.receivedTooltip"
+          prTooltipPosition="bottom"
           class="relative inline-flex h-[30px] cursor-pointer items-center justify-center whitespace-nowrap rounded-[8px] px-[16px] text-[13px] font-semibold text-[var(--pr-color-accents-5)] transition-all duration-150 hover:text-[var(--pr-color-secondary-400)] focus-visible:shadow-[var(--pr-focus-ring)] data-active:bg-[var(--pr-color-white)] data-active:text-[var(--pr-color-secondary-400)] data-active:shadow-[0_1px_3px_rgba(25,21,36,0.08)]">
           {{ copy.sourceToggle.received }}
         </button>
@@ -43,6 +45,8 @@
           [attr.aria-selected]="activeSource() === 'sent'"
           [attr.data-active]="activeSource() === 'sent' ? '' : null"
           (click)="setActiveSource('sent')"
+          [prTooltip]="copy.sourceToggle.sentTooltip"
+          prTooltipPosition="bottom"
           class="relative inline-flex h-[30px] cursor-pointer items-center justify-center whitespace-nowrap rounded-[8px] px-[16px] text-[13px] font-semibold text-[var(--pr-color-accents-5)] transition-all duration-150 hover:text-[var(--pr-color-secondary-400)] focus-visible:shadow-[var(--pr-focus-ring)] data-active:bg-[var(--pr-color-white)] data-active:text-[var(--pr-color-secondary-400)] data-active:shadow-[0_1px_3px_rgba(25,21,36,0.08)]">
           {{ copy.sourceToggle.sent }}
         </button>
