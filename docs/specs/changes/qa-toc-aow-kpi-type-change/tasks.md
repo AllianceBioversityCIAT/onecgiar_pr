@@ -86,9 +86,9 @@
 - **Review:** `lenses`, because it is a correctness-critical change that reverses a decided rule
 - **Done criteria:**
   - [x] P-11/P-21 outcomes recorded and shown at the HITL pause before the script was written
-  - [ ] Script exists; APPLY differs from the TEST body only in the gate lines (vs PROD it also adds the P2-4121 lines); ROLLBACK block is the exact PROD body (proof output quoted)
-  - [ ] TEST copy comparison run: `wrong_flips = 0` and `diffs = fixed` (or explicitly reported unverified)
-  - [ ] APPLY on TEST and VERIFY quoted (`has_qta=1, has_inc=1, has_p2=1, has_tkg=0`); UI check done
+  - [x] Script exists; APPLY differs from the TEST body only in the gate lines (vs PROD it also adds the P2-4121 lines); ROLLBACK block is the exact PROD body (proof output quoted)
+  - [x] TEST copy comparison run: `wrong_flips = 0` and `diffs = fixed` (or explicitly reported unverified)
+  - [x] APPLY on TEST and VERIFY quoted (`has_qta=1, has_inc=1, has_p2=1, has_tkg=0`); UI check done
   - [ ] APPLY on PROD at release and VERIFY quoted
 - **Skills:** `nestjs-expert`, `tdd`
 

@@ -239,3 +239,21 @@ Implementer (first step only, narrowed by the Leader; no repo file edited; effor
 - Proof (Leader, normalized diff vs the TEST body from SHOW CREATE FUNCTION): APPLY differs only in the 3 retagged phase_year lines and the gate; test copy IDENTICAL to APPLY apart from the name.
 - Reviewer (`akili-reviewer`, opus — author ≠ auditor since the Leader wrote the splice): round 1 FAIL (docs still said "APPLY differs from PROD only in the gate lines"; SQL correct, 6 traces incl. 2026 with no Lead Center → FALSE); docs fixed (tasks.md amendment/description/proof/done criterion, design.md :118/:170, `has_p2` in VERIFY expectations); round 2 **PASS**.
 - Release-note item: on PROD, 2026 results with no active Lead Center (type 9 included) also become not-green.
+
+### QTA-T-2 — HITL TEST-copy re-run with P2-4121 body (user, DBeaver, TEST DB), 2026-12-02
+
+- (c) all active 2026 non-type-9 results: `diffs = 24`, `fixed = 24`, `wrong_flips = 0`. Exactly the expected result: the only behaviour change is 2026 results with the KPI question unanswered that were green and are now not green.
+
+### QTA-T-2 — APPLY on TEST (user, DBeaver), 2026-12-02
+
+- User ran APPLY of `sql/qta-green-check.sql` on the TEST DB and pasted the resulting `SHOW CREATE FUNCTION` (DEFINER/schema not recorded here).
+- Leader check of the deployed text: phase_year lines and gate tagged `QTA-GATE` (`IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF;` then `IF planned_result = FALSE THEN`); INC-169231 line present; P2-4121 DECLARE and Lead Center block present in the same place as before; no `TKG-GATE` marker. Marker count 9 (4 QTA-GATE, 4 P2-4121, 1 INC-169231) = the APPLY body's 9. Body reads line-for-line as the APPLY body.
+- Open: UI check on TEST; APPLY on PROD at release.
+
+### QTA-T-2 — UI check on TEST (Leader, Claude in Chrome, TEST web app), 2026-12-02
+
+- DB (user, read-only): `validation_contributor_partner_P25` → 11384 = 1, 11648 = 0, 12039 = 0.
+- Result 9180 (id 11648, 2026, policy change): "Can this result be mapped to a ToC KPI?" has neither Yes nor No selected; sidebar Contributors & partners has **no** green check. Screenshot: `C:\Users\User\AppData\Local\Temp\claude-chrome-screenshots-PmS8SC\screenshot-1796220167807-0.jpg`.
+  - Observation: the client footer chip reads "Section complete" and the question has no REQUIRED tag, because the TEST web app still runs the pre-T-3 client (question optional). T-3 (`[required]` on the question, commit a306d3742) removes this mismatch once the branch is deployed.
+- Result 8916 (id 11384, 2026, KPI = Yes, Outcome mapped): sidebar Contributors & partners **green**. Screenshot: `C:\Users\User\AppData\Local\Temp\claude-chrome-screenshots-PmS8SC\screenshot-1796220193245-1.jpg`.
+- Verdict: S-2.1 / S-2.2 hold at runtime on TEST. APPLY-on-TEST verified via the pasted SHOW CREATE FUNCTION (stronger than the VERIFY markers). Remaining for T-2: APPLY on PROD at release (rollout step).
