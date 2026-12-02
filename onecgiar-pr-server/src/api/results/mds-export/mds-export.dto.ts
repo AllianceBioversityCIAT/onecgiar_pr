@@ -10,6 +10,7 @@ import {
   IsString,
   Min,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 /**
  * Body of `POST results/bilateral-center-results/mds-export` (spec `bilateral/center-mds-export`,
@@ -31,6 +32,7 @@ export class MdsExportDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(10)
+  @Type(() => Number)
   @IsInt({ each: true })
   @Min(1, { each: true })
   versionIds: number[];
@@ -50,6 +52,7 @@ export class MdsExportDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(5000)
+  @Type(() => Number)
   @IsInt({ each: true })
   @Min(1, { each: true })
   resultIds: number[];

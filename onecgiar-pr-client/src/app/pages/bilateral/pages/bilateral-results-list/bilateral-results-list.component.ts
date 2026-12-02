@@ -1516,14 +1516,15 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
     this.closeExportMenu(true);
     if (this.mdsExporting() || this.mdsDisabledReason()) return;
 
-    const resultIds = [...new Set(this.filteredResults().map(r => r.id))];
+    // The API delivers row ids as strings; the server DTO wants integers. NaN cannot be a real id.
+    const resultIds = [...new Set(this.filteredResults().map(r => Number(r.id)))].filter(id => !Number.isNaN(id));
     const scope = this.fetchScope();
     this.mdsExporting.set(true);
     try {
       const res = await firstValueFrom(
         this.bilateralApiService.POST_bilateralCenterMdsExport({
           centerId: (this.ctx.centerId() ?? this.ctx.centerAcronym()) as string,
-          versionIds: [...this.selectedPhaseIds()],
+          versionIds: [...this.selectedPhaseIds()].map(Number),
           ...(scope ? { scope } : {}),
           resultIds,
         }),
