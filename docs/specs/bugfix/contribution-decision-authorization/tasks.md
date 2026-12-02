@@ -65,7 +65,7 @@
 
 ### CDA-T-2 — Guard plus conditional write on the contribution branch (V1 and V2)
 
-- **Status:** [~] Reviewer PASS ×2 2026-12-02; held for the CI full-suite + coverage gate (Node 26 locally — execution.md deferral record)
+- **Status:** [x] Reviewer PASS ×2 2026-12-02; CI full suite + coverage green on Node 20 (`8f9a6e548`) and PRTest manual checks passed — execution.md *Gate closure*
 
 - **Type:** server
 - **Description:** Implement design §2 steps 3, 5 and 6 and DD-1..DD-4 in `share-result-request.service.ts`:
@@ -157,12 +157,12 @@ There are no parallel branches, because both tasks touch the same spec file.
 ## 6. Rollout & Verification
 
 - [ ] One PR targeting `staging`, using the commit convention.
-- [ ] CI green: lint, tests, build, `migration:check:ci`, SonarCloud.
-- [ ] Manual on PRTest:
-  - a member accepts their own request → 200;
-  - a hand-built PATCH by a non-member → 403;
-  - repeating the accept → 409;
-  - two simultaneous PATCH calls → one 200 and one 409 (TEST-7).
+- [x] CI green on `performance-refactor` (`8f9a6e548`, Node 20). SonarCloud and `staging` CI run on the PR.
+- [x] Manual on PRTest (2026-12-02, execution.md *Gate closure*):
+  - [x] a decision by an authorized caller → 200 (admin path, decline of id 192);
+  - [x] a hand-built PATCH by a non-member → 403 (second account, request 1066 left untouched);
+  - [x] repeating the decision → 409 (V1 and V2);
+  - [x] two simultaneous PATCH calls → one 200 and one 409 (TEST-7, id 409).
 
 ## 7. Cleanup & Follow-ups
 

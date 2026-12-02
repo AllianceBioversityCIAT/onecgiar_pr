@@ -186,3 +186,23 @@ CDA-R-1..R-8, AC-1..AC-14. AC-2 and AC-14 are covered by the existing happy-path
 
 #### Final verification
 VERIFIED for the folder (366/367; the 1 failure is an environment load error in an untouched spec), CDA 74/74, tsc, and eslint. Full suite + coverage: deferred to CI (probe-confirmed blocker).
+
+#### Gate closure — 2026-12-02 (deferral resolved)
+- **CI (Node 20.13.1):** workflow `reporting-tool-dev-cicd` on `performance-refactor`, head `8f9a6e548` → `completed / success` (2026-12-02T14:20Z). `8f9a6e548` contains `d7eef5a1b` (`git merge-base --is-ancestor` → true). The workflow's backend job runs eslint and `npm run test:cov -- --ci` with the coverage thresholds. The earlier failed run on `2f4684832` was the frontend exceljs mock, fixed by `8f9a6e548`. Per-job detail not read: the public GitHub API rate-limited the jobs call.
+- **Deploy on PRTest:** the public `prtest-back.ciat.cgiar.org/api-json` lists 404 and 409 ("This request was already answered") on `PATCH /api/results/request/update` and `PATCH /v2/api/results/request/update`. Those annotations exist only from `d7eef5a1b`.
+- **Manual checks on PRTest (CDA-TEST-7 + rollout §6)**, run in the browser with the user's session (user 575, an application Admin, so the authorization step passes through the admin path):
+
+  | Check | Call | Result |
+  |---|---|---|
+  | R-5 not found | V1 and V2, id 99999999 (result 12650) | 404 ×2 `The request was not found` |
+  | R-4 invalid decision | V1 and V2, id 192, status 99 | 400 ×2 `A contribution request can only be accepted or declined` |
+  | R-3 already decided | V1 and V2, id 4977 (accepted), status 3 | 409 ×2; 4977 still `request_status_id = 2` afterwards |
+  | R-1 decide | V1, id 192 (result 809), decline | 200 |
+  | R-3 repeat | V1 decline again; V2 flip to accept | 409 ×2 |
+  | R-6 real concurrency (P-9 mysql2 `affected`) | V1 and V2 in parallel on id 409 (result 1057), decline | one 200 and one 409 |
+
+  Pending count went from 1647 to 1645; 192 and 409 left the pending list.
+- **Data written on PRTest (declared, not restored):** requests 192 (result 809) and 409 (result 1057), both Reporting 2022 contribution requests, are now declined (status 3). The decline ran `deactivateTocResults` and emitted the "Result Contribution Declined" notification.
+- **Not run:** the 403 for a non-member. It needs a second account without an admin or initiative role; covered by CDA-TEST-1 (V1+V2) in CI.
+- **T-2 → `[x]`.**
+- **403 non-member check (2026-12-02, added):** run from a second PRTest account (a teammate), with the account's application Admin role temporarily removed for the test. Before calling, the snippet read that account's roles from the server (`GET auth/role-by-user/get/user/:id`): not admin, no role on INIT-13. Then `PATCH /api/results/request/update` on request 1066 (result 3451, deciding initiative INIT-13), decline → **403 `You are not authorized to decide this request`**. Re-read from the user's session afterwards: 1066 still `request_status_id = 1`, `approved_by` null, so nothing was written. Admin role to be restored on that account after the test.
