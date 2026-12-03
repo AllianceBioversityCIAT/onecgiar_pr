@@ -82,6 +82,7 @@ Submitter ── change-type modal (warning DD-5) ──PATCH api/manage-data/ch
 | `…/qa-catalog/values/label-sources.spec.ts`, `…/qa-catalog/qa-catalog.contributors-partners.spec.ts` | 55 → 56 lists, ToC source set `+ toc_work_packages`, `aow` in the `toc.entries` key list `:190` (P-17); flip test S-2.1 (`:127`) for `toc.planned_result` |
 | `…/qa-catalog/qa-catalog.required-follows-form.spec.ts` | new case: `toc.planned_result` required for `LEVEL_ASKED_TYPES` (an addition, no existing pin) |
 | `docs/specs/changes/qa-toc-aow-kpi-type-change/sql/qta-green-check.sql` (new) | ~~Migration file with its own `CREATE FUNCTION` literal.~~ Superseded by option B: manual script with APPLY (PROD body + `QTA-GATE` lines), commented ROLLBACK (exact PROD body), VERIFY (DD-4) |
+| `docs/specs/changes/qa-toc-aow-kpi-type-change/sql/qta-green-check.test-copy.sql`, `sql/qta-green-check.apply-prod.sql` (new) | TEST-copy body (`qta_test_cp2`) for the comparison run; clean APPLY-only script that was run on PRPROD (identical to the APPLY body) |
 | ~~`…/migrations/1792100000000-TKG-TocKpiOptionalGreenCheck.ts`: `export` the const.~~ | Superseded by option B: no change to any migration file |
 | ~~`…/contributors-partners/contributor-partner-green-check.migration.spec.ts`: rewritten for the QTA migration.~~ | Superseded by option B: the spec stays as it was before this spec; no migration exists to pin |
 | `onecgiar-pr-server/src/api/delete-recover-data/delete-recover-data.service.ts` (+ `.impact.spec.ts`) | remove P25 delete + helper; regression tests |
@@ -114,7 +115,7 @@ No new endpoint. The QA details response is additive: every ToC entry object get
   - `DECLARE phase_year INT` and the phase-year `SELECT` (the same statements the TKG body used, same text, retagged);
   - right after the non-type-9 ToC `SELECT`: `IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF;`, followed by a plain `IF planned_result = FALSE THEN` (it replaces the TKG pass-on-NULL branch and its `ELSEIF`).
 
-  Every other line equals the PROD body. ROLLBACK (commented block in the script) restores the exact PROD body. VERIFY expects `has_qta=1, has_inc=1, has_tkg=0` after APPLY.
+  Every other line equals the PROD body. ROLLBACK (commented block in the script) restores the exact PROD body. VERIFY expects `has_qta=1, has_inc=1, has_p2=1, has_tkg=0` after APPLY.
 - ~~Migration spec rewritten (T2): (a) to (e).~~ Superseded by option B (2026-12-02): manual SQL script, no migration. No migration spec. Evidence: a scratchpad proof that APPLY differs from the TEST body only in the gate lines (vs PROD it also adds P2-4121) and that ROLLBACK equals PROD, the TEST-copy comparison (`qta_test_cp2`: expect `wrong_flips = 0` and `diffs = fixed`), then APPLY and VERIFY on TEST, UI check, APPLY on PROD at release.
 - If P-11 is refuted (AVISA results stuck), stop. Adding an AVISA bypass is a new design decision for the user (Pivot), not a silent edit.
 - Catalog: `toc.planned_result` keeps `required: false` and gets `required_when: whenIn(RESULT_TYPE_FIELD, LEVEL_ASKED_TYPES)`. That is the same-file constant "every result type except impact contribution" (`contributors-partners.ts:217-226`), already used by `level` at `:237` (JD-6). The comment citing P2-4061 is replaced by a QTA-R-2 one. `qa-catalog.required-follows-form.spec.ts` gains the case.
@@ -198,7 +199,7 @@ Depth check: Standard fits (5 tasks, two packages, one manual SQL script and no 
 | QA app shows the raw key `aow` until it adds the label | Known; tracked on the QA side (proposal §6) |
 | Green-check runtime behavior has no automated DB gate | Manual SQL check at the HITL pause (requirements §7) |
 
-Rollback: revert the PR(s). The DB function is NOT covered by the revert (option B, no migration): run the commented ROLLBACK block of `sql/qta-green-check.sql` by hand (TEST, then PROD), then run VERIFY and expect `has_qta=0, has_inc=1, has_tkg=1`. Do NOT run `migration:revert` for this change: it would revert an unrelated migration. The catalog returns to revision 38 with the revert.
+Rollback: revert the PR(s). The DB function is NOT covered by the revert (option B, no migration): run the commented ROLLBACK block of `sql/qta-green-check.sql` by hand (TEST, then PROD), then run VERIFY and expect `has_qta=0, has_inc=1, has_p2=0, has_tkg=1`. The ROLLBACK also removes the P2-4121 Lead Center rule, which shipped in the same body. Do NOT run `migration:revert` for this change: it would revert an unrelated migration. The catalog returns to revision 38 with the revert.
 
 ## Cross-references
 
