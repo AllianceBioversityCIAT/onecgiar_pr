@@ -46,7 +46,7 @@ Multi-value groups (one query each; every table below has `is_active` unless not
 - `lead_center` -> `results_center rc` (`rc.result_id`, `rc.is_active = 1`, `rc.is_leading_result = 1`) LEFT JOIN `clarisa_center cc ON cc.code = rc.center_id` LEFT JOIN `clarisa_institutions ci ON ci.id = cc.institutionId`; element `acronym - name` (the form's chip text); order element text, `rc.id`. If a result ever has two lead rows both are shown (never a silent pick).
 - `contributing_centers` -> same join, `COALESCE(rc.is_leading_result, 0) = 0`, `rc.is_active = 1`; order by element text, `rc.id`. One query returns lead and contributing rows with an `is_lead` flag.
 - `lead_project` -> `results_by_projects rbp` (`rbp.result_id`, `rbp.is_active = 1`, `rbp.is_lead = 1`) JOIN `clarisa_projects cp ON cp.id = rbp.project_id`; element `COALESCE(NULLIF(cp.full_name,''), cp.short_name)`; order `rbp.id`.
-- `external_partners` -> `results_by_institution rbi` (`rbi.result_id`, `rbi.is_active = 1`, `rbi.institution_roles_id IN (2, 8)`: 2, or 8 for a Knowledge Product, as `syncExternalPartners` writes it) JOIN `clarisa_institutions ci ON ci.id = rbi.institutions_id`; element `ci.name`; order `ci.name, rbi.id`. The same query also returns role 4 for `policy_implementing_orgs` (the query reads roles 2, 4, 8) (below).
+- `external_partners` -> `results_by_institution rbi` (`rbi.result_id`, `rbi.is_active = 1`, `rbi.institution_roles_id IN (2, 8)`: routed per result type in code, role 8 only for a Knowledge Product and role 2 only for every other type, as `syncExternalPartners` writes it) JOIN `clarisa_institutions ci ON ci.id = rbi.institutions_id`; element `ci.name`; order `ci.name, rbi.id`. The same query also returns role 4 for `policy_implementing_orgs` (the query reads roles 2, 4, 8) (below).
 - `toc_planned` -> owner-initiative `results_toc_result.planned_result` (any row 1 -> `Yes`; else any row 0 -> `No`; else blank).
 - `toc_level` -> `toc_level.name` on `rtr.toc_level_id`, one element per owner `rtr` row with a level; order `rtr.result_toc_result_id`.
 - `toc_result` -> `${DB_TOC}.toc_results.result_title` on `tr.id = rtr.toc_result_id`, one element per owner `rtr` row with a ToC result; order `rtr.result_toc_result_id`. Every active mapping, never `[0]`.
@@ -271,3 +271,72 @@ Run by the Leader through Claude in Chrome on `https://prtest.ciat.cgiar.org`, s
 - Reviewer PASS: the 400 is resolved on both sides; ids are numbers end-to-end into `roleById` and the repository map; coercion rejects `""` (Min 1), `null`, `"1.5"`, `"abc"`, non-arrays.
 - ADVISORY: `@Type(() => Number)` also accepts `true`, `" 12 "`, hex and exponent strings as ids — harmless because every id is intersected with the center-authorized scope (CME-R-6), but stricter than design §6's "ints" would be a `/^\d+$/` transform; the client filter drops only `NaN` (a `null`/`""` id would become `0` and fail the whole export on `Min(1)`); the DTO comment should name the reason for `@Type`.
 - Remaining T-5 checks resume after this fix is deployed to TEST.
+
+### CI fix 2 — Jest worker heap OOM on the bilateral results list spec (client)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (attempt 1) |
+| Date | 2026-12-02 |
+| Trigger | `reporting-tool-dev-cicd` run 46923682373 (`d19eb802e`, Node 20): `FATAL ERROR: Reached heap limit … JavaScript heap out of memory` (~2038 MB), then `bilateral-results-list.component.spec.ts — Test suite failed to run — worker … SIGTERM`; 713 suites / 15,587 tests passed, coverage above thresholds. Log pasted by the user. The F-1 fix was not deployed (deploy skipped) |
+| Skills | `angular-developer` · effort medium |
+| spawns | implementer 17 calls, 129113 tokens, ended partial (one declared deviation); reviewer 6 calls, 68536 tokens, ended complete |
+
+- Files changed: NEW `onecgiar-pr-client/…/bilateral-results-list/bilateral-results-list.mds-export.spec.ts` (the CME describe block, 14 tests, its mocks and a copy of the TestBed setup); `bilateral-results-list.component.spec.ts` (CME block removed — `git diff 28f118ffd` on it is now empty); folder `CLAUDE.md` (+1 line, `Verified:` re-stamped by the Leader).
+- Declared deviation (accepted by the Reviewer): the test "(d) … above 5,000 rows" built 5,001 rows under 2 result codes (~2,500 rendered children per group, ~1.8 GB on its own). Fixture reshaped to 5,001 rows over 4,000 result codes; rows > 5,000 and groups (`totalCount()` = `groupedResults().length`) < 5,000, so the "check `totalCount()` instead" mutation still turns (d) red, and the test asserts both counts. A verbatim move could not fix the OOM.
+- Heap (`-w 1 --logHeapUsage`): old file 2,472 MB → 776 MB; new file 1,890 MB (verbatim) → 296 MB (reshaped); coverage runs similar. Leader re-run of the folder: 3 suites / 151 tests, heap 767 → 965 → 966 MB → VERIFIED.
+- Counts: 146 tests before = 132 + 14 after. Mutation `versionIds: [this.selectedPhaseIds()[0]]` → (b) red in the new file; reverted. Lint clean.
+- ADVISORY: the main list spec still sits at ~776 MB with one worker — watch further growth in that file.
+
+**T-5 resumed after deploy of `b5f0f2983` (CI run #168 green), 2026-12-02** — admin on `/bilateral/CIP/results`, phase Reporting 2026 (version 36), list "Showing 81 of 127 results".
+- MDS (Excel) → `POST …/mds-export` **200** (XHR), **19,850 ms**; file `bilateral-mds-CIP-Reporting-2026-2026-12-02.xlsx` (28 KB) downloaded and opened in Excel by the user. Busy state cleared afterwards (`aria-busy="false"`).
+- Workbook read with exceljs: sheets `Summary` (81 rows × 26 cols), `Knowledge product` 3, `Innovation development` 6, `Innovation use` 49, `Policy change` 3, `Capacity sharing` 8 — Other output / Other outcome rows only on Summary; no empty type sheet; header bold + frozen on every sheet; 0 `null`/`undefined`/`N/A` placeholders. Statuses: Editing 61, Pending Review 18, Submitted 1, Discontinued 1 (every status included — CME-R-2). Phase column "Reporting 2026" (plain `phase_name`). File name token = phase name.
+- **F-2 (performance):** 19.85 s for 81 results, against the NFR "500 results ≤ 15 s". One run only so far; the advisory on correlated `CONVERT … COLLATE` ToC/MELIA sub-selects and the 10 parallel scope CTEs (T-1/T-2 reviews) are the first suspects. Not yet profiled.
+- **F-3 (wrong value, KP external partners):** result 9540 (KP). Detail page, Contributors & partners → External partners: **GAU** (one chip). Export Summary → External partners: **"Ganadería Sostenible; Georg-August-Universität Göttingen"**. Cause (from code, `mds-export.repository.ts` `institutionsSql()` / `applyInstitutions`): roles 2 **and** 8 are routed to `external_partners` for every type; the KP form shows role 8 only, so a role-2 row the form does not show leaks into the cell. The rule must be per type — role 8 for KP, role 2 otherwise — which is what the column map line already says ("2, or 8 for a Knowledge Product") but the code does not do. Defect class requirements §8 "Wrong value"; the T-1 attempt-2 fix over-corrected.
+- Spot checks that matched the detail page (9540): title, description, Lead Contact Person, lead center, lead project code. ToC for 9540: export "Mapped to planned ToC indicator: No" with blank level/result; the page shows the default linkage inherited from the lead project ("Keep default linkage") — consistent with the export reading only result-owned ToC rows; noted, not a finding.
+- **F-3 fix** (Implementer → Reviewer, attempt 1, PASS): `applyInstitutions` routes `external_partners` by type — role 8 for `ResultTypeEnum.KNOWLEDGE_PRODUCT`, role 2 otherwise; role 4 stays `policy_implementing_orgs`; SQL unchanged (one statement, `IN (2,4,8)`). Red against the old code: KP `Expected "Partner B" / Received "Partner A; Partner B"`, non-KP `Expected "Partner A" / Received "Partner A; Partner B"`. The T-1 attempt-2 case was corrected from `'Partner A; Partner B'` to `'Partner B'` and renamed (the old expectation encoded the wrong rule), plus a new non-KP case. Server 44/44, eslint and build clean; Leader re-run 44/44 → VERIFIED. ADVISORY: the writer picks role 8 when a `results_knowledge_product` row exists, the export when the type is KP — they agree only if every KP-typed result has an rkp row; the submit gate counts roles 2 and 8 for non-KP results (do not "align" the export with it).
+- **F-3 confirmed fixed on TEST** (after `539737f63` deployed): re-export as admin, version 36 → 200, **716 ms**, 81 rows, `excludedCount` 0; KP 9540 `external_partners` = "Georg-August-Universität Göttingen" — matches the form (GAU).
+- **F-2 update:** the second run took 716 ms vs 19,850 ms on the first. The first was most likely a cold start (Lambda / DB caches), not the query itself; to settle it, T-5 step 3 (3 timed runs, report the spread) is still owed.
+
+**T-5 status at pause (2026-12-02):** done — export works (F-1 fixed), rows = list (81, every status), sheet set and headers, no placeholders, file name, busy state cleared after an error, KP 9540 general info + contributors match (F-3 fixed). Owed — one result per remaining type vs its detail page (Innovation dev 9508, Innovation use 8427, Policy 9507, CapDev 9777 sampled, not yet compared), 3 timed runs (F-2), two phases + filter (CME-R-2), CSV unchanged, keyboard menu, 0 rows, and permissions with a CIP role-9 user and another center's user (needs the user to switch accounts). Session usage limit reached; resume with "sigue con T-5".
+
+**T-5 continued (2026-12-02, admin, prtest, via Claude in Chrome; state read with `window.ng.getComponent`, export responses captured by an in-page XHR observer):**
+- **Step 3 — timing (F-2 closed):** 3 runs on CIP's list (version 36, 81 results): 549 / 503 / 531 ms (spread < 10 %), all 200, 81 rows, 0 excluded. The 19.85 s first run was a cold start. CIP has 81 results in this phase, not 500; two phases (251 results) took 2,583 ms. NFR met on the available data.
+- **Step 2 — one result per type vs its detail page:**
+  - Policy change 9507 — lead project, ToC level/result/indicator/contribution, geography (Regional, Central Asia), evidence link, policy type "Policy or strategy", stage "Stage 1", implementing org "Indian Agricultural Research Institute" (the form's "ORGANIZATION (1)"): all match. Contributing centers: the form shows "Bioversity (Alliance)" plus a locked "IRRI" chip, the export only Bioversity — IRRI is the **derived, unsaved** owner of contributing project R-A-2012-35 (BCT-T-6: `hydrateLeadAndSelection` unions it without persisting); the export reads what is stored. Not a defect.
+  - Innovation development 9508 — lead project, ToC (Work package Output, OP 1.1.2), typology "Technological innovation", readiness "Proof of Concept" (level 3), evidence (a SharePoint file; the form shows the file name with the same link): match.
+  - Innovation use 8427 — no actors / measures / investment / current use in the form, blank in the export; country India: match. External partners: export "General Directorate Of Agriculture"; the form shows no chip. The detail API (`GET /api/results/bilateral/8427`) returns an active role-2 row (institution 6698), so the export is right and the form hides it (known `pr-multi-select.writeValue` behaviour when the id is missing from `institutionsWithoutCentersPartners`). **Observation O-1 for the form, not a CME defect.**
+  - Capacity sharing 9777 — type section empty in the form, blank in the export: match. Knowledge product 9540 — checked earlier (F-3).
+- **Step 1 / CME-R-2 — two phases:** versions [34, 36] → list 251 flat rows (170 + 81), export 251 rows (Reporting 2025: 170, Reporting 2026: 81), 0 excluded; file name `bilateral-mds-CIP-multi-phase-2026-12-02.xlsx` (read from `mdsFileName()`; Chrome held repeat automatic downloads, a browser permission left to the user).
+- **Filter:** type = Policy change (with both phases) → list 3, export 3, only Policy change.
+- **0 rows** (search with no match): MDS (Excel) disabled, visible reason and `title` "There are no results to export"; List (CSV) disabled too (as before).
+- **CSV unchanged:** List (CSV) → `exportCsv()` called once, 0 calls to `mds-export`, 0 new API requests.
+- **Keyboard** (synthetic `keydown` events in the page): ArrowDown on the button opens the menu and focuses List (CSV), ArrowDown → MDS (Excel), Escape closes and returns focus to the button. A physical-keyboard pass is still worth doing.
+- **> 5,000 rows:** not reachable with real data (CIP max 251); covered by the CME-T-4 unit test (d).
+- **Owed — permissions (CME-R-6):** a CIP role-9 user must see and use MDS (Excel); another center's user must not see it, and a forced POST must get 403. Needs the user to sign in with those accounts.
+
+**T-5 step 4 — permissions (CME-R-6), 2026-12-02.** The user's account lost its admin role and is now a CIP Center User only (`isAdmin: false`); every check ran with that session in Chrome (no credentials typed by the Leader).
+- CIP user on `/bilateral/CIP/results`: `canManageW3()` true, menu = List (CSV) + MDS (Excel); export 200, 81 rows, 524 ms.
+- CIP user on another center's list `/bilateral/IITA/results` (CENTER-11, 119 of 190 shown): `canManageW3()` false, menu = **List (CSV) only**, no MDS item in the DOM — "Option hidden" scenario.
+- Forced `POST …/mds-export` as the CIP user with `centerId: "CENTER-11"` → **403** "You are not allowed to export this center.", no rows — "Other center (forced request)" scenario.
+- Forced `POST` with `centerId: "CENTER-06"` (CIP) and 5 IITA result ids → 200, **0 rows**, `excludedCount` 5 — "Result outside the center … MUST NOT leak" scenario.
+
+### CME-T-5 — Real-data check on TEST (HITL)
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (manual check; findings fixed in-loop) |
+| Date | 2026-12-01 → 2026-12-02 |
+| Run by | the Leader through Claude in Chrome on prtest, the user signed in (admin, then CIP-only) |
+| Requirements covered | CME-R-1..R-7 on real data, NFR Performance; settles P-20 and the T-1 SQL on real tables |
+| Findings | F-1 400 on string ids → fixed `d19eb802e`; F-2 19.85 s first run → cold start, 3 runs 503–549 ms, closed; F-3 KP external partners mixed roles → fixed `539737f63`; CI: real exceljs in a spec → `8f9a6e548`, Jest heap OOM on the list spec → `b5f0f2983` |
+| Observations (not CME defects) | O-1 the bilateral form hides a stored external partner whose institution is missing from its catalog (8427); IRRI chip on 9507 is a derived, unsaved contributing center; Chrome holds repeat automatic downloads (browser permission) |
+| Checks 1–6 | 1 rows = list for one and two phases + filter — PASS · 2 one result per type vs detail page (9540, 9507, 9508, 8427, 9777) — PASS after F-3 · 3 timing — PASS · 4 permissions — PASS · 5 keyboard (synthetic events) — PASS · 6 CSV unchanged — PASS |
+| Review | `checklist`; the code fixes each had their own Implementer → Reviewer PASS above. No conformance Reviewer for the manual evidence itself (it is the user-witnessed HITL record) |
+
+Running totals: tasks closed 5/5 · LOC ~2,700 incl. T-5 fixes and CI fixes (budget ~2,600, +4 %, within "about"; recorded) · review rounds 13 / 10 — **over the raised budget by 3 rounds**, all from post-merge T-5 / CI fixes (F-1, F-3, 2 CI fixes, each one round + 1 earlier re-review). Recorded for the user at closure.
+
+Pending for the user: a physical-keyboard pass of the Export menu (synthetic events only); reply to ITSM-1317 (draft below); `/akili-archive`.
+
+**Draft reply for ITSM-1317 (Nicoleta Trifa, CIP):**
+> Hi Nicoleta, the center bilateral list now has an Export menu with two options: "List (CSV)" (the same file as before) and "MDS (Excel)". The Excel file has a Summary sheet with every MDS field of every result the list shows — all statuses, lead and contributing, every selected phase, with your filters applied — plus one sheet per result type with that type's MDS fields. The option is available to CIP center users and admins. It is live on TEST now; please try it at https://prtest.ciat.cgiar.org/bilateral/CIP/results and let us know if any column is missing or reads differently from the result's page.

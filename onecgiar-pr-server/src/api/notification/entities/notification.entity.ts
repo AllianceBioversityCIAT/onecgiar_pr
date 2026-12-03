@@ -98,6 +98,29 @@ export class Notification {
   })
   obj_review_history: ResultReviewHistory;
 
+  /**
+   * ITSM-1529 / STN-DD-1 — the `results_center` link row a RESULT_CENTER_TAGGED row is about.
+   * A plain column on purpose: no relation and no FK constraint, so a hard-deleted link hides the
+   * row (the visibility predicate requires the link row to exist) instead of nulling or deleting it.
+   * Index name equals migration 1793900000000's (STN-P-26).
+   */
+  @Index('IDX_notifications_results_center')
+  @Column({
+    type: 'int',
+    name: 'results_center_id',
+    nullable: true,
+  })
+  results_center_id: number | null;
+
+  /** Same, for the `results_by_projects` row of a RESULT_BILATERAL_PROJECT_TAGGED row. */
+  @Index('IDX_notifications_result_by_project')
+  @Column({
+    type: 'int',
+    name: 'result_by_project_id',
+    nullable: true,
+  })
+  result_by_project_id: number | null;
+
   @Column({
     type: 'text',
     name: 'text',
