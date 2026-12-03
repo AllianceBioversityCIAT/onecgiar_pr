@@ -196,7 +196,7 @@
 
 ### STN-T-5 — PRTest verification (HITL)
 
-- **Status:** [ ]
+- **Status:** [x]
 - **Type:** manual, run by the owner after deploy to PRTest
 - **Description:**
   1. Record migration B's logged counts per type: matched, none, ambiguous.
@@ -214,8 +214,8 @@
   - **Disqualifier:** a check run before migration B has been applied on PRTest, or against a result whose links were never inactive, is not evidence for AC-12.
   - **Consumers:** n/a.
 - **Definition of done:**
-  - [ ] An observation table for steps 1–6 in `execution.md`, built from the session transcript.
-  - [ ] P-19 closed (confirmed or refuted). A refutation goes to the Pivot Protocol.
+  - [x] An observation table for steps 1–6 in `execution.md`, built from the session transcript.
+  - [x] P-19 closed (confirmed or refuted). A refutation goes to the Pivot Protocol.
 
 ## 4. Dependency Graph
 
@@ -253,9 +253,9 @@ T-3 and T-4 touch different files, but both depend on T-2's migration and T-4 ad
 
 ## 6. Rollout & Verification
 
-- [ ] One PR targeting `staging` (or the team's QA flow), with the commit convention. Optional split if review load is a concern: PR 1 = T-1..T-3 (columns, emit, readers; already fixes new tags); PR 2 = T-4 (backfill, fixes old rows). PR 2's description points to PR 1 and says to review the matcher spec first.
+- [ ] Merge to `staging` without a PR (team flow: the only PR is `staging` → `master` at release; user decision 2026-12-03). The release PR description lists ITSM-1529 C (T-1..T-4, migrations A and B).
 - [ ] CI green: lint, tests, build, `migration:check:ci`, SonarCloud.
-- [ ] STN-T-5 on PRTest before promotion.
+- [x] STN-T-5 on PRTest before promotion (2026-12-03, see execution.md).
 - [ ] Tell PRMS Support when it is released, so they can close the loop with the reporter (ITSM-1529).
 
 ## 7. Cleanup & Follow-ups
