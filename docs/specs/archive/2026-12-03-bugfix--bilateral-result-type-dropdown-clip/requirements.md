@@ -12,7 +12,7 @@
 | Depth | Lite · **Bug Mode** |
 | Approval Mode | gated |
 | Source | `proposal.md` (approved 2026-12-03, Option A) |
-| Status | draft |
+| Status | approved (archived 2026-12-03) |
 
 ## 2. Executive Summary
 

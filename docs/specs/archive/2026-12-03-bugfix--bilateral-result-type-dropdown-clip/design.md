@@ -9,7 +9,7 @@
 | Requirements | `requirements.md` (BIL-RTC-R-1..3, NFR-1..2) |
 | Verified at | `762e43c41` |
 | Skills | `angular-developer`, `tailwind-design-system`, `impeccable-bridge` (UI route) |
-| Status | draft |
+| Status | approved (archived 2026-12-03) |
 
 ## 2. Executive Summary
 
