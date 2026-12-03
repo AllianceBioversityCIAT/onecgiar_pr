@@ -7,36 +7,23 @@
   </div>
 
   @if (resultLevelId()) {
-    <div id="bmcf-type-field" class="bmcf-field mt-4">
-      <label class="bmcf-label">{{ copy.form.resultTypeLabel }} <span class="text-[var(--pr-color-red-300)]">*</span></label>
-      <div class="relative">
-        <button
-          type="button"
-          class="bmcf-select"
-          (click)="toggleTypeDropdown()"
-          [attr.aria-expanded]="showTypeDropdown()"
-          aria-haspopup="listbox">
-          <span [class.text-[var(--pr-text-subtle)]]="!resultTypeId()">{{ selectedTypeLabel() }}</span>
-          <i class="material-icons-round text-[20px]">{{ showTypeDropdown() ? 'expand_less' : 'expand_more' }}</i>
-        </button>
-        @if (showTypeDropdown()) {
-          <div class="bmcf-dropdown-overlay" (click)="closeTypeDropdown()"></div>
-          <ul class="bmcf-dropdown" role="listbox">
-            @for (type of availableResultTypes(); track type.id) {
-              <li>
-                <button
-                  type="button"
-                  class="bmcf-option"
-                  [class.bmcf-option--selected]="resultTypeId() === type.id"
-                  (click)="onTypeSelected(type.id)">
-                  {{ type.label }}
-                </button>
-              </li>
-            }
-          </ul>
+    <fieldset id="bmcf-type-field" class="bmcf-field bmcf-type-fieldset mt-4">
+      <legend class="bmcf-label">{{ copy.form.resultTypeLabel }} <span class="text-[var(--pr-color-red-300)]">*</span></legend>
+      <div class="bmcf-type-grid">
+        @for (type of availableResultTypes(); track type.id) {
+          <label class="bmcf-type-option" [class.bmcf-type-option--selected]="resultTypeId() === type.id">
+            <input
+              type="radio"
+              class="bmcf-type-radio"
+              name="bmcf-result-type"
+              [value]="type.id"
+              [checked]="resultTypeId() === type.id"
+              (change)="onTypeSelected(type.id)" />
+            <span>{{ type.label }}</span>
+          </label>
         }
       </div>
-    </div>
+    </fieldset>
   }
 
   @if (isKnowledgeProductType()) {
