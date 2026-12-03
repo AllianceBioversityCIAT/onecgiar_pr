@@ -75,6 +75,8 @@ QA reviews a result's ToC against what the program reported. This spec closes th
 - Keeping KPI data across a type change (proposal DD-2 b).
 - `/api/bilateral/*` payloads (no field, required-ness or enum change there — see §7).
 
+**Scope note (2026-12-02, user decision, recorded at validation):** the P2-4121 Lead Center rule (2026+ results with no active Lead Center are not green, type 9 included) shipped to PROD inside this spec's SQL script. Its requirements live in `bugfix/p2-4121-lead-center-green-check` (LCG-R-1), not here. Because both rules share one function body, the ROLLBACK block removes both.
+
 ## 5. Stakeholders / Personas
 
 | Persona | What changes |
@@ -209,7 +211,7 @@ WHEN a user selects a new type in the change-type modal, the modal SHALL state, 
 | Dimension | Requirement |
 |---|---|
 | Backwards compatibility | QTA-R-1 is additive to the catalog; no subfield is removed or renamed. `/api/bilateral/*` is untouched: no field, required-ness or enum change (AGENTS.md §6 rule — the PR states this) |
-| Manual SQL script (option B) | The green-check script (`sql/qta-green-check.sql`) is reversible: its commented ROLLBACK block restores the deployed PROD body exactly (incl. INC-169231); VERIFY shows `has_qta=1, has_inc=1, has_tkg=0` after APPLY. No migration, so `migration:check:ci` does not cover it |
+| Manual SQL script (option B) | The green-check script (`sql/qta-green-check.sql`) is reversible: its commented ROLLBACK block restores the deployed PROD body exactly (incl. INC-169231); VERIFY shows `has_qta=1, has_inc=1, has_p2=1, has_tkg=0` after APPLY. No migration, so `migration:check:ci` does not cover it |
 | Performance | The AoW adds at most one lookup per ToC entry against an indexed ToC table; the QA feed page time must not grow by more than 10 % on the existing feed tests' fixtures (measured only if a feed timing harness exists — otherwise accepted risk) |
 | Security | No new endpoint; no secrets in logs (`.cursorrules`) |
 | i18n / copy | Modal warning strings live with the existing warning constants in the component (same pattern as `impactTypeChangeWarning`) |

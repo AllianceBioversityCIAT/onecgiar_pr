@@ -279,3 +279,9 @@ Implementer (first step only, narrowed by the Leader; no repo file edited; effor
 - VERIFY (read-only, user-run): `has_qta = 1`, `has_inc = 1`, `has_p2 = 1`, `has_tkg = 0`.
 - `SHOW CREATE FUNCTION` (user-run, DEFINER not recorded): Leader normalized diff against the APPLY body → IDENTICAL (150 code lines), same as TEST.
 - T-2 closed. On PROD from now on: 2026 non-impact results with the KPI question unanswered are not green; 2026 results with no active Lead Center are not green (P2-4121); INC-169231 kept.
+
+### Closure (2026-12-03)
+
+- The "HITL pending → `[~]`" status lines in the T-4, T-5 and T-2 entries above are historical. All three HITL checks closed on 2026-12-02 (entries "UI check on TEST", "Manual HITL in the running app", "APPLY on PROD"), and every task is `[x]` in `tasks.md`.
+- `/akili-validate` 2026-12-03: PASS with warnings, 0 FAIL (`validation-report.md`). Doc drift WARN-4 and the P2-4121 cross-spec note WARN-5 fixed the same day: `has_p2` in VERIFY/ROLLBACK expectations, `apply-prod.sql` listed, tasks status and rollout wording, scope note in `requirements.md`, `bugfix/p2-4121-lead-center-green-check` status updated.
+- Still open, outside the code: #818 merge + PROD deploy, CI confirmation on `staging`, QA app `aow` label + catalog 2026.39 re-sync, test result #10197 in TEST.

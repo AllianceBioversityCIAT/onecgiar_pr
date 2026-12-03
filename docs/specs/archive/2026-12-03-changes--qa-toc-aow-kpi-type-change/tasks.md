@@ -7,15 +7,15 @@
 | Linked spec | [`requirements.md`](./requirements.md) · [`design.md`](./design.md) (Judgment Day: [`judgment.md`](./judgment.md), APPROVED) |
 | Branch | `qa-development-2026-ss` |
 | Owner | Santiago Sánchez |
-| Status | not-started |
+| Status | done: all 5 tasks `[x]`, validated 2026-12-03 (`validation-report.md`, PASS with warnings) |
 | Budget (design §11) | 5 tasks · ~420 LOC · 7 review rounds → **revised by the user 2026-12-01 to ~850 LOC** (tripwire after T-1). Exceeding any of them → Leader stops and escalates |
 
 ## 2. Pre-flight
 
 - [x] `requirements.md` approved (Phase 1 gate, 2026-12-01)
 - [x] `design.md` approved, Judgment Day APPROVED
-- [~] `UNVERIFIED` premises P-3, P-18 (T1) and P-11, P-21 (T2) settled as each task's first step
-- [ ] No in-flight spec touches `delete-recover-data`, `qa-catalog` contributors-partners, or `validation_contributor_partner_P25` (`grep -rl "validation_contributor_partner_P25\|deleteDataByNewResultType\|tocMappingSubfields" docs/specs --include=*.md`, excluding `archive/`, before T1)
+- [x] `UNVERIFIED` premises P-3, P-18 (T1) and P-11, P-21 (T2) settled as each task's first step (`execution.md`: P-3 confirmed, P-18 refuted and adjusted, P-11 holds on PROD, P-21 confirmed)
+- [x] No in-flight spec touches `delete-recover-data`, `qa-catalog` contributors-partners, or `validation_contributor_partner_P25` (`grep -rl "validation_contributor_partner_P25\|deleteDataByNewResultType\|tocMappingSubfields" docs/specs --include=*.md`, excluding `archive/`, before T1)
 
 ## 3. Task list
 
@@ -60,7 +60,7 @@
 - **Description:** `sql/qta-green-check.sql` recreates `validation_contributor_partner_P25` as the TEST body (PROD + P2-4121, see amendment) with ONLY the QTA change: the TKG pass-on-NULL branch becomes `IF planned_result IS NULL AND COALESCE(phase_year, 0) >= 2026 THEN RETURN FALSE; END IF; -- QTA-GATE` followed by `IF planned_result = FALSE THEN`. The INC-169231 line and every other line stay identical; the phase_year lines are retagged `QTA-GATE`.
 - **Implements:** QTA-R-2: S-2.1, S-2.1b (incl. BUT: not passed by complete rows), S-2.2 (incl. BUT), S-2.3 (function bypass for type 9), S-2.5 (incl. AND IT MUST NOT: no reopen, no bulk re-validation, no backfill)
 - **Design refs:** §7.2, QTA-DD-4, P-8 … P-11, P-21
-- **Files:** `docs/specs/changes/qa-toc-aow-kpi-type-change/sql/qta-green-check.sql` (new). No file under `onecgiar-pr-server/` changes for this task.
+- **Files:** `docs/specs/changes/qa-toc-aow-kpi-type-change/sql/qta-green-check.sql` (new), `sql/qta-green-check.test-copy.sql` (new, TEST comparison copy), `sql/qta-green-check.apply-prod.sql` (new, clean APPLY-only script run on PRPROD). No file under `onecgiar-pr-server/` changes for this task.
 - **Scope:**
   - **First step (settles P-11, P-21):**
     - Read-only count on a test/prod replica of 2026 AVISA (`SGP-02`) results in Editing whose `results_toc_result` row has `planned_result IS NULL`, or that have no active row, covering all creation paths.
@@ -219,11 +219,12 @@ Parallel-safe: T-2, T-4 and T-5 alongside T-1. No cycles.
 
 ## 7. Rollout
 
-- [ ] One PR into `staging` (estimate under 400 LOC of reviewable change). PR body states: `/api/bilateral/*` unchanged (AGENTS.md §6); QA must re-sync catalog 2026.39 and label `aow`; P2-4061 reversed by user decision 2026-12-01.
+- [x] Merged into `staging` without a PR (team flow; `5f7bae094`, `6e897f26e`). It reaches `master` through the release PR `staging` → `master` (#818). Release note: `/api/bilateral/*` unchanged (AGENTS.md §6); QA must re-sync catalog 2026.39 and label `aow`; P2-4061 reversed by user decision 2026-12-01; P2-4121 Lead Center rule also live on PROD (SQL applied 2026-12-02).
+- [ ] #818 merged and deployed to PROD (until then PROD blocks a NULL KPI answer in the green check while the PROD form does not mark the question required)
 - [ ] CI green: lint, Jest (both packages), SonarCloud. `migration:check:ci` does NOT cover this change (option B: the function is changed by a manual SQL script, no migration file).
 
 ## 8. Rollback
 
 1. Revert the PR.
-2. Run the commented ROLLBACK block of `sql/qta-green-check.sql` by hand (TEST, then PROD), then run VERIFY and expect `has_qta=0, has_inc=1, has_tkg=1`. Do NOT run `migration:revert` for this change: there is no migration and it would revert an unrelated one.
+2. Run the commented ROLLBACK block of `sql/qta-green-check.sql` by hand (TEST, then PROD), then run VERIFY and expect `has_qta=0, has_inc=1, has_p2=0, has_tkg=1` (the ROLLBACK also removes the P2-4121 Lead Center rule). Do NOT run `migration:revert` for this change: there is no migration and it would revert an unrelated one.
 3. The catalog returns to 2026.38 with the revert; tell QA to re-sync.
