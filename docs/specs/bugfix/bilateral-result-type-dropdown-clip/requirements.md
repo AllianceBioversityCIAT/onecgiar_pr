@@ -49,7 +49,7 @@ The form SHALL show every result type for the selected level as directly selecta
 - GIVEN the manual create drawer on a 1106 × 644 viewport
 - WHEN the submitter selects **Output**
 - THEN all 4 output types are rendered, and each can be scrolled into view inside the scroll body with no part hidden behind the footer once scrolled
-- AND clicking one makes it the selected type, and the footer count drops by one
+- AND clicking one makes it the selected type, and "Result type" leaves the footer's missing-field list (amended 2026-12-03 at `/akili-validate`, R-1: the count itself does not drop, because the title only counts once a type is chosen, per R-3)
 - BUT it must NOT require opening a dropdown, and it must NOT render any full-viewport element that intercepts clicks or the scroll body's scrollbar
 - AND IT MUST work the same for **Outcome** (3 types)
 

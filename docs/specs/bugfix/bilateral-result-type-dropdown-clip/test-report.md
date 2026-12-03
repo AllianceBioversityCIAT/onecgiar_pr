@@ -85,7 +85,7 @@ No Cypress spec was added. The critical layout journey was verified in a real br
 | BIL-RTC-R-1 | 1.1 THEN every type rendered | Unit | T-1 "renders every type…" | ✅ | — |
 | BIL-RTC-R-1 | 1.1 THEN visible, not hidden behind the footer once scrolled | Browser (manual / probe) | T-2 rect probe | ✅ | jsdom has no layout, so this is covered by T-2 only |
 | BIL-RTC-R-1 | 1.1 AND clicking makes it selected | Unit | T-1 "clicking a radio…" | ✅ | — |
-| BIL-RTC-R-1 | 1.1 AND the footer count drops by one | Unit | existing "lists missing fields…" (spec l.90) | ⚠️ **spec defect** | The count stays at 1 ("Result type" → "Result title"), because the title only counts after a type is chosen (R-3 and OQ-3). See §8 |
+| BIL-RTC-R-1 | 1.1 AND the footer count drops by one | Unit | existing "lists missing fields…" (spec l.90) | ✅ (clause amended at validate, R-1) | The count stays at 1 ("Result type" → "Result title"), because the title only counts after a type is chosen (R-3 and OQ-3). See §8 |
 | BIL-RTC-R-1 | 1.1 BUT no dropdown | Unit | New #6 | ✅ | Mutation-checked |
 | BIL-RTC-R-1 | 1.1 BUT no full-viewport overlay intercepting the scrollbar | Unit + Browser | T-1 overlay test · T-2 `elementFromPoint` = `bmcf-scroll` | ✅ | — |
 | BIL-RTC-R-1 | 1.1 AND IT MUST Outcome (3) | Unit | T-1 "renders…" (count) · New #7 (select) | ✅ | — |
