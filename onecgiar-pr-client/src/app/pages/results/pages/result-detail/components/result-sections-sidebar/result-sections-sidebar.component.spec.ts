@@ -62,6 +62,7 @@ describe('ResultSectionsSidebarComponent', () => {
       unsubmitTooltip: 'Use this only if you need to make corrections before QA begins.',
       showQaAssessedNotice: false,
       showInQaNotice: false,
+      showAdminQaNotice: false,
       showRoleCannotSubmitNotice: false,
       runAiReview: jest.fn(),
       openSubmit: jest.fn(),
@@ -207,6 +208,28 @@ describe('ResultSectionsSidebarComponent', () => {
     const button = html().querySelector('[data-testid="result-sections-unsubmit"]') as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(html().textContent).toContain('This result is part of a QA process and cannot be un-submitted for editing.');
+  });
+
+  // PAU-R-4: admin on a result In QA gets the admin notice and an enabled Unsubmit, never the non-admin text.
+  it('shows the admin QA notice and an enabled Unsubmit, not the non-admin text, for an admin', async () => {
+    sectionsMock.showSubmit = false;
+    sectionsMock.showUnsubmit = true;
+    sectionsMock.unsubmitDisabled = false;
+    sectionsMock.showInQaNotice = false;
+    sectionsMock.showAdminQaNotice = true;
+    await build();
+
+    const button = html().querySelector('[data-testid="result-sections-unsubmit"]') as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(html().textContent).toContain('Under QA review. As admin you can unsubmit to apply the PPU changes; submit again when done.');
+    expect(html().textContent).not.toContain('This result is part of a QA process and cannot be un-submitted for editing.');
+  });
+
+  it('does not show the admin QA notice to a non-admin', async () => {
+    sectionsMock.showInQaNotice = true;
+    await build();
+
+    expect(html().querySelector('[data-testid="result-sections-admin-qa-notice"]')).toBeNull();
   });
 
   it('renders the QA notices when the service exposes them', async () => {

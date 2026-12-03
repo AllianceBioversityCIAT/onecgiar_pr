@@ -495,6 +495,14 @@ export class ShareResultRequestController {
     description:
       'Forbidden - User does not have permission to update this request',
   })
+  @ApiResponse({
+    status: 404,
+    description: 'Not Found - The request was not found',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Conflict - This request was already answered',
+  })
   updateRequest(
     @UserToken() user: TokenDto,
     @Body() createShareResultsRequestDto: CreateShareResultRequestDto,
@@ -547,6 +555,14 @@ export class ShareResultRequestController {
     status: 403,
     description:
       'Forbidden - User does not have permission to update this request',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Not Found - The request was not found',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Conflict - This request was already answered',
   })
   updateRequestV2(
     @UserToken() user: TokenDto,

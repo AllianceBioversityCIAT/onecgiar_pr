@@ -12,6 +12,7 @@ import { DataControlService } from '../../../../shared/services/data-control.ser
 import { ExportTablesService } from '../../../../shared/services/export-tables.service';
 import { CentersService } from '../../../../shared/services/global/centers.service';
 import { PortfolioCentersBlockComponent } from './components/centers-block/centers-block.component';
+import { PortfolioSelectionBreakdownComponent } from './components/selection-breakdown/selection-breakdown.component';
 import { PortfolioTocKpiBlockComponent } from './components/toc-kpi-block/toc-kpi-block.component';
 import { PortfolioProjectsBlockComponent } from './components/projects-block/projects-block.component';
 import { PORTFOLIO_OVERVIEW_COPY as COPY } from '../../../../internationalization/portfolio-overview.copy';
@@ -863,7 +864,7 @@ describe('PortfolioOverviewComponent', () => {
       expect(commands).toEqual([]);
       expect(extras.replaceUrl).toBe(true);
       expect(extras.queryParamsHandling).toBe('merge');
-      expect(extras.queryParams).toEqual({ program: 'SP06', status: 'editing', project: null, center: null, typology: null, funding: null });
+      expect(extras.queryParams).toEqual({ program: 'SP06', status: 'editing', project: null, center: null, typology: null, funding: null, origin: null });
       expect(extras.queryParams).not.toHaveProperty('foo');
     });
 
@@ -1091,6 +1092,111 @@ describe('PortfolioOverviewComponent', () => {
     });
   });
 
+  describe('Centers block wiring (PSB-T-5, PSB-R-2/3, PSB-DD-3/4)', () => {
+    const LINK = '[data-testid="portfolio-active-filter-link"]';
+    const centers = () => fixture.debugElement.query(By.directive(PortfolioCentersBlockComponent)).componentInstance;
+    const sel = () => component.data.selection();
+
+    it('(a) Nicoleta path: origin then status from an empty selection holds origin, status and W3 funding, and the strip shows three chips', () => {
+      build(OPEN_PHASE);
+      centers().toggled.emit({ dimension: 'origin', value: 'new' });
+      centers().toggled.emit({ dimension: 'status', value: 'submitted' });
+      fixture.detectChanges();
+
+      expect([...sel().origin]).toEqual(['new']);
+      expect([...sel().status]).toEqual(['submitted']);
+      expect([...sel().funding]).toEqual(['bilateral']);
+      expect(component.activeSummary().map(x => x.dimension).sort()).toEqual(['funding', 'origin', 'status']);
+      expect(fixture.nativeElement.querySelectorAll('[data-testid="portfolio-active-filter"] strong').length).toBe(3);
+    });
+
+    it('(b) before hasFigures() is true an emission changes nothing', () => {
+      build([]);
+      expect(component.hasFigures()).toBe(false);
+      centers().toggled.emit({ dimension: 'status', value: 'submitted' });
+      centers().cleared.emit();
+      expect([...sel().status]).toEqual([]);
+      expect([...sel().funding]).toEqual([]);
+    });
+
+    it('(b) the block is told it is not interactive while there are no figures, and interactive otherwise', () => {
+      build([]);
+      expect(centers().interactive()).toBe(false);
+      build(OPEN_PHASE);
+      expect(centers().interactive()).toBe(true);
+    });
+
+    it('(c) cleared empties only origin and status; program and funding stay', () => {
+      build(OPEN_PHASE);
+      component.data.setSelection({
+        ...sel(),
+        program: new Set(['SP01']),
+        funding: new Set(['bilateral']),
+        origin: new Set(['new']),
+        status: new Set(['submitted'])
+      });
+      centers().cleared.emit();
+
+      expect([...sel().origin]).toEqual([]);
+      expect([...sel().status]).toEqual([]);
+      expect([...sel().program]).toEqual(['SP01']);
+      expect([...sel().funding]).toEqual(['bilateral']);
+    });
+
+    it('(d) the strip link with Submitted + W3 sends every id of the slot: status=3,5 and selectedStatus 3 and 5', () => {
+      build([...OPEN_PHASE, raw({ source_name: 'W3/Bilaterals', status_id: '3', status_name: 'Submitted' })]);
+      component.data.setSelection({ ...sel(), status: new Set(['submitted']), funding: new Set(['bilateral']) });
+      fixture.detectChanges();
+      const navigateSpy = jest.spyOn(router, 'navigate');
+
+      fixture.nativeElement.querySelector(LINK).click();
+
+      const listCalls = navigateSpy.mock.calls.filter(c => (c[0] as string[])[0] === '/result/results-outlet/results-list');
+      expect(listCalls.length).toBe(1);
+      expect(listCalls[0][1]).toEqual({ queryParams: { phase: 36, status: '3,5', funding: 'bilateral' } });
+      const filterSE = (component as any).resultsListFilterSE;
+      if (filterSE) expect(filterSE.selectedStatus()).toEqual([{ status_id: 3 }, { status_id: 5 }]);
+    });
+
+    it('(e) with an Origin active there is no "View in Results Center" link', () => {
+      build(OPEN_PHASE);
+      component.data.setSelection({ ...sel(), origin: new Set(['new']), funding: new Set(['bilateral']) });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="portfolio-active-filter"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector(LINK)).toBeNull();
+    });
+  });
+
+  describe('Selection breakdown wiring (PSB-T-7, PSB-DD-6)', () => {
+    const BLOCK = 'app-portfolio-selection-breakdown';
+
+    it('(f) it sits between Contribution requests and Results detail', () => {
+      build(OPEN_PHASE);
+      const root: HTMLElement = fixture.nativeElement;
+      const contributions = root.querySelector('app-portfolio-contribution-requests-block') as Element;
+      const block = root.querySelector(BLOCK) as Element;
+      const detail = root.querySelector('app-portfolio-results-detail') as Element;
+      expect(contributions && block && detail).toBeTruthy();
+      expect(contributions.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(block.compareDocumentPosition(detail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('(f) it is absent with the no-match panel', () => {
+      build(OPEN_PHASE);
+      component.data.setSelection({ ...component.data.selection(), program: new Set(['SP06']), status: new Set(['rejected']) });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="portfolio-no-match"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector(BLOCK)).toBeNull();
+    });
+
+    it('(f) (toggled) calls data.toggleValue with the emitted dimension and value', () => {
+      build(OPEN_PHASE);
+      const spy = jest.spyOn(component.data, 'toggleValue');
+      fixture.debugElement.query(By.directive(PortfolioSelectionBreakdownComponent)).componentInstance.toggled.emit({ dimension: 'program', value: 'SP01' });
+      expect(spy).toHaveBeenCalledWith('program', 'SP01');
+    });
+  });
+
   describe('Results detail section (FDE-T-3, FDE-R-1/2/9)', () => {
     const DETAIL = 'app-portfolio-results-detail';
     const q = <T extends Element = HTMLElement>(sel: string) => fixture.nativeElement.querySelector(sel) as T | null;
@@ -1308,6 +1414,18 @@ describe('PortfolioOverviewComponent', () => {
       expect(component.data.selection().funding.size).toBe(0);
       expect(component.data.selection().status.size).toBe(0);
       expect([...component.data.selection().program]).toEqual(['SP01']);
+    });
+
+    it('PSB-R-1: Clear also clears Origin through clearDimension', () => {
+      build(DATA);
+      const spy = jest.spyOn(component.data, 'clearDimension');
+      component.data.toggleValue('origin', 'new');
+      refresh();
+      openPanel();
+      q<HTMLButtonElement>('[data-testid="detail-filters-clear"]')!.click();
+      refresh();
+      expect(spy).toHaveBeenCalledWith('origin');
+      expect(component.data.selection().origin.size).toBe(0);
     });
 
     it('PRE-R-5: Filters pending disables the button', () => {

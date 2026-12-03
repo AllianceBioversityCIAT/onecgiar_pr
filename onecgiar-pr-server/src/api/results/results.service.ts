@@ -18,6 +18,7 @@ import {
 import { ResultRepository } from './result.repository';
 import {
   RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE,
+  isActiveGlobalAdmin,
   isResultUnderQaReview,
 } from '../../shared/constants/qa-review-lock.constant';
 import { TokenDto } from '../../shared/globalInterfaces/token.dto';
@@ -769,6 +770,25 @@ export class ResultsService {
   }
 
   /**
+   * PAU-R-2 admin check for the QA lock in `createResultGeneralInformation`, failing CLOSED: only a
+   * proven active global admin gets through. No user / no usable `user.id`, or an admin lookup that
+   * throws (DB error, deadlock, dropped connection), is a non-admin, so the caller answers 409. The
+   * method's generic catch would otherwise turn the raw error into a 500.
+   */
+  private async isGlobalAdminForQaLock(rawUserId: unknown): Promise<boolean> {
+    const userId = Number(rawUserId);
+    if (!Number.isInteger(userId) || userId <= 0) return false;
+    try {
+      return await isActiveGlobalAdmin(this._dataSource, userId);
+    } catch (error) {
+      this._logger.warn(
+        `QA lock admin check failed, treated as non-admin: ${(error as Error)?.message}`,
+      );
+      return false;
+    }
+  }
+
+  /**
    * Create a new result general information
    * @param resultGeneralInformation
    * @param user
@@ -796,8 +816,12 @@ export class ResultsService {
         };
       }
       // QA review lock: while QA holds the result, nothing in it may change (same predicate as
-      // the unsubmit guard). Checked before any lookup or write.
-      if (isResultUnderQaReview(result)) {
+      // the unsubmit guard). Checked before any lookup or write. A global admin is let through
+      // (PAU-R-2); the admin check runs only when locked and fails closed (isGlobalAdminForQaLock).
+      if (
+        isResultUnderQaReview(result) &&
+        !(await this.isGlobalAdminForQaLock(user?.id))
+      ) {
         throw {
           response: {},
           message: RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE,

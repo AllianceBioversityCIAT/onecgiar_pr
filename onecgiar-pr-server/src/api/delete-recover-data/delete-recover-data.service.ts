@@ -85,8 +85,6 @@ import { ResultDeletionAuditSource } from '../results/result-deletion-audit/resu
 import { ResultImpactLevelRepository } from '../results-framework-reporting/impact-level/repositories/result-impact-level.repository';
 import { ResultImpactPreviousResultRepository } from '../results-framework-reporting/impact-level/repositories/result-impact-previous-result.repository';
 
-const P25_PORTFOLIO_ACRONYM = 'P25';
-
 @Injectable()
 export class DeleteRecoverDataService {
   private readonly _logger = new Logger(DeleteRecoverDataService.name);
@@ -672,7 +670,7 @@ export class DeleteRecoverDataService {
    * @param _new_result_level
    * @param _old_result_type
    * @param _old_result_level
-   * @param version_id - Used to validate if portfolio is P25; when P25, also deletes results_toc_result (rtr)
+   * @param _version_id - Unused (kept optional because callers still pass it). `results_toc_result` is deleted only on a level change.
    * @returns
    * @description This method is used to delete the data of a result that has changed its type
    */
@@ -682,11 +680,9 @@ export class DeleteRecoverDataService {
     new_result_level: ResultLevelEnum,
     old_result_type: ResultTypeEnum,
     old_result_level: ResultLevelEnum,
-    version_id?: number,
+    _version_id?: number,
   ) {
     try {
-      const isP25Portfolio = await this._isP25Portfolio(version_id);
-
       await this._resultsImpactAreaIndicatorRepository.fisicalDelete(result_id);
       await this._resultCountriesSubNationalRepository.fisicalDelete(result_id);
       await this._resultsTocSdgTargetRepository.fisicalDelete(result_id);
@@ -694,9 +690,8 @@ export class DeleteRecoverDataService {
       await this._resultsTocTargetIndicatorRepository.fisicalDelete(result_id);
       await this._resultsTocResultIndicatorsRepository.fisicalDelete(result_id);
 
-      if (isP25Portfolio) {
-        await this._resultsTocResultRepository.fisicalDelete(result_id);
-      }
+      // @akili-spec changes/qa-toc-aow-kpi-type-change
+      // A same-level type change keeps results_toc_result (QTA-R-3); only the level-change block below deletes it.
 
       if (old_result_type == ResultTypeEnum.KNOWLEDGE_PRODUCT) {
         await this._resultByIntitutionsRepository.fisicalDeleteByTypeAndResultId(
@@ -776,19 +771,6 @@ export class DeleteRecoverDataService {
         error,
         !EnvironmentExtractor.isProduction(),
       );
-    }
-  }
-
-  private async _isP25Portfolio(version_id?: number): Promise<boolean> {
-    if (!version_id) return false;
-    try {
-      const version = await this._versionRepository.findOne({
-        where: { id: version_id },
-        relations: ['obj_portfolio'],
-      });
-      return version?.obj_portfolio?.acronym === P25_PORTFOLIO_ACRONYM;
-    } catch {
-      return false;
     }
   }
 

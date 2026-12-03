@@ -28,6 +28,8 @@ import {
   ReturnResponse,
 } from '../../shared/handlers/error.utils';
 import { ResultRepository } from './result.repository';
+import { MdsExportRepository } from './mds-export/mds-export.repository';
+import { MdsExportService } from './mds-export/mds-export.service';
 import { ClarisaInitiativesRepository } from '../../clarisa/clarisa-initiatives/ClarisaInitiatives.repository';
 import { YearsModule } from './years/years.module';
 import { RoleByUserRepository } from '../../auth/modules/role-by-user/RoleByUser.repository';
@@ -196,6 +198,8 @@ import { BilateralAccessModule } from './bilateral-access/bilateral-access.modul
     JwtMiddleware,
     HandlersError,
     ResultRepository,
+    MdsExportRepository,
+    MdsExportService,
     ClarisaInitiativesRepository,
     RoleByUserRepository,
     ClarisaInstitutionsRepository,

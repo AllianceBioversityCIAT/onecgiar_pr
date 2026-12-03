@@ -58,13 +58,14 @@ const unregistered = (
 describe('QVL-R-8: every catalogued control list has a label source', () => {
   const lists = catalogLists();
 
-  it('the walk reaches the 55 lists of the 2026 catalog (guards an empty or shallow walk, P-4)', () => {
-    expect(lists.length).toBe(55);
+  it('the walk reaches the 56 lists of the 2026 catalog (guards an empty or shallow walk, P-4)', () => {
+    expect(lists.length).toBe(56);
     // depth-2 subfields and computed names are the ones a shallow walk or a grep misses
     expect(lists).toEqual(
       expect.arrayContaining([
         'subnational_areas', // geo.countries.subnational: field -> subfield
         'toc_levels', // contributors.science_programs.toc_entries.level: depth 2
+        'toc_work_packages', // QTA-R-1: toc.entries.aow and contributors.science_programs.toc_entries.aow
         'impact_area_components_climate', // template-literal name
         'complementary_innovation_enabler_types', // constant name
         'actor_use_nature', // passed as an argument
@@ -216,7 +217,17 @@ describe('ToC sources (exempt from entity metadata): resolved through the lookup
       'toc_melia_studies',
       'toc_results',
       'toc_results_indicators',
+      'toc_work_packages',
     ]);
+  });
+
+  it('only a source whose table holds one row per year declares a yearColumn, and the composer reads it (QTA-DD-2)', () => {
+    expect(
+      tocs.filter(([, s]) => s.yearColumn).map(([l, s]) => [l, s.yearColumn]),
+    ).toEqual([['toc_work_packages', 'year']]);
+    for (const [, s] of tocs) {
+      if (s.yearColumn) expect(s.columns).toContain(s.yearColumn);
+    }
   });
 
   it.each(tocs.map(([l, s]) => [l, s]))(

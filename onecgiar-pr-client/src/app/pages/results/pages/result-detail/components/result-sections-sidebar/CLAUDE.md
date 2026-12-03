@@ -1,6 +1,6 @@
 # result-sections-sidebar
 
-**Verified:** 2026-11-03 · qa-development-2026-ss · quick/impact-section-order: P25 type 9 rail order is now General, Contributors, Geo, Impact level info, Evidence (array order in `resultDetailRouting`); prior: 2026-10-31 · qa-development-2026-ss · spec `results/impact-results-reporting/result-detail-impact` IRD-T-7: `resultTypeName` runs through `resultTypeDisplayName` ONLY when `isP25ImpactResultSignal()` (P25 type 9 reads `Impact result`; every other type/portfolio keeps its DB name); prior: 2026-09-22 · branch yzuniga/p2-2385-ai-review-kp · P2-2385 (AI review opens to Knowledge Products); prior: 2026-09-03 · branch qa-development-2026 · 6963df5af
+**Verified:** 2026-11-30 · feat/ppu-admin-unsubmit-in-qa · validation W-9: QA-lock notes rewritten (the server also blocks; admin exception); prior PAU-T-5: for a global admin `lockedByQa` and `aiReviewDisabled` skip the util and the `in_qa` global branch (DD-7b); `showAdminQaNotice` (copy in `internationalization/result-sections.copy.ts`) replaces the non-admin QA notice; prior: 2026-11-03 · qa-development-2026-ss · quick/impact-section-order: P25 type 9 rail order is now General, Contributors, Geo, Impact level info, Evidence (array order in `resultDetailRouting`); prior: 2026-10-31 · qa-development-2026-ss · spec `results/impact-results-reporting/result-detail-impact` IRD-T-7: `resultTypeName` runs through `resultTypeDisplayName` ONLY when `isP25ImpactResultSignal()` (P25 type 9 reads `Impact result`; every other type/portfolio keeps its DB name); prior: 2026-09-22 · branch yzuniga/p2-2385-ai-review-kp · P2-2385 (AI review opens to Knowledge Products); prior: 2026-09-03 · branch qa-development-2026 · 6963df5af
 
 ## Qué es
 Segundo riel (240px, blanco) del detalle de resultado: identidad (Result code #, type, status
@@ -69,11 +69,14 @@ del header para que no desaparezcan al scrollear el formulario.
   (`panel-menu.component.html:65-69`) y deshabilitaba Unsubmit en QA (`:88`). El revamp conservó
   el gate solo en Submit. Arreglado extrayendo `canChangeSubmission` y `lockedByQa`, privados y
   compartidos por los dos botones: **cualquier regla nueva de submisión va ahí, no duplicada por botón.**
-- ⚠️ **La regla de QA solo existe en el cliente.** `onecgiar-pr-server/src/api/results/submissions/submissions.service.ts`
-  valida rol (`_validateSubmissionPermissions`, 401) pero **nunca mira `inQA`**. Si se borra
-  `unsubmitDisabled`, un resultado bajo QA se puede des-someter y nada lo impide.
-- ⚠️ El lock de QA necesita **las dos** banderas: `currentResult.inQA` (este resultado) **y**
-  `globalVariablesSE.get?.in_qa` (hay ronda de QA abierta). Solo la primera no bloquea nada.
+- ⚠️ **El servidor también bloquea QA.** El unsubmit refusa un resultado In QA con 409
+  (`ResultRepository.unsubmitUnlessUnderQaReview`) salvo para un admin global activo
+  (`isActiveGlobalAdmin`, `shared/constants/qa-review-lock.constant.ts`; spec
+  `quality-assurance/ppu-admin-unsubmit-in-qa`). El cliente solo decide la UI; quien manda es el servidor.
+- ⚠️ `lockedByQa` bloquea si el util `isResultLockedByQaReview(result, rolesSE.isAdmin)` dice
+  bloqueado (In QA en fase abierta) **o** si `currentResult.inQA` y `globalVariablesSE.get?.in_qa`.
+  Para un **admin global** ambas ramas se saltan (DD-7b): Submit/Unsubmit/AI review libres y aviso
+  de admin (`showAdminQaNotice`) en vez del aviso de QA. Sin flag de admin = bloqueado (falla cerrado).
 - `validateMember()` devuelve `6` = **no puede** (rol `Member`, o la iniciativa del resultado no está
   en su lista). Números mágicos heredados del legacy; se mantienen para que los dos archivos se lean igual.
 - Botón deshabilitado ≠ oculto: el aviso "This result is part of a QA process…" se imprime **debajo**

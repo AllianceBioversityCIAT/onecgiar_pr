@@ -1,6 +1,6 @@
 # bilateral-results-list
 
-**Verified:** 2026-10-27 · branch qa-development-2026-ss · center-overview-pa-contribution CPA-T-7 (`category` key, `fetchScope`) · prior: 2026-10-21 · center-overview-no-project-line CNP-T-4
+**Verified:** 2026-12-02 · branch qa-development-2026-ss · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
 
 ## What it is
 The W3/Bilateral results table a Centre user lands on at `/bilateral/:centerAcronym`. One row per
@@ -25,6 +25,7 @@ result the centre participates in for the selected reporting phase, as lead or a
 ## Where it is used
 - `src/app/pages/bilateral/bilateral-routing.module.ts` — the centre's default landing page.
 - `bilateral-results-list.component.spec.ts` imports `BILATERAL_COLUMNS` to pin the column catalog.
+- `bilateral-results-list.mds-export.spec.ts` — the CME export-menu / MDS export specs, split out of the main spec (CI Jest worker heap OOM, ~2.4 GB; the 5,001-row case is kept to 4,000 groups so the table does not render thousands of child rows).
 
 ## Columns
 `BILATERAL_COLUMNS` is the single source of truth for the table order **and** the "Columns" picker
@@ -151,6 +152,12 @@ Program`.
 - Chip `{ dimension: 'category' }` "Category: W3 bilateral" / "Category: W1/W2 tagging"; `clearChip` and Clear all reset it.
 - Being a contract key, `category` suppresses the W3 + Lead default on purpose: tagging rows are W1/W2 with a null
   lead, so the default would empty an Overview drill-down. Spec: "a deep link carrying category does not get the W3 + Lead default".
+
+## Export menu and MDS export (`bilateral/center-mds-export`, `CME-T-3`/`CME-T-4`)
+The Export button is a `role="menu"` (`exportMenuOpen`, closed by the page's document click/Escape listeners; Escape and item picks return focus to the button, arrows/Home/End move between items).
+- **List (CSV)** → `exportCsv()`, unchanged (no endpoint). Visible to everyone.
+- **MDS (Excel)** → `exportMds()`. Hidden when `!canManageW3()`; disabled with a reason when the flat `filteredResults()` is 0 or above 5,000 (**rows, not `totalCount()` groups**); busy while `mdsExporting()`. Sends `POST_bilateralCenterMdsExport({ centerId, versionIds: selectedPhaseIds(), scope?: fetchScope(), resultIds })` (`results/bilateral-center-results/mds-export`, `res.response = { rows, excludedCount }`), awaits `buildMdsWorkbook(rows, MDS_FIELD_CATALOG)` and `saveAs`es `bilateral-mds-<ACRONYM>-<PHASE|multi-phase>-<YYYY-MM-DD>.xlsx` (plain `phase_name`, not the list's portfolio-concatenated one). Error toast on failure; info toast when `excludedCount > 0`.
+- `mds-export/` holds the pure workbook side: `mds-field-catalog.ts` (the MDS field list, a client spec pins its keys), `mds-workbook.ts` (async, lazy-loads exceljs), `mds-export.types.ts`.
 
 ## "Update result" (P2-3229, P2-3653)
 `canUpdateResult()` delegates to `ApiService.canUpdateBilateral` so this list and the Results Center

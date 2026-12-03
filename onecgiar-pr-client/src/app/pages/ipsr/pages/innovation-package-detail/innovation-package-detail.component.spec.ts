@@ -83,15 +83,17 @@ describe('InnovationPackageDetailComponent', () => {
         el.textContent.includes('Un-submission')
       );
     };
-    const openPackage = (inQA: number) => {
-      component.api.rolesSE.isAdmin = true;
+    const openPackage = (inQA: number, isAdmin = true) => {
+      component.api.rolesSE.isAdmin = isAdmin;
+      // A non-admin only sees the button as a member of the package's program.
+      jest.spyOn(component.api.rolesSE, 'accessToIPSRSubmit').mockReturnValue(true);
       component.api.rolesSE.platformIsClosed = false;
       component.ipsrDataControlSE.detailData = { status_id: 3, inQA, is_phase_open: 1, initiative_official_code: 'SP05' } as any;
       component.ipsrDataControlSE.modals.unsubmit = false;
     };
 
-    it('is disabled, explains the QA review and opens nothing while QA holds the package', () => {
-      openPackage(1);
+    it('is disabled, explains the QA review and opens nothing while QA holds the package (non-admin)', () => {
+      openPackage(1, false);
       const button = unsubmitButton();
 
       expect(component.unsubmitLockedByQa).toBe(true);
@@ -99,6 +101,18 @@ describe('InnovationPackageDetailComponent', () => {
       component.onSubmissionButtonClick();
       expect(component.ipsrDataControlSE.modals.unsubmit).toBe(false);
       expect(component.submissionButtonTooltip).toBe(QA_REVIEW_LOCK_REASON);
+    });
+
+    // PAU-R-4 / DD-7: a global admin can unsubmit a package QA holds (the PPU path).
+    it('stays enabled and opens the modal for an admin while QA holds the package', () => {
+      openPackage(1, true);
+      const button = unsubmitButton();
+
+      expect(component.unsubmitLockedByQa).toBe(false);
+      expect(button.classList).not.toContain('globalDisabled');
+      component.onSubmissionButtonClick();
+      expect(component.ipsrDataControlSE.modals.unsubmit).toBe(true);
+      expect(component.submissionButtonTooltip).toBeNull();
     });
 
     it('stays enabled and opens the modal once QA released the package', () => {

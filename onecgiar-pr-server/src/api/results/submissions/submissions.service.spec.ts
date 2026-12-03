@@ -27,7 +27,7 @@ describe('SubmissionsService — unsubmit guard (QIN-R-6)', () => {
 
   function makeService(
     state: { inQa: 0 | 1; versionStatus: 0 | 1 },
-    over: { role?: boolean } = {},
+    over: { role?: boolean; adminRows?: any[] } = {},
   ) {
     const service: any = Object.create(SubmissionsService.prototype);
 
@@ -57,6 +57,8 @@ describe('SubmissionsService — unsubmit guard (QIN-R-6)', () => {
     service._resultRepository = resultRepository;
     service._roleByUserRepository = {
       validationRolePermissions: jest.fn().mockResolvedValue(over.role ?? true),
+      // PAU-DD-1 helper executor: the user's candidate role rows. Default = no admin row.
+      query: jest.fn().mockResolvedValue(over.adminRows ?? []),
     };
     service._submissionRepository = {
       save: jest.fn().mockImplementation(async (s: any) => s),
@@ -176,5 +178,140 @@ describe('SubmissionsService — unsubmit guard (QIN-R-6)', () => {
     });
 
     expect(res.response.innoPckg).toEqual({ id: RESULT_ID });
+  });
+
+  /**
+   * PAU-R-1 — an active global admin may unsubmit a result In QA; `in_qa` is never written.
+   * `makeService` hands the admin check (`isActiveGlobalAdmin`) the role rows below through
+   * `_roleByUserRepository.query`; the UPDATE still goes through the fake database above, so the
+   * statement that is sent decides the outcome.
+   */
+  describe('PAU-R-1 — global admin unsubmit while In QA', () => {
+    const globalAdminRows = [
+      {
+        user_active: 1,
+        role: 1,
+        rbu_active: 1,
+        initiative_id: null,
+        action_area_id: null,
+        center_id: null,
+      },
+    ];
+    // Admin of ONE program: the existing role gate admits it, the QA bypass must not.
+    const programAdminRows = [{ ...globalAdminRows[0], initiative_id: 5 }];
+
+    describe.each([
+      ['Reporting', 'unsubmitFunction'],
+      ['IPSR', 'unsubmitFunctionIPSR'],
+    ])('%s path (%s)', (_label, method) => {
+      const call = (service: any, dto: any = { comment: COMMENT }) =>
+        service[method](RESULT_ID, USER, dto);
+
+      it('admin + In QA: 200, unsubmitAsAdmin is the write, in_qa is not touched, one submission row', async () => {
+        const service = makeService(
+          { inQa: 1, versionStatus: 1 },
+          { adminRows: globalAdminRows },
+        );
+        const asAdmin = jest.spyOn(
+          service._resultRepository,
+          'unsubmitAsAdmin',
+        );
+        const guarded = jest.spyOn(
+          service._resultRepository,
+          'unsubmitUnlessUnderQaReview',
+        );
+
+        const res = await call(service);
+
+        expect(res.status).toBe(HttpStatus.OK);
+        expect(res.message).toBe(
+          'the result has been unsubmitted successfully',
+        );
+        expect(asAdmin).toHaveBeenCalledWith(RESULT_ID);
+        expect(guarded).not.toHaveBeenCalled();
+        // the admin check read THIS user's rows through a bound parameter
+        expect(service._roleByUserRepository.query).toHaveBeenCalledWith(
+          expect.any(String),
+          [USER.id],
+        );
+
+        expect(service._resultRepository.query).toHaveBeenCalledTimes(1);
+        const [sql, params] = service._resultRepository.query.mock.calls[0];
+        expect(normalize(sql)).toMatch(/set r\.status = 0, r\.status_id = 1/i);
+        expect(normalize(sql)).not.toMatch(/in_qa/i);
+        expect(params).toEqual([RESULT_ID]);
+
+        expect(service._submissionRepository.save).toHaveBeenCalledTimes(1);
+        const saved: Submission =
+          service._submissionRepository.save.mock.calls[0][0];
+        expect(saved).toBeInstanceOf(Submission);
+        expect(saved).toMatchObject({
+          user_id: USER.id,
+          status: false,
+          status_id: 1,
+          comment: COMMENT,
+          results_id: RESULT_ID,
+        });
+      });
+
+      it.each([
+        ['no role rows at all', []],
+        ['an admin of one program only', programAdminRows],
+        [
+          'a global admin whose role row is inactive',
+          [{ ...globalAdminRows[0], rbu_active: 0 }],
+        ],
+      ])(
+        'non-admin (%s) + In QA: 409 with the existing message, nothing written',
+        async (_who, adminRows) => {
+          const service = makeService(
+            { inQa: 1, versionStatus: 1 },
+            { adminRows },
+          );
+          const asAdmin = jest.spyOn(
+            service._resultRepository,
+            'unsubmitAsAdmin',
+          );
+
+          const res = await call(service);
+
+          expect(res).toEqual({
+            response: {},
+            message: REFUSAL,
+            status: HttpStatus.CONFLICT,
+          });
+          expect(asAdmin).not.toHaveBeenCalled();
+          expect(service._submissionRepository.save).not.toHaveBeenCalled();
+        },
+      );
+
+      it('admin without a justification: 400 before any UPDATE', async () => {
+        const service = makeService(
+          { inQa: 1, versionStatus: 1 },
+          { adminRows: globalAdminRows },
+        );
+
+        const res = await call(service, {});
+
+        expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+        expect(res.message).toBe('No justification provided');
+        expect(service._resultRepository.query).not.toHaveBeenCalled();
+        expect(service._submissionRepository.save).not.toHaveBeenCalled();
+      });
+    });
+
+    it('IPSR admin unsubmit keeps the innovation package detail in the payload', async () => {
+      const service = makeService(
+        { inQa: 1, versionStatus: 1 },
+        { adminRows: globalAdminRows },
+      );
+
+      const res = await service.unsubmitFunctionIPSR(RESULT_ID, USER, {
+        comment: COMMENT,
+      });
+
+      expect(res.status).toBe(HttpStatus.OK);
+      expect(res.response.innoPckg).toEqual({ id: RESULT_ID });
+    });
   });
 });

@@ -1347,6 +1347,35 @@ describe('ResultsListComponent', () => {
       expect(mockResultsListFilterService.requestedPhaseId()).toBe(36);
       expect(mockResultsListFilterService.selectedStatus()).toEqual([{ status_id: 2, name: 'Quality Assessed' }]);
     });
+
+    describe('?status= as a comma list (PSB-R-3 S-3.1)', () => {
+      const run = (status: string) => {
+        component.activatedRoute = { queryParams: of({ status }) } as any;
+        component.ngOnInit();
+      };
+
+      it('selects one status for a single id', () => {
+        run('3');
+        expect(mockResultsListFilterService.selectedStatus()).toEqual([{ status_id: 3 }]);
+      });
+
+      it('selects every status of a comma list, resolved against the options', () => {
+        mockResultsListFilterService.statusOptions.set([{ status_id: 5, name: 'Pending Review' }]);
+        run('3,5');
+        expect(mockResultsListFilterService.selectedStatus()).toEqual([{ status_id: 3 }, { status_id: 5, name: 'Pending Review' }]);
+      });
+
+      it.each(['3,x', '3,'])('keeps only the valid pieces of "%s"', status => {
+        run(status);
+        expect(mockResultsListFilterService.selectedStatus()).toEqual([{ status_id: 3 }]);
+      });
+
+      it('leaves the selection untouched when no piece is a positive integer', () => {
+        mockResultsListFilterService.selectedStatus.set([{ status_id: 9 }]);
+        run('0,-1');
+        expect(mockResultsListFilterService.selectedStatus()).toEqual([{ status_id: 9 }]);
+      });
+    });
   });
 
   describe('Emerging result chip (EMG-T-3)', () => {

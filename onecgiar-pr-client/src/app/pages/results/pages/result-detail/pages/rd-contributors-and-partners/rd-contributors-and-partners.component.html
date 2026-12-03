@@ -45,7 +45,7 @@
   <app-pr-yes-or-not
     data-testid="cp-field-result_toc_result.planned_result"
     [label]="tocQuestionLabel()"
-    [required]="!isAvisaInitiative() && !isCP2026()"
+    [required]="!isAvisaInitiative()"
     [(ngModel)]="this.rdPartnersSE.partnersBody.result_toc_result.planned_result"
     (selectOptionEvent)="onPlannedResultChange(this.rdPartnersSE.partnersBody?.result_toc_result)"
     [readOnly]="isAvisaInitiative()"

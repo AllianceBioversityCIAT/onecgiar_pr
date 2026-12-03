@@ -258,7 +258,10 @@ export const CONTRIBUTION_REQUEST_DRAWER_COPY = {
    */
   sourceToggle: {
     received: 'Received',
-    sent: 'Sent'
+    sent: 'Sent',
+    // ITSM-1529 (D): hover/focus explanation of each side of the toggle.
+    receivedTooltip: 'Requests other entities sent to your entity to contribute to their results. Pending ones need your decision.',
+    sentTooltip: 'Requests your entity sent to others. They are informational; the other entity decides.'
   },
   /** NOTIF-T-6: the migrated filter toolbar (moved here from the retired `requests.component.*`). */
   filterToolbar: {

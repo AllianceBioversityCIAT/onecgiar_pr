@@ -33,11 +33,12 @@ export class InnovationPackageDetailComponent implements OnInit, DoCheck {
   ) {}
   /**
    * P2-3912: Innovation Packages enter QA too. While QA holds a submitted package (`in_qa = 1` in an
-   * open phase) the server refuses unsubmit (409), so Un-submission is disabled and explains why.
+   * open phase) the server refuses unsubmit (409) to everyone but a global admin (PAU-R-4 / DD-7), so
+   * Un-submission is disabled and explains why, for a non-admin.
    */
   get unsubmitLockedByQa(): boolean {
     const detail = this.ipsrDataControlSE.detailData;
-    return detail?.status_id == 3 && isResultLockedByQaReview(detail);
+    return detail?.status_id == 3 && isResultLockedByQaReview(detail, this.api.rolesSE.isAdmin);
   }
 
   get submissionButtonTooltip(): string | null {

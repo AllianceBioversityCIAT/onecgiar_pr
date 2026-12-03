@@ -42,13 +42,15 @@
       <div class="flex flex-col gap-[6px]" data-testid="origin-filter">
         <button
           type="button"
-          (click)="toggleOrigin('new')"
-          [attr.aria-pressed]="origin() === 'new'"
+          (click)="pressOrigin('new')"
+          [disabled]="!interactive()"
+          [attr.aria-disabled]="!interactive()"
+          [attr.aria-pressed]="selection().origin.has('new')"
           data-testid="origin-new"
-          class="flex w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border px-[10px] py-[6px] text-left text-[12.5px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pr-color-primary-300)]"
-          [class]="origin() === 'new'
+          class="flex w-full enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-between gap-[8px] rounded-[8px] border px-[10px] py-[6px] text-left text-[12.5px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pr-color-primary-300)]"
+          [class]="selection().origin.has('new')
             ? 'border-[var(--pr-color-primary-600)] bg-[var(--pr-color-primary-50)] shadow-xs ring-2 ring-[var(--pr-color-primary-500)]/30'
-            : 'border-[var(--pr-border)] bg-[var(--pr-surface-ground)] hover:border-[var(--pr-color-primary-300)] hover:bg-[var(--pr-surface-card)] hover:shadow-xs'">
+            : 'border-[var(--pr-border)] bg-[var(--pr-surface-ground)] enabled:hover:border-[var(--pr-color-primary-300)] enabled:hover:bg-[var(--pr-surface-card)] enabled:hover:shadow-xs'">
           <span class="font-semibold text-[var(--pr-text-heading)]">{{ copy.originNew }}</span>
           @if (activeState() === 'loading') {
             <span class="pr-skeleton h-[14px] w-[24px] rounded"></span>
@@ -58,13 +60,15 @@
         </button>
         <button
           type="button"
-          (click)="toggleOrigin('replicated')"
-          [attr.aria-pressed]="origin() === 'replicated'"
+          (click)="pressOrigin('replicated')"
+          [disabled]="!interactive()"
+          [attr.aria-disabled]="!interactive()"
+          [attr.aria-pressed]="selection().origin.has('replicated')"
           data-testid="origin-replicated"
-          class="flex w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border px-[10px] py-[6px] text-left text-[12.5px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pr-color-primary-300)]"
-          [class]="origin() === 'replicated'
+          class="flex w-full enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-between gap-[8px] rounded-[8px] border px-[10px] py-[6px] text-left text-[12.5px] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pr-color-primary-300)]"
+          [class]="selection().origin.has('replicated')
             ? 'border-[var(--pr-color-primary-600)] bg-[var(--pr-color-primary-50)] shadow-xs ring-2 ring-[var(--pr-color-primary-500)]/30'
-            : 'border-[var(--pr-border)] bg-[var(--pr-surface-ground)] hover:border-[var(--pr-color-primary-300)] hover:bg-[var(--pr-surface-card)] hover:shadow-xs'">
+            : 'border-[var(--pr-border)] bg-[var(--pr-surface-ground)] enabled:hover:border-[var(--pr-color-primary-300)] enabled:hover:bg-[var(--pr-surface-card)] enabled:hover:shadow-xs'">
           <span class="font-semibold text-[var(--pr-text-heading)]">{{ copy.originReplicated }}</span>
           @if (activeState() === 'loading') {
             <span class="pr-skeleton h-[14px] w-[24px] rounded"></span>
@@ -73,6 +77,9 @@
           }
         </button>
       </div>
+      @if (cardNotAffectedText()) {
+        <p class="m-0 text-[11.5px] text-[var(--pr-text-muted)]" data-testid="centers-not-affected">{{ cardNotAffectedText() }}</p>
+      }
     </div>
   </div>
 
@@ -112,13 +119,15 @@
                   @for (segment of segments(); track segment.id) {
                     <button
                       type="button"
-                      (click)="toggleStatus(segment.id)"
-                      [attr.aria-pressed]="selectedStatus() === segment.id"
+                      (click)="pressTile(segment.id)"
+                      [disabled]="!interactive()"
+                      [attr.aria-disabled]="!interactive()"
+                      [attr.aria-pressed]="isSlotSelected(segment.id)"
                       [attr.data-testid]="'status-tile-' + segment.id"
-                      class="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-[10px] border px-[12px] py-[9px] text-left transition-all duration-200"
-                      [class]="selectedStatus() === segment.id
+                      class="group flex enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 flex-col justify-between overflow-hidden rounded-[10px] border px-[12px] py-[9px] text-left transition-all duration-200"
+                      [class]="isSlotSelected(segment.id)
                         ? 'border-[var(--pr-color-primary-600)] bg-[var(--pr-color-primary-50)] shadow-xs ring-2 ring-[var(--pr-color-primary-500)]/30'
-                        : 'border-[var(--pr-border)] bg-[var(--pr-surface-ground)] hover:-translate-y-0.5 hover:border-[var(--pr-color-primary-300)] hover:bg-[var(--pr-surface-card)] hover:shadow-xs'">
+                        : 'border-[var(--pr-border)] bg-[var(--pr-surface-ground)] enabled:hover:-translate-y-0.5 enabled:hover:border-[var(--pr-color-primary-300)] enabled:hover:bg-[var(--pr-surface-card)] enabled:hover:shadow-xs'">
                       <div class="mb-[6px] flex w-full items-center justify-between gap-[8px]">
                         <span class="flex min-w-0 items-center gap-[8px]">
                           <span class="h-[9px] w-[9px] shrink-0 rounded-full transition-transform group-hover:scale-125" [style.background]="statusDot(segment.id)"></span>
@@ -139,15 +148,13 @@
                   <div class="flex flex-col items-start justify-between gap-[8px] rounded-[8px] border border-[var(--pr-color-primary-200)] bg-[var(--pr-color-primary-50)] px-[14px] py-[8px] sm:flex-row sm:items-center" data-testid="active-filter">
                     <span class="text-[12px] font-medium text-[var(--pr-color-primary-800)]">{{ copy.activeFilter }} <strong class="font-bold">{{ label }}</strong></span>
                     <div class="flex flex-wrap items-center gap-[12px] self-end sm:self-auto">
-                      @if (showResultsCenterLink()) {
-                        <a
-                          routerLink="/result/results-outlet/results-list"
-                          [queryParams]="resultsCenterParams()"
-                          class="text-[12px] font-bold text-[var(--pr-color-primary-700)] no-underline hover:underline">
-                          {{ copy.viewInResultsCenter }} &rarr;
-                        </a>
-                      }
-                      <button type="button" (click)="clearFilters()" data-testid="clear-filter" class="cursor-pointer border-0 bg-transparent text-[11.5px] font-semibold text-[var(--pr-text-muted)] hover:text-[var(--pr-text-heading)]">
+                      <button
+                        type="button"
+                        (click)="pressClear()"
+                        [disabled]="!interactive()"
+                        [attr.aria-disabled]="!interactive()"
+                        data-testid="clear-filter"
+                        class="border-0 bg-transparent text-[11.5px] font-semibold text-[var(--pr-text-muted)] enabled:cursor-pointer enabled:hover:text-[var(--pr-text-heading)] disabled:cursor-not-allowed disabled:opacity-60">
                         {{ copy.clearFilter }} &times;
                       </button>
                     </div>

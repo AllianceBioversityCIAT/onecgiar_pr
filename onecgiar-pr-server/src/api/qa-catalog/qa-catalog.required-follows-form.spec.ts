@@ -100,6 +100,12 @@ const EXPECTED: Record<string, Rule> = {
     },
   },
   'partners.external_partners>partner_role': { required: true },
+  // QTA-R-2 S-2.3: the KPI question is mandatory (2026 form `[required]="!isAvisaInitiative()"`), except for impact_contribution
+  'toc.planned_result': {
+    required: false,
+    confirmed: true,
+    required_when: inn('$result_type', LEVEL_ASKED),
+  },
   'toc.entries>level': {
     required_when: inn('$result_type', LEVEL_ASKED),
   },

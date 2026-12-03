@@ -25,8 +25,22 @@ describe('ResultsService.createResultGeneralInformation — QA review lock', () 
     climate_change_tag_id: 1,
   };
 
-  function makeService(result: any) {
+  const ADMIN_ROW = {
+    user_active: 1,
+    role: 1,
+    rbu_active: 1,
+    initiative_id: null,
+    action_area_id: null,
+    center_id: null,
+  };
+  const MEMBER_ROW = { ...ADMIN_ROW, role: 4, initiative_id: 7 };
+
+  function makeService(result: any, adminRows: any[] = []) {
     const service: any = Object.create(ResultsService.prototype);
+    // The admin check (PAU-R-2) goes through the injected DataSource.
+    service._dataSource = { query: jest.fn().mockResolvedValue(adminRows) };
+    // Only used on the fail-closed path (admin lookup throws); the unit is built off the prototype.
+    service._logger = { warn: jest.fn() };
     service._resultRepository = {
       getResultById: jest.fn().mockResolvedValue(result),
       update: jest.fn(),
@@ -61,6 +75,98 @@ describe('ResultsService.createResultGeneralInformation — QA review lock', () 
     ).not.toHaveBeenCalled();
     expect(service._resultRepository.update).not.toHaveBeenCalled();
     expect(service._resultRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('lets a global admin past the lock when the result is In QA (PAU-R-2)', async () => {
+    const service = makeService({ id: 12619, inQA: 1, is_phase_open: 1 }, [
+      ADMIN_ROW,
+    ]);
+
+    const res = await service.createResultGeneralInformation(body, {
+      id: 5,
+    } as TokenDto);
+
+    expect(res.message).not.toBe(RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE);
+    expect(service._resultTypesService.findOneResultType).toHaveBeenCalled();
+    expect(service._dataSource.query.mock.calls[0][1]).toEqual([5]);
+  });
+
+  it('still rejects a non-admin with 409 when the result is In QA (PAU-R-2)', async () => {
+    const service = makeService({ id: 12619, inQA: 1, is_phase_open: 1 }, [
+      MEMBER_ROW,
+    ]);
+
+    const res = await service.createResultGeneralInformation(body, {
+      id: 6,
+    } as TokenDto);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.message).toBe(RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE);
+    expect(
+      service._resultTypesService.findOneResultType,
+    ).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Fail closed: the lock answers 409 to anyone who is not PROVEN to be an active global admin.
+   * An admin lookup that blows up (DB error, deadlock, dropped connection) proves nothing, so it is
+   * a non-admin: 409, not the 500 the generic catch would turn the raw error into, and never past
+   * the lock.
+   */
+  it('fails closed with 409 when the admin lookup throws, and writes nothing', async () => {
+    const service = makeService({ id: 12619, inQA: 1, is_phase_open: 1 });
+    service._dataSource.query.mockRejectedValue(
+      new Error('ER_LOCK_DEADLOCK: Deadlock found when trying to get lock'),
+    );
+
+    const res = await service.createResultGeneralInformation(body, {
+      id: 5,
+    } as TokenDto);
+
+    expect(service._dataSource.query).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.message).toBe(RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE);
+    expect(
+      service._resultTypesService.findOneResultType,
+    ).not.toHaveBeenCalled();
+    expect(service._resultRepository.update).not.toHaveBeenCalled();
+    expect(service._resultRepository.save).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no user', undefined],
+    ['a user without an id', {}],
+    ['a zero id', { id: 0 }],
+    ['a non-numeric id', { id: 'abc' }],
+  ])(
+    'fails closed with 409 on %s, without asking the admin query',
+    async (_label, who) => {
+      const service = makeService({ id: 12619, inQA: 1, is_phase_open: 1 }, [
+        ADMIN_ROW,
+      ]);
+
+      const res = await service.createResultGeneralInformation(
+        body,
+        who as unknown as TokenDto,
+      );
+
+      expect(res.status).toBe(HttpStatus.CONFLICT);
+      expect(res.message).toBe(RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE);
+      expect(service._dataSource.query).not.toHaveBeenCalled();
+      expect(
+        service._resultTypesService.findOneResultType,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not run the admin query when the result is not locked', async () => {
+    const service = makeService({ id: 12619, inQA: 0, is_phase_open: 1 }, [
+      ADMIN_ROW,
+    ]);
+
+    await service.createResultGeneralInformation(body, user);
+
+    expect(service._dataSource.query).not.toHaveBeenCalled();
   });
 
   it('also rejects when MySQL returns the flags as strings', async () => {
