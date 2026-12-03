@@ -23,7 +23,7 @@
 
 - [x] `requirements.md` approved (Phase 1, 2026-12-02); `design.md` Judgment Day APPROVED and Phase 2 "Continue to tasks" (2026-12-02).
 - [x] No conflicting in-flight spec. `grep -rl "notification.service\|result-tagged-notification" docs/specs --include=tasks.md`, excluding `archive/`, lists none `in-progress`. Confirm at execute.
-- [ ] Migration-bearing (T-2 and T-4): one migration task at a time (`leader.md` boundary table).
+- [x] Migration-bearing (T-2 and T-4): one migration task at a time (`leader.md` boundary table). Held: T-2 and T-4 ran serially (execution.md).
 - [x] Branch: superseded by the user (2026-12-02): work on `qa-development-2026-ss` itself (see execution.md Document Control).
 
 ## 3. Task list
@@ -247,6 +247,7 @@ T-3 and T-4 touch different files, but both depend on T-2's migration and T-4 ad
 | R-8 real tag after a hidden one → one new row; `AND IT MUST` be the only visible one then; never two for the same link | T-2, T-5 step 4 |
 | R-8 same link re-activated → no new row; `BUT` never two visible for the same link | T-2, T-5 step 4 |
 | R-8 visible row still blocks | T-2 |
+| R-8 rejected bilateral result resubmitted with the same projects → one new row bound to the new link, old one hidden; `AND IT MUST` leave at most one visible row for that project; `BUT` narrows BCT AC32 for project rows only | T-2 (added at execute, 2026-12-02; unit cases in execution.md STN-T-2) |
 | NFR performance | T-5 step 6 |
 | NFR data safety (idempotent, `down`) | T-4 |
 | NFR observability (counts only) | T-2, T-4 DoD |
@@ -262,7 +263,7 @@ T-3 and T-4 touch different files, but both depend on T-2's migration and T-4 ad
 
 - [ ] Pending for `staging`: a cross-reference note in `notifications/bilateral-contributor-tagging` on the narrowed BCT-R-9 edge (design, reversion challenge) **and on AC32, narrowed for project rows on a rejected-result resubmission** (STN-R-8 new scenario, user decision 2026-12-02).
 - [ ] Follow-up: a unique key on `results_center` / `results_by_projects` (P-5).
-- [ ] ITSM-1529 D → `/akili-quick itsm-1529-received-sent-tooltip`.
+- [x] ITSM-1529 D → `/akili-quick itsm-1529-received-sent-tooltip`. Done 2026-12-02 (`1ff4b1a72`).
 
 ## 8. Roll-back Plan
 
