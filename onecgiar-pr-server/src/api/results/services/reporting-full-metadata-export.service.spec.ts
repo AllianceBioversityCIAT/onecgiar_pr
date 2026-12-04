@@ -6,6 +6,7 @@ import { EmailNotificationManagementService } from '../../../shared/microservice
 import { ReportingMetadataExportQueuePublisherService } from '../../../shared/microservices/reporting-metadata-export-queue/reporting-metadata-export-queue-publisher.service';
 import { TemplateRepository } from '../../platform-report/repositories/template.repository';
 import { TokenDto } from '../../../shared/globalInterfaces/token.dto';
+import ExcelJS from 'exceljs';
 
 jest.mock('aws-sdk', () => {
   const putObject = jest.fn().mockReturnValue({
@@ -389,6 +390,168 @@ describe('ReportingFullMetadataExportService', () => {
         service.getJob(jobId, user.id),
       );
       expect(job?.status).toBe('completed');
+    });
+  });
+
+  // @akili-spec changes/complete-metadata-export/lead-center
+  describe('Lead Center column (REL-R-2, REL-R-3)', () => {
+    /** Captures every worksheet the job builds, returning header + data rows per sheet. */
+    function captureSheets(): () => unknown[][][] {
+      const sheets: ExcelJS.Worksheet[] = [];
+      const original = ExcelJS.Workbook.prototype.addWorksheet;
+      jest
+        .spyOn(ExcelJS.Workbook.prototype, 'addWorksheet')
+        .mockImplementation(function (this: ExcelJS.Workbook, ...args) {
+          const sheet = original.apply(this, args as never);
+          sheets.push(sheet);
+          return sheet;
+        });
+      return () =>
+        sheets.map((sheet) => {
+          const rows: unknown[][] = [];
+          sheet.eachRow((row) => rows.push((row.values as unknown[]).slice(1)));
+          return rows;
+        });
+    }
+
+    function p25ViewRow(resultsId: number) {
+      return {
+        results_id: resultsId,
+        result_code: 9001,
+        result_type: 'Policy change',
+        result_type_id: 1,
+        phase_name: 'P',
+        portfolio_acronym: 'PA',
+        result_level: 'L',
+        submission_status: 'S',
+        title: `Title ${resultsId}`,
+        result_description: 'D',
+        primary_submitter_acronym: 'PS',
+      };
+    }
+
+    function basicRow(resultsId: number, lead: string | null) {
+      return {
+        results_id: resultsId,
+        result_code: 9001,
+        version_id: resultsId,
+        phase_year: 2025,
+        result_type: 'X',
+        lead_center: lead,
+      };
+    }
+
+    function leadValues(rows: unknown[][]): Record<string, unknown> {
+      const header = rows[0];
+      const leadIdx = header.indexOf('Lead Center');
+      const titleIdx = header.indexOf('Title');
+      return Object.fromEntries(
+        rows.slice(1).map((r) => [r[titleIdx], r[leadIdx]]),
+      );
+    }
+
+    beforeEach(() => {
+      process.env.RESULT_FULL_METADATA_P25_PHASE_YEARS = '2025';
+    });
+
+    it('S-2.1: each P25 row gets the lead of its own results_id, even when result_code repeats', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(1, 'CIP'), basicRow(2, 'IRRI')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      const sheet = read().find((rows) => rows[0]?.includes('Lead Center'));
+      expect(sheet).toBeDefined();
+      expect(leadValues(sheet as unknown[][])).toEqual({
+        'Title 1': 'CIP',
+        'Title 2': 'IRRI',
+      });
+    });
+
+    it('S-2.1 BUT: a view row whose results_id has no basic row gets an empty value, never the lead of the same code', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(1, 'CIP')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      await waitForTerminalJob(() => service.getJob(jobId, user.id));
+
+      const sheet = read().find((rows) => rows[0]?.includes('Lead Center'));
+      expect(sheet).toBeDefined();
+      expect(leadValues(sheet as unknown[][])).toEqual({
+        'Title 1': 'CIP',
+        'Title 2': '',
+      });
+    });
+
+    it('S-2.2: without lead_center in selectedColumns there is no Lead Center header', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(1, 'CIP')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1)]),
+      );
+
+      const { jobId } = service.enqueueExport({}, user);
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      const headers = read().flatMap((rows) => rows[0] ?? []);
+      expect(headers).not.toContain('Lead Center');
+      expect(headers).toContain('Title');
+    });
+
+    it('S-3.1: legacy path exports lead_center as the Lead Center column with its value', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([
+          {
+            results_id: 5,
+            result_code: 77,
+            version_id: 1,
+            phase_year: 2024,
+            result_type: 'Innovation Use',
+            title: 'Legacy T',
+            lead_center: 'CIP',
+          },
+        ]),
+      );
+
+      const { jobId } = service.enqueueExport({}, user);
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      const sheet = read().find((rows) => rows[0]?.includes('Lead Center'));
+      expect(sheet).toBeDefined();
+      expect(leadValues(sheet as unknown[][])).toEqual({ 'Legacy T': 'CIP' });
     });
   });
 

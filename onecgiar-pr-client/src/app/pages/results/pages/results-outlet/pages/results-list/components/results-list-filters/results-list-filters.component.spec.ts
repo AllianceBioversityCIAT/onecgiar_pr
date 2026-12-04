@@ -396,6 +396,146 @@ describe('ResultsListFiltersComponent', () => {
     }, 0);
   });
 
+  // @akili-spec changes/complete-metadata-export/lead-center
+  it('onDownLoadTableAsExcel puts Lead Center right after Center(s) in wscols (REL-R-1)', () => {
+    component.onDownLoadTableAsExcel();
+
+    const wscols = mockExportTablesService.exportExcelMultipleSheets.mock.calls[0][2];
+    const centersIdx = wscols.findIndex(col => col.key === 'centers');
+    expect(centersIdx).toBeGreaterThanOrEqual(0);
+    expect(wscols.findIndex(col => col.key === 'lead_center')).toBe(centersIdx + 1);
+    expect(wscols[centersIdx + 1].header).toBe('Lead Center');
+  });
+
+  // @akili-spec changes/complete-metadata-export/lead-center
+  it('P25 picker offers lead_center and not result_lead (REL-R-4)', () => {
+    const optionalAll = component.p25OptionalSections.flatMap(s => s.columns);
+    expect(optionalAll).toContain('lead_center');
+    expect(optionalAll).not.toContain('result_lead');
+    expect(component.getP25ColumnLabel('lead_center')).toBe('Lead Center');
+  });
+
+  // @akili-spec changes/complete-metadata-export/lead-center
+  it('openP25ColumnsDrawer selects lead_center by default (REL-S-4.1)', () => {
+    component.p25OptionalSelectedColumns.set([]);
+    component.openP25ColumnsDrawer();
+    expect(component.p25OptionalSelectedColumns()).toContain('lead_center');
+  });
+
+  // @akili-spec changes/complete-metadata-export/lead-center
+  it('every optional P25 column offered is a view column or lead_center (REL-S-4.1, AND IT MUST)', () => {
+    // Columns of result_phase_2025_excel: design.md Appendix A (SHOW COLUMNS, 2026-12-03, 99 columns).
+    // Deliberately NOT derived from the client constants.
+    // The check runs on the EXPANDED export list (section_5_metadata is a client-only flag expanded into s7_* columns).
+    const P25_VIEW_COLUMNS = [
+      'results_id',
+      'result_code',
+      'version_id',
+      'phase_name',
+      'phase_year',
+      'portfolio_acronym',
+      'result_level',
+      'result_type',
+      'result_type_id',
+      'submission_status',
+      'title',
+      'result_description',
+      'primary_submitter_name',
+      'primary_submitter_acronym',
+      'lead_contact_email',
+      'gender_tag_score',
+      'gender_tag_components',
+      'climate_tag_score',
+      'climate_tag_components',
+      'nutrition_tag_score',
+      'nutrition_tag_components',
+      'environmental_tag_score',
+      'environmental_tag_components',
+      'poverty_tag_score',
+      'poverty_tag_components',
+      'contributing_initiatives_text',
+      'bilateral_projects',
+      'contributing_centers',
+      'partners',
+      'authors_affiliations_kp',
+      'geo_focus',
+      'regions',
+      'countries',
+      'subnational',
+      'evidences',
+      'qa_badge',
+      'toc_primary_url',
+      'toc_contributor_name',
+      'toc_planned_result',
+      'toc_primary_mapping',
+      's7_pc_policy_type_id',
+      's7_pc_policy_type_name',
+      's7_pc_policy_amount',
+      's7_pc_status_policy_change',
+      's7_pc_stage_policy_change',
+      's7_pc_implementing_organizations',
+      's7_pc_result_related',
+      's7_pc_result_related_engagement',
+      's7_iu_actors',
+      's7_iu_organization_lines',
+      's7_iu_measures',
+      's7_iu_readiness_level',
+      's7_cd_female_using',
+      's7_cd_male_using',
+      's7_cd_non_binary_using',
+      's7_cd_unknown_using',
+      's7_cd_capdev_term',
+      's7_cd_delivery_method',
+      's7_cd_is_attending_for_organization',
+      's7_cd_organizations',
+      's7_kp_handle',
+      's7_kp_knowledge_product_type',
+      's7_kp_authors',
+      's7_kp_licence',
+      's7_kp_agrovocs',
+      's7_kp_keywords',
+      's7_kp_comodity',
+      's7_kp_sponsors',
+      's7_kp_cgspace_isi',
+      's7_kp_cgspace_open_access',
+      's7_kp_cgspace_issue_year',
+      's7_kp_cgspace_online_year',
+      's7_kp_cgspace_doi',
+      's7_kp_cgspace_peer_reviewed',
+      's7_kp_wos_isi',
+      's7_kp_wos_open_access',
+      's7_kp_wos_issue_year',
+      's7_kp_wos_doi',
+      's7_kp_wos_peer_reviewed',
+      's7_kp_altmetric_url',
+      's7_kp_altmetric_score',
+      's7_kp_fair_findable',
+      's7_kp_fair_accessible',
+      's7_kp_fair_interoperable',
+      's7_kp_fair_reusable',
+      's7_id_innovation_nature',
+      's7_id_innovation_type',
+      's7_id_innovation_developers',
+      's7_id_innovation_collaborators',
+      's7_id_readiness_level',
+      's7_id_readiness_level_justification',
+      's7_id_published_ipsr',
+      's7_id_actors',
+      's7_id_organization_lines',
+      's7_id_measures',
+      's7_id_innovation_investments',
+      's7_id_pictures_evidence',
+      's7_id_materials_evidence',
+      's7_id_url_readiness',
+    ];
+    mockResultsListFilterService.selectedIndicatorCategories.set([]);
+    const offered = component.p25OptionalSections.flatMap(s => s.columns);
+    const expanded: string[] = (component as any).expandP25SelectedColumnsForExport(offered);
+    expect(expanded).not.toContain('section_5_metadata');
+    const notFillable = expanded.filter(c => c !== 'lead_center' && !P25_VIEW_COLUMNS.includes(c));
+    expect(notFillable).toEqual([]);
+  });
+
   it('onDownLoadTableAsExcel should reset gettingReport on error', () => {
     mockApiService.resultsSE.GET_reportingList.mockReturnValueOnce(throwError(() => new Error('fail')));
 

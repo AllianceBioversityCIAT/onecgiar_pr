@@ -140,7 +140,7 @@ const P25_OPTIONAL_EXPORT_SECTIONS: Array<{ section: string; columns: string[] }
       'contributing_centers',
       'partners',
       'authors_affiliations_kp',
-      'result_lead',
+      'lead_center', // @akili-spec changes/complete-metadata-export/lead-center
     ],
   },
   {
@@ -184,7 +184,7 @@ const P25_COLUMN_LABEL_OVERRIDES: Record<string, string> = {
   contributing_centers: 'Contributing Centers',
   partners: 'Partners',
   authors_affiliations_kp: 'Authors Affiliations (KP)',
-  result_lead: 'Result Lead',
+  lead_center: 'Lead Center', // @akili-spec changes/complete-metadata-export/lead-center
   section_5_metadata: 'Indicator metadata (Section 5 fields)',
   geo_focus: 'Geographic Focus',
   regions: 'Regions',
@@ -1201,6 +1201,8 @@ export class ResultsListFiltersComponent implements OnInit, OnChanges, OnDestroy
       { header: 'Planned result', key: 'planned_result', width: 20 },
       { header: 'ToC', key: 'toc', width: 125 },
       { header: 'Center(s)', key: 'centers', width: 80 },
+      // @akili-spec changes/complete-metadata-export/lead-center
+      { header: 'Lead Center', key: 'lead_center', width: 20 },
       { header: 'Contributing Science program', key: 'contributing_initiative', width: 26 },
       { header: 'Partners (with delivery type) for non-KP results', key: 'partners_with_delivery_type_for_non_kp_results', width: 60 },
       { header: 'Partners (with delivery type) for KP results', key: 'partners_with_delivery_type_for_kp_results', width: 60 },

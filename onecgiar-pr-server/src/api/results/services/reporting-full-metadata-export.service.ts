@@ -153,6 +153,8 @@ function pickColumns(
 
 /** Display labels for P25 tabular export headers (keys stay as DB column slugs in data). */
 const P25_EXCEL_COLUMN_HEADER_LABELS: Record<string, string> = {
+  // @akili-spec changes/complete-metadata-export/lead-center
+  lead_center: 'Lead Center',
   s7_pc_policy_type_id: 'Policy change — type ID',
   s7_pc_policy_type_name: 'Policy change — type',
   s7_pc_policy_amount: 'Policy change — amount',
@@ -601,8 +603,18 @@ export class ReportingFullMetadataExportService {
     const columnsForP25Pick = Array.from(
       new Set<string>([...p25SheetColumnOrder, P25_INTERNAL_TYPE_ID_COLUMN]),
     );
+    // @akili-spec changes/complete-metadata-export/lead-center
+    // Keyed by results_id (one per version), never result_code (shared by two P25 phases).
+    const leadCenterByResultsId = new Map<number, unknown>();
+    for (const basic of validRows) {
+      const id = Number(basic.results_id);
+      if (Number.isFinite(id)) leadCenterByResultsId.set(id, basic.lead_center);
+    }
     for (const row of p25Rows) {
-      const flat = pickColumns(normalizeTabularRow(row), columnsForP25Pick);
+      const normalized = normalizeTabularRow(row);
+      normalized['lead_center'] =
+        leadCenterByResultsId.get(Number(row['results_id'])) ?? '';
+      const flat = pickColumns(normalized, columnsForP25Pick);
       this._appendRowToTypeBucket(
         byType,
         tabularResultTypeKey(flat['result_type'], 'P25'),
