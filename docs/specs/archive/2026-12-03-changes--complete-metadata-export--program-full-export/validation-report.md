@@ -1,9 +1,9 @@
 # Validation Report — Full-metadata export from the Science Program results page
 
-> **Verdict: FAIL. Not ready to archive until F-1 is fixed or accepted.**
-> - **F-1:** the Excel can contain the **other P25 version** of a result on screen, which breaks the PFE-S-2.1 BUT clause. The cause is the existing P25 path, which reads the view by `result_code`. The fix is about one line plus a test.
-> - Everything else conforms. The builds, lint and migration check are clean, and every other clause has evidence.
-> - There are 5 WARNs: 3 are manual or design checks owed at dev and 2 are minor.
+> **Verdict (re-validation, 2026-12-03): PASS with warnings. Ready to archive.**
+> - **F-1 is resolved by PFE-T-4.** On the dev DB, a 2026-filtered export of the 138 results that have both a 2025 and a 2026 version used to produce 276 view rows; it now produces exactly 138, all from Reporting 2026.
+> - There are 0 FAILs and 5 WARNs. The user accepted all of them on 2026-12-03: 3 manual or design checks were deferred to dev after deploy, and 2 are minor.
+> - The first validation's FAIL is kept below as history, marked resolved.
 
 ## 1. Document Control
 
@@ -12,7 +12,7 @@
 | Spec Path | `changes/complete-metadata-export/program-full-export` |
 | Ticket | ITSM-1739 |
 | Date | 2026-12-03 |
-| Code under audit | `a23ca902e` + `e7e051516` on `qa-development-2026-ss`, cherry-picked to `performance-refactor` as `be8c0db6b` + `e98a7512d` |
+| Code under audit | First pass: `a23ca902e` + `e7e051516`. Re-validation adds PFE-T-4: `d675dc642` + `48472125a` on `qa-development-2026-ss`, which are `2e6b2eafc` + `d4da6de00` on `performance-refactor` |
 | Auditor | Claude Code `opus` (T3). The Implementers were `akili-implementer` (`sonnet`), so author ≠ auditor |
 | Inputs | `proposal.md`, `requirements.md`, `design.md`, `tasks.md`, `execution.md`. There is no `test-report.md`: the task-level evidence is in `execution.md` |
 | AI Agent | no, so there is no eval gate |
@@ -21,10 +21,10 @@
 
 | Area | Result |
 |---|---|
-| Task completion | PASS: 3/3 `[x]`, each with a Reviewer PASS |
+| Task completion | PASS: 4/4 `[x]`, each with a Reviewer PASS. PFE-T-4 was added at the first validation |
 | File existence | PASS |
-| Build integrity | PASS |
-| Requirement coverage | **FAIL** (F-1 on S-2.1 BUT), with 2 manual WARNs |
+| Build integrity | PASS (re-run after PFE-T-4) |
+| Requirement coverage | PASS. F-1 is resolved; the 2 manual WARNs are deferred to dev |
 | Code quality | PASS, with advisories |
 | Design conformance | PASS after 3 doc corrections; design review WARN (W-3) |
 | Test evidence | PASS for the automated checks; the manual checks are owed (W-1, W-2) |
@@ -37,6 +37,7 @@
 | PFE-T-1: server `resultIds` | `[x]` | Reds and 3 falsifiers; dev DB: 3 ids → 2 rows, `[]` → 7,039; 2 Reviewer lenses PASS | PASS |
 | PFE-T-2: catalog extraction | `[x]` | Golden captured before the move (91 / 57); stub red; 2 falsifiers; full client Jest 716/716 | PASS |
 | PFE-T-3: SP Export menu | `[x]` | Attempt 1 FAIL on setup-only reds; attempt 2 added 6 mutation reds; Reviewer PASS; P-8b owner-confirmed | PASS |
+| PFE-T-4: keep only requested P25 versions (F-1) | `[x]` | Attempt 1 FAIL: the filter sat after the empty check, which made an RMQ poison message reachable (`results/CLAUDE.md` §6). Attempt 2 filters before the empty check, so the job fails with the ACKed "No rows were returned…" message. Red and falsifier quoted; Reviewer PASS | PASS |
 
 The budget tripwire fired: about 1,100 LOC against about 330. The user accepted it on 2026-12-03 (`execution.md`).
 
@@ -79,8 +80,8 @@ Coverage is checked clause by clause.
 | S-1.2: Enter/Space, arrows, Escape returns focus | T-3 | The ArrowDown/Escape test, mutation (f) red, Home/End/Tab in the code | PASS. The real focus order is still owed as a manual check (W-2) |
 | S-1.2 AND IT MUST: menu role and expanded state | T-3 | Mutations (e) and (e2) were red | PASS |
 | S-2.1: the ids of the rows on screen | T-3 | The 5-row fixture (3 visible); falsifier A (`rows()`) was red | PASS |
-| S-2.1 AND: the Excel has exactly those results | T-1, T-3 | Request side PASS. File side: see F-1 | **FAIL (F-1)** |
-| **S-2.1 BUT: no program results hidden by a filter** | T-1, T-3 | Request and SQL side PASS: the basic rows are restricted to the ids (dev DB: 2 rows). **But** the P25 path then reads `result_phase_2025_excel WHERE result_code IN (…)` (`result.repository.ts` `getP25ExcelRowsByResultCodes`). 138 codes have both a Reporting 2025 and a Reporting 2026 row on the dev DB, for example 347 → ids 11009 (2025) and 11811 (2026). A page filtered to 2026 that shows 11811 gets **11009 as well** in the Excel | **FAIL (F-1)** |
+| S-2.1 AND: the Excel has exactly those results | T-1, T-3, T-4 | Request side: the ids of the filtered rows. File side: `_fillRowsForP25` keeps only view rows whose `results_id` is requested. New Jest case: basic id 2, view ids 1 and 2 with the same code, so only id 2 is written | PASS (F-1 resolved). The real-file row count is still owed (W-1) |
+| S-2.1 BUT: no program results hidden by a filter | T-1, T-3, T-4 | First pass: FAIL. The view is read by `result_code`, and 138 codes on dev have both a 2025 and a 2026 row. **Re-validation (auditor, dev DB):** requesting all 138 Reporting 2026 versions, the view returns 276 rows by code, and the new filter keeps **138, all Reporting 2026**. Sibling REL-T-2 case 2 now asserts the unmatched row is absent | PASS (F-1 resolved) |
 | S-2.2: W3 included | T-3 | The fixture has a W3 row inside the 3 sent ids | PASS |
 | S-2.3: toast, busy state, no double queue | T-3 | Falsifier B (Subject) red; success toast | PASS. The busy state shows on the trigger (spinner and `aria-busy`) because the menu closes on pick; the item is also `aria-busy` when reopened. Accepted per the P-7 pattern |
 | S-2.4: error toast, usable again | T-3 | Mutation (b) red | PASS |
@@ -123,7 +124,7 @@ Lint is clean (§5). The 4R findings below are **advisory**, carried from `execu
 | PFE-DD-5: CSV becomes a menu | PASS. The CSV specs are unchanged and the `:422` text was updated |
 | §5: validation in the normalizer and at enqueue | PASS |
 | §6.3: state, toasts and `PrToastService` | PASS |
-| Proposal intent: screen = file, W3 included, email delivery | PASS, except F-1 |
+| Proposal intent: screen = file, W3 included, email delivery | PASS (F-1 resolved by PFE-T-4) |
 | **Cross-document figure check** | **Corrected.** Design §1A said "12 verified, 1 UNVERIFIED", but the table lists 13 verified premises (P-1 to P-13) plus P-8b. It now says 13, and records that P-8b was settled during execution. A forward grep of `12 verified` found only that line, and nothing cites the count |
 | §6.1 wording | **Corrected.** It said "four lists … and one function"; the module ships the four lists plus the `s7` prefix map, `expandP25Columns` and `defaultP25ExportColumns`. The design text now matches. `tasks.md:55` ("one function under a golden test") describes the review scope, so it is still true and was left unchanged |
 | P-8b ledger row | Updated from UNVERIFIED to owner-confirmed, citing `execution.md` |
@@ -143,10 +144,10 @@ Lint is clean (§5). The 4R findings below are **advisory**, carried from `execu
 | Layer | Evidence | Result |
 |---|---|---|
 | Server Jest | 344/344 in the targeted suites (Leader re-run); full run green except the pre-existing failure | PASS |
-| Dev DB | 3 ids → 2 rows; `[]` → 7,039. Audit: 138 dual-version codes in the P25 view (F-1) | PASS / F-1 |
+| Dev DB | 3 ids → 2 rows; `[]` → 7,039. Re-validation: 138 requested 2026 versions → 276 view rows by code → 138 kept, all Reporting 2026 | PASS |
 | Client Jest | Catalog golden; SP 152/152; full run 716/716 | PASS |
 | Mutation reds | T-1 A–C, T-2 ×2, T-3 A–C and (a)–(f) | PASS |
-| Manual dev export (row count = page count, Lead Center present) | Not run | WARN (W-1). It would also show F-1 on a 2026-filtered page |
+| Manual dev export (row count = page count, Lead Center present) | Not run | WARN (W-1), accepted, deferred to dev |
 | Manual keyboard pass and visual check at 1280/1024 | Not run | WARN (W-2, W-3) |
 
 ## 10. Agent Guide / Constitution Impact
@@ -157,17 +158,28 @@ There are no `## Constitution Impact` blocks. The new client folder `results-lis
 
 | ID | Finding | Level | Recommendation |
 |---|---|---|---|
-| **F-1** | The P25 path pulls the other phase's version of every exported result code (138 codes on dev), so the Excel can hold rows hidden by the page's phase filter. This breaks S-2.1 AND/BUT | **FAIL** | **Fix (recommended):** in `_fillRowsForP25`, keep only view rows whose `results_id` is in the basic rows. The `leadCenterByResultsId` map from the sibling spec already holds those ids. Add a server Jest case with two view rows sharing a code, only one requested, and only that one written. About 10 LOC plus a test, as a new task PFE-T-4 that you approve. It also fixes the same pre-existing over-inclusion in the Results Center P25 export (sibling design G-2). **Alternative:** accept the risk and document it. That is not recommended, because it contradicts the spec's core promise (screen = file) |
-| W-1 | The manual dev export was not run | WARN | After F-1 and deploy: export from a 2026-filtered SP page and compare the Excel rows with the page count, then check Lead Center |
-| W-2 | The manual keyboard pass was not run | WARN | Do it with W-1 |
-| W-3 | The UI design gate was not run live | WARN | Visual check at 1280 / 1024 px with W-1 |
+| **F-1** | The P25 path pulled the other phase's version of every exported result code (138 codes on dev), so the Excel could hold rows hidden by the page's phase filter. This broke S-2.1 AND/BUT. **Resolved** by PFE-T-4 (`d675dc642`), re-verified on the dev DB (276 → 138 rows, all from the requested phase) | ~~FAIL~~ **resolved** | **Fix (recommended):** in `_fillRowsForP25`, keep only view rows whose `results_id` is in the basic rows. The `leadCenterByResultsId` map from the sibling spec already holds those ids. Add a server Jest case with two view rows sharing a code, only one requested, and only that one written. About 10 LOC plus a test, as a new task PFE-T-4 that you approve. It also fixes the same pre-existing over-inclusion in the Results Center P25 export (sibling design G-2). **Alternative:** accept the risk and document it. That is not recommended, because it contradicts the spec's core promise (screen = file) |
+| W-1 | The manual dev export was not run | WARN, accepted (user, 2026-12-03) | After deploy: export from a 2026-filtered SP page and compare the Excel rows with the page count, then check Lead Center |
+| W-2 | The manual keyboard pass was not run | WARN, accepted | Do it with W-1 |
+| W-3 | The UI design gate was not run live | WARN, accepted | Visual check at 1280 / 1024 px with W-1 |
 | W-4 | The PR line for PFE-N-1 | WARN | The PR description must state that `/api/bilateral/*` is unchanged |
 | W-5 | Coverage was not measured locally | WARN | CI enforces it |
 | — | Design figure count, §6.1 wording, P-8b row | fixed | Corrected in this validation |
 
 ## 12. Archive Readiness Recommendation
 
-**Not ready to archive.** F-1 is an unresolved FAIL on a negative constraint (S-2.1 BUT). Recommended path:
-1. Approve PFE-T-4, the F-1 fix, and run it with `/akili-execute`.
-2. Re-run `/akili-validate`.
-3. Do the dev pass (W-1 to W-3), then archive.
+**Ready to archive (re-validation, 2026-12-03).**
+- All 4 tasks are `[x]` with a Reviewer PASS, and F-1 is resolved and re-verified on real data.
+- W-1 to W-3 (the real export, the keyboard pass, the visual check at 1280/1024) were **accepted by the user and deferred to dev after deploy**. W-4 (the PR line) and W-5 (coverage in CI) stay as follow-ups.
+- Pending for the archive's kaizen entry: the archived `lead-center` design REL-DD-2 still says "Unmatched → `''`", but unmatched view rows are now dropped. Apply the correction on `staging`; do not edit the archive from this branch.
+
+Re-validation checks, run by the auditor:
+- Server tsc: exit 0.
+- eslint on the two changed files: exit 0.
+- `src/api/results` Jest: 139 suites, 2,883 tests.
+- `git diff e7e051516 HEAD -- onecgiar-pr-client`: empty, so the client is unchanged since the first pass.
+- DB check: 276 → 138 rows.
+
+```text
+/akili-archive changes/complete-metadata-export/program-full-export
+```
