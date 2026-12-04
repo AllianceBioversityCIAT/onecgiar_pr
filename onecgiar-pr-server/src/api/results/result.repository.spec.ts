@@ -1191,6 +1191,43 @@ describe('ResultRepository (unit)', () => {
       ]);
     });
   });
+
+  /**
+   * IU26-T-8 prerequisite — the fallback Innovation Use read LEFT JOINed actors, institutions and
+   * legacy measures with no `is_active` condition, so soft-deleted rows (user deletions and the
+   * 2025 copies the IU26 cleanup deactivates) came back in the bilateral detail.
+   */
+  describe('getInnovationUseBilateralResultById — only active child rows', () => {
+    const sqlOf = () =>
+      (queryMock.mock.calls[0][0] as string).replace(/\s+/g, ' ');
+
+    beforeEach(() => {
+      queryMock.mockResolvedValue([]);
+    });
+
+    it('filters each LEFT JOIN on is_active inside its ON clause', async () => {
+      await repo.getInnovationUseBilateralResultById(321);
+
+      const sql = sqlOf();
+      expect(sql).toContain(
+        'LEFT JOIN result_actors ra ON r.id = ra.result_id AND ra.is_active = 1',
+      );
+      expect(sql).toContain(
+        'LEFT JOIN results_by_institution rbi ON r.id = rbi.result_id AND rbi.is_active = 1',
+      );
+      expect(sql).toContain(
+        'LEFT JOIN results_innovations_use_measures rium ON riu.result_innovation_use_id = rium.result_innovation_use_id AND rium.is_active = 1',
+      );
+      expect(queryMock).toHaveBeenCalledWith(expect.any(String), [321]);
+    });
+
+    it('keeps the child filters out of WHERE, so a result with no active rows still returns', async () => {
+      await repo.getInnovationUseBilateralResultById(321);
+
+      const where = sqlOf().split(' WHERE ')[1];
+      expect(where).not.toMatch(/\b(ra|rbi|rium)\.is_active/);
+    });
+  });
 });
 
 /**
