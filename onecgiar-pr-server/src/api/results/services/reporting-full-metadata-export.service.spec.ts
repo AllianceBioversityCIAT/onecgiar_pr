@@ -440,6 +440,7 @@ describe('ReportingFullMetadataExportService', () => {
       resultsService.getResultDataForBasicReport.mockResolvedValue(
         okReport([
           {
+            results_id: 20,
             result_code: 200,
             version_id: 2,
             phase_year: 2025,
@@ -450,6 +451,7 @@ describe('ReportingFullMetadataExportService', () => {
       resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
         okReport([
           {
+            results_id: 20,
             result_code: 200,
             result_type: 'Policy change',
             phase_name: 'P',
@@ -564,7 +566,7 @@ describe('ReportingFullMetadataExportService', () => {
       });
     });
 
-    it('S-2.1 BUT: a view row whose results_id has no basic row gets an empty value, never the lead of the same code', async () => {
+    it('S-2.1 BUT: a view row whose results_id has no basic row is not written, so it never takes the lead of the same code', async () => {
       const read = captureSheets();
       resultsService.getResultDataForBasicReport.mockResolvedValue(
         okReport([basicRow(1, 'CIP')]),
@@ -584,8 +586,62 @@ describe('ReportingFullMetadataExportService', () => {
       expect(sheet).toBeDefined();
       expect(leadValues(sheet as unknown[][])).toEqual({
         'Title 1': 'CIP',
-        'Title 2': '',
       });
+    });
+
+    // @akili-spec changes/complete-metadata-export/program-full-export
+    it('PFE-R-2 S-2.1: a view row of another version of a requested code (results_id not in the basic rows) is not written', async () => {
+      const read = captureSheets();
+      // Both view rows share result_code 9001 (as 347 -> 11009 / 11811 on dev);
+      // only results_id 2 is among the requested (basic) rows.
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(2, 'IRRI')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      expect(job?.rowCount).toBe(1);
+      const sheet = read().find((rows) => rows[0]?.includes('Title'));
+      expect(sheet).toBeDefined();
+      expect((sheet as unknown[][]).length).toBe(2); // header + the id-2 row
+      expect(leadValues(sheet as unknown[][])).toEqual({ 'Title 2': 'IRRI' });
+    });
+
+    // @akili-spec changes/complete-metadata-export/program-full-export
+    it('PFE-R-2 S-2.1: when no view row holds a requested version the job fails with the ACKed validation message, not the requeued one', async () => {
+      // The view returns rows for the code, but only for versions 1 and 2;
+      // the basic rows ask for version 3 (e.g. a carried-over result of a phase the view lacks).
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(3, 'CIP')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('failed');
+      expect(job?.errorMessage).toBe(
+        'No rows were returned from the P25 Excel view for the selected filters.',
+      );
     });
 
     it('S-2.2: without lead_center in selectedColumns there is no Lead Center header', async () => {
