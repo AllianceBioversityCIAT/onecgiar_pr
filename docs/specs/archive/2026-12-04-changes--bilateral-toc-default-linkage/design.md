@@ -8,7 +8,7 @@
 | Depth | Lite |
 | Implements | BIL-TDL-R-1, BIL-TDL-NFR-1 |
 | Stack skills | `angular-developer` (Skill Map) |
-| Status | draft |
+| Status | done (archived 2026-12-04) |
 
 ## Executive Summary
 
