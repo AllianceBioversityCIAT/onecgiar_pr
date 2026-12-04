@@ -36,6 +36,28 @@ describe('ResultRepository (unit)', () => {
     (repo as any).query = queryMock;
   });
 
+  // @akili-spec changes/complete-metadata-export/lead-center (REL-R-1, REL-N-1)
+  describe('getResultDataForBasicReport lead_center', () => {
+    it('selects lead_center with the P2-3458 rule as a scalar subquery (no extra join)', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({ phaseIds: [34] } as any);
+
+      const sql: string = queryMock.mock.calls[0][0];
+      expect(sql).toContain('AS lead_center');
+      expect(sql).toContain(
+        '(rc_lead.is_leading_result = 1 OR rc_lead.is_primary = 1)',
+      );
+      expect(sql).toContain("NULLIF(TRIM(ci_lead.acronym), '')");
+      expect(sql).toMatch(
+        /rc_lead\.is_active = 1[\s\S]*?LIMIT 1\s*\) AS lead_center/,
+      );
+      // scalar subquery only: the lead aliases appear once, as FROM (never as an outer JOIN)
+      expect(sql.match(/results_center rc_lead/g)).toHaveLength(1);
+      expect(sql).not.toMatch(/JOIN\s+results_center\s+rc_lead/);
+    });
+  });
+
   /** getResultsByBilateralCenter binds: center code/acronym, the W3 alias pairs, the center code
    *  again (results_center), the bilateral-scope flag of tagged_center_project_ids (CPA-R-6, in the
    *  SELECT list so it precedes the WHERE binds), the version, the project-tagging flag and the

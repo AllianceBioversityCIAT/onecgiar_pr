@@ -1183,6 +1183,24 @@ WHERE
           ']'
         ) SEPARATOR ', '
       ) AS "centers",
+      /* @akili-spec changes/complete-metadata-export/lead-center
+       * Lead center, same rule as the results-list query (P2-3458): is_leading_result = 1 OR
+       * is_primary = 1, acronym else name. Scalar subquery with its own aliases (rc_lead / cc_lead /
+       * ci_lead) so it does not clash with the rc / cc / c_inst joins below and never multiplies
+       * rows. NULL when no center is flagged as the lead. */
+      (
+        SELECT
+          COALESCE(NULLIF(TRIM(ci_lead.acronym), ''), ci_lead.name)
+        FROM
+          results_center rc_lead
+          INNER JOIN clarisa_center cc_lead ON cc_lead.code = rc_lead.center_id
+          INNER JOIN clarisa_institutions ci_lead ON ci_lead.id = cc_lead.institutionId
+        WHERE
+          rc_lead.result_id = r.id
+          AND rc_lead.is_active = 1
+          AND (rc_lead.is_leading_result = 1 OR rc_lead.is_primary = 1)
+        LIMIT 1
+      ) AS lead_center,
       GROUP_CONCAT(
         DISTINCT ci_contributor.official_code SEPARATOR ', '
       ) AS "contributing_initiative",
