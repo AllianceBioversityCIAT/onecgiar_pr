@@ -325,3 +325,100 @@ The Reviewer ruled every deviation conformant: each one follows a client hard ru
   - A row with no `phaseYear` reads as mixed.
   - The exported catalog constants can be mutated.
   - Design §6.1 says "one function", but the module also exports `expandP25Columns`.
+
+## Validation 2026-12-03: FAIL (F-1), then PFE-T-4 added
+
+`/akili-validate` found **F-1**: the P25 path selects `result_phase_2025_excel` by `result_code`. On the dev DB, 138 codes have both a Reporting 2025 and a Reporting 2026 row (347 → 11009 / 11811), so the Excel can hold the other phase's version of a requested result. This breaks PFE-S-2.1 AND and BUT. The user chose "Add PFE-T-4 and fix it" (2026-12-03). The task was added to `tasks.md`. See `validation-report.md` §6 and §11.
+
+### PFE-T-4: P25 export keeps only the requested result versions — in progress
+
+- **Skills:** `nestjs-testing`, `tdd`.
+- **Effort:** high on attempt 1, raised to xhigh for attempt 2.
+
+#### Attempt 1 (`akili-implementer`) — Reviewer FAIL
+
+- **Files changed:**
+  - `reporting-full-metadata-export.service.ts` (+4): `if (!leadCenterByResultsId.has(Number(row['results_id']))) continue;` inside the `p25Rows` loop.
+  - `.spec.ts` (+32/−2), three changes:
+    - A new case for PFE-R-2 S-2.1.
+    - The sibling REL-T-2 case 2 now asserts that the row is absent, not written with `''`.
+    - `results_id: 20` added to the fixture rows of the existing P25 test.
+- **Red run:** `Expected: 2 / Received: 3` at `expect((sheet as unknown[][]).length).toBe(2)`.
+- **Falsifier:** removing the filter turned the new case and the sibling case red.
+- **Dev DB:** for code 347 with basic rows `[11811]`, the result was `without filter: 2 | with filter: 1 | kept ids: [ 11811 ]`.
+- **Verification:**
+  - tsc: exit 0.
+  - Export spec: 27/27.
+  - Full server Jest: 1 failed (the known `qa-catalog.snapshot`), 8136 passed.
+  - eslint: clean.
+- **Evidence re-run (Leader inline):** tsc exit 0, spec 27/27, and the DB script reproduced 2 → 1. Result: **VERIFIED**.
+- **Reviewer: `STATUS: FAIL`.** Its report is reproduced verbatim below.
+
+> STATUS: FAIL
+> SUMMARY: The filter does what PFE-S-2.1 AND/BUT asks. Only versions held by the basic rows are written, matched by `results_id`. The new test meets the disqualifier because both view rows share `result_code` 9001 (`p25ViewRow`/`basicRow`, spec.ts:502-527). The red run failed on the behavioural length assertion (2 expected, 3 received), and the falsifier traces through the fixture. The validate-time edits to `design.md` (§1A "13 verified", the owner-confirmed P-8b row, the §6.1 names) only correct evidence and wording. They do not change what any requirement means.
+>
+> One issue blocks the PASS. The diff makes a fixed error reachable that the RMQ consumer treats as a technical error and requeues, so a single export can block the whole queue.
+>
+> Answers to your three questions:
+> 1. **Conformance.** S-2.1 AND/BUT: met. Sibling REL-S-2.1 BUT ("must NOT take the value from another result or another version"): still proven, and more strongly, because the other version is never written. The archived REL-DD-2 text "Unmatched → `''`" no longer describes the code. That is a design-text drift, not a requirement break (see ADVISORY).
+> 2. **Fix (a), adding `results_id: 20` to both fixture rows: a legitimate fixture correction, not test weakening.** Real basic rows always carry `r.id AS results_id` (lead-center design P-6, `result.repository.ts:1038`), and view rows carry a unique `results_id` (P-6: 2724 rows, 2724 distinct). The assertions are unchanged, and the file is in the task's `Files`.
+> 3. **Results Center risk.** P-6 shows the view's `results_id` is unique per version. The dev-DB check kept 11811, a real `r.id`, which shows the two keys are the same value. So a correct row is not dropped because its key differs. The real risk is a P25 basic row with no matching version in the view (Issue 1).
+>
+> ISSUES:
+> 1. **Discovered Issue:** If every view row is filtered out, the job now throws `'Could not build export: no full metadata rows were produced.'` (`_ensureRowsWereBuilt`, service.ts:663-667). That message is not in the consumer's `isValidationError` list (`reporting-metadata-export.consumer.ts:54-58`), so the message is NACKed with `requeue=true` (`:69`). The failure is fixed by the filters, so every retry fails the same way. With `prefetchCount: 1` this is a poison message that blocks the export queue for every user.
+>    Before this diff, this path could not be reached when the view returned rows, because every view row was written. It is reachable now whenever the view returns rows for a code but none for the requested version. One concrete case: P25 years are 2025–2030 in every environment (P-8b, owner-confirmed), but the view only holds Reporting 2025 and 2026 (P-6). When a 2027 phase opens, a carried-over result's 2027 version has a code in the view but no matching `results_id`. The same situation used to be ACKed: an empty view result hit the validation message at :602-606.
+>    - **Violated Rule:** `onecgiar-pr-server/src/api/results/CLAUDE.md` §6: validation errors are "ACK and drop — retrying won't fix a bad filter selection", and "When adding new error categories: extend the `isValidationError` list … don't swallow technical errors into the validation bucket". The reverse applies here: a filter-caused error must not land in the requeue bucket.
+>    - **Remediation Suggestion:** Filter `p25Rows` by `results_id` **before** the existing `if (!p25Rows.length)` check (service.ts:602). Then "no requested version in the view" raises the already-ACKed message `'No rows were returned from the P25 Excel view for the selected filters.'`. Add one Jest case: basic rows hold id 3, view rows hold ids 1 and 2 with the same code, and the job fails with that message. Do not touch the consumer.
+>
+> ADVISORY:
+> - RISK: Basic P25 rows whose version is missing from the view are now silently left out (the old behaviour wrote the wrong version instead). Consider a `warn` log with the count of requested `results_id`s that have no view row, so the W-1 manual check (file rows vs page count) can explain any gap.
+> - RELIABILITY: `RESULT_P25_EXCEL_VIEW` can point to a different view. If that view has no `results_id` column, every row is dropped. After the fix above this ends in an ACKed failure rather than wrong data, which is acceptable, but note the dependency in the design gaps.
+> - READABILITY: The map `leadCenterByResultsId` now also acts as the set of requested versions. A separate `requestedIds` set, or a rename, would make the dual role visible.
+> - PROCESS: The archived lead-center design text REL-DD-2 ("Unmatched → `''`") is now stale. Per the shared-file write discipline, record it as a pending item in `execution.md` and the kaizen entry instead of editing the archive on this branch.
+> - READABILITY: The new case and the updated sibling S-2.1 BUT case use nearly the same fixture (one basic id, two view ids, same code). Both are worth keeping because they prove different clauses, but a short comment saying so would stop a later cleanup from merging them.
+
+- **spawns:**
+  - implementer: 25 calls, 121,860 tokens, ended complete.
+  - reviewer: 14 calls, 82,691 tokens, ended fail.
+- **Leader adjudication:** the FAIL is in scope, because the violated rule is a module guide that binds this task. It consumes attempt 1, and attempt 2 runs at xhigh. The archived REL-DD-2 drift is recorded as a pending item for the archive's kaizen entry and is not edited on this branch.
+
+#### Attempt 2 (`akili-implementer`, effort xhigh) — Reviewer PASS
+
+- **Files changed:** `reporting-full-metadata-export.service.ts` and its `.spec.ts`. The cumulative diff is about +20/−8 in the service and about +55/−2 in the spec.
+  - The view rows are now named `viewRows`.
+  - `leadCenterByResultsId` is now built right after the view fetch.
+  - `p25Rows = viewRows.filter(row => leadCenterByResultsId.has(Number(row['results_id'])))` now runs **before** `if (!p25Rows.length)`.
+  - The in-loop `continue` was removed.
+  - The log line reports both the view count and the matched count.
+  - A new case: basic rows hold `results_id` 3, the view holds ids 1 and 2 with the same code, and the job fails with exactly `'No rows were returned from the P25 Excel view for the selected filters.'`.
+- **Red (new case, attempt-1 placement):** `Expected: "No rows were returned from the P25 Excel view for the selected filters." / Received: "Could not build export: no full metadata rows were produced."`
+- **Consumer bucket (read only):** `reporting-metadata-export.consumer.ts:58` reads `message.includes('No rows were returned from the P25 Excel view');`, which is the ACK bucket (lines 54-64). The consumer is untouched.
+- **Falsifier:** restoring the attempt-1 placement gave the same red. The file was reverted, and its sha256 matches.
+- **Verification:**
+  - Export spec: 28/28.
+  - tsc: exit 0.
+  - eslint: clean.
+  - Full server Jest: 1 failed (the known `qa-catalog.snapshot`), 8137 passed.
+- **Evidence re-run (Leader inline):** tsc exit 0; spec 28/28; consumer line 58 confirmed. Result: **VERIFIED**.
+- **Reviewer: `STATUS: PASS`.** Issue 1 is resolved.
+  - No filter-caused condition can reach the requeue bucket now. On the P25 path, a non-empty `p25Rows` always fills `byType`. On the legacy path, empty basic rows are rejected earlier with the ACKed "No results match". The mixed-phase and too-many-rows cases are ACKed too.
+  - `_ensureRowsWereBuilt` is now an unreachable defensive guard, and it correctly stays in the requeue bucket.
+  - Attempt 1's conformant parts are intact.
+- **spawns:**
+  - implementer: 22 calls, 112,502 tokens, ended complete.
+  - reviewer: 4 calls, 58,755 tokens, ended complete.
+
+### PFE-T-4 — final status: PASS (attempt 2)
+
+- **Requirements covered:** PFE-R-2, S-2.1 AND ("exactly those results") and S-2.1 BUT ("must NOT include program results hidden by any filter"). It also fixes the sibling's design G-2 over-inclusion in the Results Center P25 export.
+- **Decisions made:**
+  - The sibling REL-T-2 case 2 now asserts that the unmatched row is absent; the Reviewer ruled this conformant to REL-S-2.1 BUT.
+  - The existing P25 test's fixture gained `results_id: 20`, because real rows always carry it (lead-center P-6). The Reviewer ruled this a legitimate correction.
+  - The filter runs before the empty check, so failures stay in the ACK bucket and never requeue (`results/CLAUDE.md` §6).
+- **Pending item for the kaizen and archive pass, not edited on this branch:** the archived `lead-center` design REL-DD-2 still says "Unmatched → `''`", but unmatched view rows are now dropped. Record a `guide-sync`-style correction to apply on `staging`.
+- **Advisory (attempt-1 Reviewer, recorded only):**
+  - A `warn` log for requested ids with no view row.
+  - The dependency on a `results_id` column if `RESULT_P25_EXCEL_VIEW` points elsewhere.
+  - `leadCenterByResultsId` now plays two roles.
+  - Add a comment explaining why two near-identical cases are kept.
+- **Running totals:** 4 tasks closed. LOC is about 1,170 against the budget of about 330 (overrun accepted). Review rounds: 8 Reviewer verdicts against 5 in the budget (T-1 ×2, T-2 ×1, T-3 ×2, T-4 ×2, plus validate's F-1 finding). PFE-T-4 was added at validate with the user's approval.
