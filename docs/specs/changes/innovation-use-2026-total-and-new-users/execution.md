@@ -450,3 +450,13 @@ Note: tab with result 6433 holds local unsaved test edits — close it choosing 
 ## Follow-up spec (2026-11-26)
 
 Nicoleta's PRTest feedback on SR/INC-169264 (W3 Organizations in the main block, no "Addressing demands", pooled button labels, Farmers copy without two examples) is handled in `changes/innovation-use-2026-w3-pooled-alignment`. Merged to `performance-refactor` `5d7089975`; PRTest check PASS, recorded in that spec's `execution.md` (IWA-T-3).
+
+## T-8 prerequisite — `is_active` on the fallback bilateral read (2026-12-04)
+
+Closes follow-up (2) of the PRTest checks above.
+
+- **Finding at source:** the claim "returns deleted rows on `/api/bilateral/*`" was too wide. `getInnovationUseBilateralResultById` only feeds `GET /api/results/bilateral/:id` (`results.service.ts` `resultTypeResponse`, review drawer), and only as the fallback when the optional `InnovationUseService` is not injected. The main path, `InnovationUseService.getBilateralInnovationUseData`, already reads actors, organizations and measures with `is_active: true`. `/api/bilateral/*` read payloads never used this query.
+- **Fix:** `result.repository.ts` adds `is_active = 1` to the ON clause of the three LEFT JOINs (`result_actors`, `results_by_institution`, `results_innovations_use_measures`). It sits in ON, not WHERE, so a result with no active child rows still returns its innovation-use row.
+- **Tests:** `result.repository.spec.ts` — 2 new tests (`getInnovationUseBilateralResultById — only active child rows`). Red run against the HEAD query: 1 failed (the ON-clause assertion); green with the fix. ESLint clean on both files.
+- **Change log:** row 2026-12-04 in `onecgiar-pr-server/docs/bilateral-result-summaries.en.md`. No shape change; no Fetcher or Juanda notice needed, since `/api/bilateral/*` is unchanged.
+- **T-8 overlap:** the cleanup deactivates `result_actors`, `results_by_institution_type` and `result_ip_measure`. Of those, only `result_actors` is read by this fallback; it is now filtered. T-8 is no longer blocked on this item.

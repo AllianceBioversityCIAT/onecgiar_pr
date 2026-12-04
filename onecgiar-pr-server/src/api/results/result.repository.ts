@@ -3951,14 +3951,21 @@ left join results_by_inititiative rbi3 on rbi3.result_id = r.id
         ON r.id = riu.results_id
       LEFT JOIN result_actors ra
         ON r.id = ra.result_id
+        AND ra.is_active = 1
       LEFT JOIN results_by_institution rbi
         ON r.id = rbi.result_id
+        AND rbi.is_active = 1
       LEFT JOIN results_innovations_use_measures rium
         ON riu.result_innovation_use_id = rium.result_innovation_use_id
+        AND rium.is_active = 1
       WHERE
         r.id = ?
         AND r.is_active = 1;
     `;
+    // @akili-spec changes/innovation-use-2026-total-and-new-users (IU26-T-8 prerequisite): the
+    // child rows are filtered in the ON clause, not in WHERE, so a result with no active rows still
+    // returns its innovation-use row instead of vanishing. Without it this fallback returned
+    // soft-deleted rows, including the 2025 copies the IU26 cleanup deactivates.
 
     try {
       const results = await this.query(query, [resultId]);
