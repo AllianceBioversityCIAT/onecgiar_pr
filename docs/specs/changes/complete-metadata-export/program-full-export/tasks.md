@@ -7,7 +7,7 @@
 - **Module / feature:** results (reporting filters) + result-framework-reporting (`programme-results`)
 - **Linked spec:** `requirements.md` + `design.md` (this folder); family `../family.md`
 - **Owner / driver:** Santiago Sanchez
-- **Status:** done — PFE-T-1, PFE-T-2, PFE-T-3 `[x]` PASS 2026-12-03 (budget overrun accepted; see execution.md)
+- **Status:** done — PFE-T-1..T-4 `[x]` PASS 2026-12-03 (PFE-T-4 added at validate for F-1; budget overrun accepted)
 - **Baseline commit:** `cdd77d9e5`
 
 ## 2. Pre-flight checklist
@@ -104,6 +104,31 @@
 - **Disqualifier:** a fixture where every row is visible makes case 2 unable to tell `rows()` from `filteredRows()`, so it is no evidence. Likewise, a guard test whose rows are all one year proves nothing about mixing.
 - **Consumers:** `programme-results.component.spec.ts:422` (label text; update), `:1453-1467,2128,2212` (call `exportCsv()` directly; unchanged). `grep -rn "Export CSV" onecgiar-pr-client/cypress` → 0 hits (run 2026-12-03).
 - **Definition of done:** cases 2–8 green with observed reds quoted; build, Jest and lint green; P-8b answer recorded; manual checks carried to `/akili-validate`. The Design route evidence: the menu matches the bilateral menu's markup, roles and tokens (side-by-side diff in `execution.md`).
+
+### PFE-T-4: P25 export keeps only the requested result versions (validation F-1)
+
+- **Type:** server (fix)
+- **Origin:** `/akili-validate` 2026-12-03, finding F-1. The user approved adding this task on 2026-12-03.
+- **Description:** in `_fillRowsForP25` (`reporting-full-metadata-export.service.ts`), drop every view row whose `results_id` is not among the basic rows' `results_id`s, before rows are bucketed by type. `getP25ExcelRowsByResultCodes` selects the view by `result_code`, and on the dev DB 138 codes have both a Reporting 2025 and a Reporting 2026 row (for example 347 → 11009 / 11811). So the Excel today can hold the other phase's version of a requested result.
+- **Implements:** PFE-R-2, S-2.1 AND ("the emailed Excel has exactly those results") and BUT ("must NOT include program results hidden by any filter").
+- **Design refs:** PFE-DD-1 (screen = file); sibling `lead-center` design G-2 (the same over-inclusion in the Results Center P25 export is fixed by this task too).
+- **Files:** `onecgiar-pr-server/src/api/results/services/reporting-full-metadata-export.service.ts` + `.spec.ts`
+- **Scope:** `Backend route: export service on the existing results module — nestjs-testing; test-first: yes`
+- **Depends on:** PFE-T-1 · **Blocks:** —
+- **Estimate:** S (~10 LOC code + one test case + one test update)
+- **Review:** `full`. It changes delivered behaviour of the Results Center P25 export (override d).
+- **Skills:** `nestjs-testing`, `tdd`
+- **Verification:**
+  1. New Jest case: the basic rows hold `results_id` 2 only, and the view returns two rows with the same `result_code` (ids 1 and 2). The worksheet holds exactly the row for id 2, and the id-1 row is absent.
+  2. **Consumer update (sibling `lead-center` REL-T-2 case 2):** today it asserts that a view row whose `results_id` has no basic row is written with `lead_center = ''`. After this fix that row is not written at all. Update the case to assert absence. It still proves REL-S-2.1 BUT ("must NOT take the value from another version"), because the other version is never exported. Record the change in `execution.md`.
+  3. The legacy path is unchanged: existing legacy tests stay green.
+  4. Dev DB check: take code 347. With the basic rows restricted to `resultIds = [11811]` (the 2026 version), run the real `_fillRowsForP25` path, or the view query plus the new filter, against the `.env` DB. The kept view rows are exactly 1 (results_id 11811). Without the filter there are 2.
+  5. `npx tsc --noEmit -p tsconfig.json`; `npx jest --silent --reporters=summary --forceExit --maxWorkers=3`; eslint on the changed files.
+- **Falsifier:** remove the filter. Case 1 goes red (2 rows written instead of 1).
+- **Red run:** case 1 must be observed red on its assertion before the fix and quoted in `execution.md`.
+- **Disqualifier:** a fixture where the two view rows have different `result_code`s cannot show the bug, so it is no evidence.
+- **Consumers:** `reporting-full-metadata-export.service.spec.ts` (REL-T-2 cases 1–4 from the sibling; case 2 changes as above; the P25 test at `:350-393`). Client: none (the request is unchanged).
+- **Definition of done:** case 1 green with its observed red quoted; the sibling case 2 updated and green; the dev DB check gives 1 row against 2; tsc, Jest and lint green.
 
 ## 4. Dependency graph
 
