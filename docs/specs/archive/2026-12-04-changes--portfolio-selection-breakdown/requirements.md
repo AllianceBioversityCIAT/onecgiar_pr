@@ -14,7 +14,7 @@
 | Depth | Standard |
 | Approval Mode | gated |
 | Owner | Santiago Sanchez |
-| Status | approved (owner, 2026-11-27); amended 2026-11-28 by Judgment Day round 1 (S-2.1, S-2.3, new S-2.5 from OD-1, R-3 + S-3.1, S-4.4) |
+| Status | done (archived 2026-12-04); approved (owner, 2026-11-27); amended 2026-11-28 by Judgment Day round 1 (S-2.1, S-2.3, new S-2.5 from OD-1, R-3 + S-3.1, S-4.4) |
 | Source | `proposal.md` (approved 2026-11-26), Option A |
 
 ## 2. Context

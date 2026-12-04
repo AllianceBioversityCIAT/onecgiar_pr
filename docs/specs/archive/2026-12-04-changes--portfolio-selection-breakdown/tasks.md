@@ -13,7 +13,7 @@
 | Ticket | INC-169538 |
 | Owner / driver | Santiago Sanchez |
 | Approval Mode | gated |
-| Status | approved (owner, 2026-11-30); executed 2026-11-30 (T-1 to T-7 PASS); pending whole-client Jest, PRTest HITL, commits |
+| Status | done (archived 2026-12-04); executed 2026-11-30 (T-1 to T-7 PASS), committed and on master; PRTest HITL and the ticket reply owed (validation W-1, W-4) |
 
 ## 2. Pre-flight checklist
 
