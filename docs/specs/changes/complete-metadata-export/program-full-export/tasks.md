@@ -7,7 +7,7 @@
 - **Module / feature:** results (reporting filters) + result-framework-reporting (`programme-results`)
 - **Linked spec:** `requirements.md` + `design.md` (this folder); family `../family.md`
 - **Owner / driver:** Santiago Sanchez
-- **Status:** not-started
+- **Status:** done — PFE-T-1, PFE-T-2, PFE-T-3 `[x]` PASS 2026-12-03 (budget overrun accepted; see execution.md)
 - **Baseline commit:** `cdd77d9e5`
 
 ## 2. Pre-flight checklist
