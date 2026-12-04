@@ -19,7 +19,7 @@
 | # | Spec Path | Depends on | Parallel-safe | Status |
 |---|---|---|---|---|
 | 1 | `changes/complete-metadata-export/lead-center` | none | no (touches `reporting-full-metadata-export.service.ts`, as 2 and 3 do) | done (archived 2026-12-03 → `archive/2026-12-03-changes--complete-metadata-export--lead-center`) |
-| 2 | `changes/complete-metadata-export/program-full-export` | `changes/complete-metadata-export/lead-center` | no | active (specified, awaiting execute) |
+| 2 | `changes/complete-metadata-export/program-full-export` | `changes/complete-metadata-export/lead-center` | no | active (executed 2026-12-03, 3/3 PASS; awaiting validate) |
 | 3 | `changes/complete-metadata-export/field-coverage` | `changes/complete-metadata-export/program-full-export` | no | active (proposing) |
 
 **Build order (MoSCoW):**
