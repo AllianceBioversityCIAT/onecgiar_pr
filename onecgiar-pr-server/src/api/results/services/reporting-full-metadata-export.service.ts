@@ -595,9 +595,24 @@ export class ReportingFullMetadataExportService {
     );
     const p25Res =
       await this._resultsService.getP25ExcelRowsByResultCodes(resultCodes);
-    const p25Rows = (p25Res?.response ?? []) as Record<string, unknown>[];
+    const viewRows = (p25Res?.response ?? []) as Record<string, unknown>[];
+    // @akili-spec changes/complete-metadata-export/lead-center
+    // Keyed by results_id (one per version), never result_code (shared by two P25 phases).
+    const leadCenterByResultsId = new Map<number, unknown>();
+    for (const basic of validRows) {
+      const id = Number(basic.results_id);
+      if (Number.isFinite(id)) leadCenterByResultsId.set(id, basic.lead_center);
+    }
+    // @akili-spec changes/complete-metadata-export/program-full-export
+    // The view is selected by result_code, which two P25 phases share: keep only the
+    // versions the basic rows (the screen's filtered set) actually hold, by results_id.
+    // Filtered BEFORE the empty check so "no requested version in the view" raises the
+    // validation message the consumer ACKs, never the requeued "no rows were produced".
+    const p25Rows = viewRows.filter((row) =>
+      leadCenterByResultsId.has(Number(row['results_id'])),
+    );
     this._logger.log(
-      `Export job ${jobId}: P25 Excel view returned ${p25Rows.length} row(s) for ${resultCodes.length} result code(s).`,
+      `Export job ${jobId}: P25 Excel view returned ${viewRows.length} row(s) for ${resultCodes.length} result code(s); ${p25Rows.length} match the requested versions.`,
     );
     if (!p25Rows.length) {
       throw new Error(
@@ -608,13 +623,6 @@ export class ReportingFullMetadataExportService {
     const columnsForP25Pick = Array.from(
       new Set<string>([...p25SheetColumnOrder, P25_INTERNAL_TYPE_ID_COLUMN]),
     );
-    // @akili-spec changes/complete-metadata-export/lead-center
-    // Keyed by results_id (one per version), never result_code (shared by two P25 phases).
-    const leadCenterByResultsId = new Map<number, unknown>();
-    for (const basic of validRows) {
-      const id = Number(basic.results_id);
-      if (Number.isFinite(id)) leadCenterByResultsId.set(id, basic.lead_center);
-    }
     for (const row of p25Rows) {
       const normalized = normalizeTabularRow(row);
       normalized['lead_center'] =
