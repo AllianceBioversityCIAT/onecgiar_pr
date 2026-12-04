@@ -1011,6 +1011,13 @@ WHERE
       params.push(...filters.leadCenterCodes);
     }
 
+    // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4, PFE-N-2)
+    if (filters.resultIds?.length) {
+      const placeholders = filters.resultIds.map(() => '?').join(', ');
+      whereParts.push(`r.id IN (${placeholders})`);
+      params.push(...filters.resultIds);
+    }
+
     if (
       filters.myActivityUserId != null &&
       (filters.filterMyCreated || filters.filterMySubmitted)

@@ -8,6 +8,7 @@ import { EmailNotificationManagementService } from '../../../shared/microservice
 import { EmailTemplate } from '../../../shared/microservices/email-notification-management/enum/email-notification.enum';
 import { ResultsService } from '../results.service';
 import { BasicReportFiltersDto } from '../dto/basic-report-filters.dto';
+import { validateBasicReportResultIds } from '../dto/basic-report-result-ids.util';
 import { TokenDto } from '../../../shared/globalInterfaces/token.dto';
 import { ConfigMessageDto } from '../../../shared/microservices/email-notification-management/dto/send-email.dto';
 import { ReportingMetadataExportQueuePublisherService } from '../../../shared/microservices/reporting-metadata-export-queue/reporting-metadata-export-queue-publisher.service';
@@ -325,6 +326,10 @@ export class ReportingFullMetadataExportService {
   ): {
     jobId: string;
   } {
+    // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4 / PFE-S-4.2)
+    // Same rule as the normalizer: a bad resultIds list is a 400 here, not a failure email later.
+    validateBasicReportResultIds(filters?.resultIds);
+
     const jobId = randomUUID();
     this._jobs.set(jobId, {
       status: 'queued',

@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { HttpStatus, Logger } from '@nestjs/common';
+import { BadRequestException, HttpStatus, Logger } from '@nestjs/common';
 import { ReportingFullMetadataExportService } from './reporting-full-metadata-export.service';
 import { ResultsService } from '../results.service';
 import { EmailNotificationManagementService } from '../../../shared/microservices/email-notification-management/email-notification-management.service';
@@ -199,6 +199,89 @@ describe('ReportingFullMetadataExportService', () => {
           first_name: user.first_name,
           last_name: user.last_name,
         },
+      });
+    });
+
+    // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4 / PFE-S-4.2)
+    describe('resultIds', () => {
+      it.each([
+        ['a non-integer', [1.5]],
+        ['a string entry', ['x']],
+        ['zero', [0]],
+        ['a negative id', [-3]],
+        [
+          'more than 5,000 entries',
+          Array.from({ length: 5001 }, (_, i) => i + 1),
+        ],
+      ])('throws BadRequestException up front for %s (queue on)', (_l, ids) => {
+        queuePublisher.isEnabled.mockReturnValue(true);
+
+        expect(() =>
+          service.enqueueExport({ resultIds: ids as any }, user),
+        ).toThrow(BadRequestException);
+
+        expect(queuePublisher.publishExportJob).not.toHaveBeenCalled();
+      });
+
+      it('throws up front without scheduling inline work (queue off)', async () => {
+        expect(() =>
+          service.enqueueExport({ resultIds: [0] as any }, user),
+        ).toThrow(BadRequestException);
+        await flushBackgroundJobs();
+
+        expect(
+          resultsService.getResultDataForBasicReport,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('does not register a job when the request is invalid', () => {
+        expect(() =>
+          service.enqueueExport({ resultIds: ['x'] as any }, user),
+        ).toThrow(BadRequestException);
+        expect((service as any)._jobs.size).toBe(0);
+      });
+
+      it('carries a valid resultIds list in the RMQ job payload', () => {
+        queuePublisher.isEnabled.mockReturnValue(true);
+
+        const { jobId } = service.enqueueExport({ resultIds: [7, 9] }, user);
+
+        expect(queuePublisher.publishExportJob).toHaveBeenCalledTimes(1);
+        const payload = queuePublisher.publishExportJob.mock.calls[0][0];
+        expect(payload.jobId).toBe(jobId);
+        expect(payload.filters.resultIds).toEqual([7, 9]);
+      });
+
+      it('reaches getResultDataForBasicReport with the ids (inline path)', async () => {
+        resultsService.getResultDataForBasicReport.mockResolvedValue(
+          okReport([
+            {
+              result_code: 1,
+              version_id: 1,
+              phase_year: 2024,
+              result_type: 'X',
+            },
+          ]),
+        );
+
+        service.enqueueExport({ resultIds: [7, 9] }, user);
+        await flushBackgroundJobs();
+
+        expect(
+          resultsService.getResultDataForBasicReport,
+        ).toHaveBeenCalledTimes(1);
+        expect(
+          resultsService.getResultDataForBasicReport.mock.calls[0][0].resultIds,
+        ).toEqual([7, 9]);
+      });
+
+      it('lets an absent or empty resultIds through unchanged', () => {
+        queuePublisher.isEnabled.mockReturnValue(true);
+
+        service.enqueueExport({}, user);
+        service.enqueueExport({ resultIds: [] }, user);
+
+        expect(queuePublisher.publishExportJob).toHaveBeenCalledTimes(2);
       });
     });
 
