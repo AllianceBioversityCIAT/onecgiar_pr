@@ -37,7 +37,7 @@
 ### [x] `BCP-T-1` — Drop the tracker item; add the Full metadata gate; count partners in the hidden-fields note
 
 - **Type:** `client`
-- **Status:** pending · **Size:** S
+- **Status:** done (2026-09-29) · **Size:** S
 - **Implements:** BIL-R-2, BIL-R-3, BIL-R-4, BIL-R-6, BIL-R-10 (`.ts`) · BIL-AC-1, 2, 3, 4, 5, 6, 7
 - **Design refs:** §3.2, BIL-DD-1, BIL-DD-2; Premise Ledger P-3, P-4, P-5, P-7, P-8
 - **Depends on:** — · **Blocks:** T-2
@@ -84,7 +84,7 @@
 ### [x] `BCP-T-2` — Move the partner block into Full metadata in the template; real-template spec; docs
 
 - **Type:** `client`
-- **Status:** pending · **Size:** S
+- **Status:** done (2026-09-29) · **Size:** S
 - **Implements:** BIL-R-1, BIL-R-2 (markers/hint), BIL-R-5, BIL-R-6 (template), BIL-R-10 (`.html`, `CLAUDE.md`) · BIL-AC-3, 4, 8, 9
 - **Design refs:** §3.1, §3.3, BIL-DD-2, BIL-DD-3; Premise Ledger P-4, P-7, P-8
 - **Depends on:** T-1
