@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ResultsListFiltersComponent } from './results-list-filters.component';
 import { FormsModule } from '@angular/forms';
@@ -534,6 +536,38 @@ describe('ResultsListFiltersComponent', () => {
     expect(expanded).not.toContain('section_5_metadata');
     const notFillable = expanded.filter(c => c !== 'lead_center' && !P25_VIEW_COLUMNS.includes(c));
     expect(notFillable).toEqual([]);
+  });
+
+  // @akili-spec changes/complete-metadata-export/program-full-export
+  describe('P25 drawer export sends the golden column list (PFE-R-2)', () => {
+    // Captured from this drawer at HEAD 8f1b238e6, before the catalog was extracted.
+    const golden: { noTypeFilter: string[]; typeFilterKp: string[] } = JSON.parse(
+      readFileSync(join(__dirname, '../../export/p25-export-columns.golden.json'), 'utf-8')
+    );
+
+    const sentColumns = (categories: any[]): string[] => {
+      jest.useFakeTimers();
+      try {
+        mockResultsListFilterService.selectedIndicatorCategories.set(categories);
+        component.openP25ColumnsDrawer();
+        component.confirmP25ColumnsAndExport();
+        jest.advanceTimersByTime(1000);
+      } finally {
+        jest.useRealTimers();
+      }
+      const calls = mockApiService.resultsSE.POST_reportingFullMetadataExportJob.mock.calls;
+      return calls[calls.length - 1][0].selectedColumns;
+    };
+
+    it('no type filter, every optional column checked', () => {
+      const cols = sentColumns([]);
+      expect(cols).toEqual(golden.noTypeFilter);
+    });
+
+    it('type filter [6] (KP), every optional column checked', () => {
+      const cols = sentColumns([{ id: 6 }]);
+      expect(cols).toEqual(golden.typeFilterKp);
+    });
   });
 
   it('onDownLoadTableAsExcel should reset gettingReport on error', () => {

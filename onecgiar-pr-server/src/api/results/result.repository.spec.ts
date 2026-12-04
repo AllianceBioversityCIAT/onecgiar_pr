@@ -58,6 +58,64 @@ describe('ResultRepository (unit)', () => {
     });
   });
 
+  // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4 / PFE-S-4.1, PFE-N-2)
+  describe('getResultDataForBasicReport resultIds', () => {
+    // the outer WHERE is the last one, right before the closing GROUP BY r.id
+    const whereOf = (sql: string) =>
+      sql.slice(sql.lastIndexOf('WHERE'), sql.lastIndexOf('GROUP BY'));
+
+    it('binds resultIds as parameters and keeps the active rule (never interpolates)', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({ resultIds: [7, 9] } as any);
+
+      const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+      const where = whereOf(sql);
+      // the ids must never appear as literals in the clause text (PFE-N-2)
+      expect(where).not.toMatch(/\b7\b/);
+      expect(where).not.toMatch(/\b9\b/);
+      expect(where).toContain('r.id IN (?, ?)');
+      expect(where).toContain('r.is_active');
+      expect(params.slice(-2)).toEqual([7, 9]);
+    });
+
+    it('binds one placeholder per id and keeps the order of the other binds', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({
+        phaseIds: [34],
+        resultIds: [11, 12, 13],
+      } as any);
+
+      const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+      expect(whereOf(sql)).toContain('r.id IN (?, ?, ?)');
+      expect(params).toEqual(['?', 34, 11, 12, 13]);
+    });
+
+    it('does not add an r.id clause when resultIds is absent or empty', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({ phaseIds: [34] } as any);
+      await repo.getResultDataForBasicReport({
+        phaseIds: [34],
+        resultIds: [],
+      } as any);
+
+      const [withoutSql, withoutParams] = queryMock.mock.calls[0] as [
+        string,
+        unknown[],
+      ];
+      const [emptySql, emptyParams] = queryMock.mock.calls[1] as [
+        string,
+        unknown[],
+      ];
+      expect(whereOf(withoutSql)).not.toContain('r.id IN');
+      expect(emptySql).toBe(withoutSql);
+      expect(emptyParams).toEqual(withoutParams);
+      expect(withoutParams).toEqual(['?', 34]);
+    });
+  });
+
   /** getResultsByBilateralCenter binds: center code/acronym, the W3 alias pairs, the center code
    *  again (results_center), the bilateral-scope flag of tagged_center_project_ids (CPA-R-6, in the
    *  SELECT list so it precedes the WHERE binds), the version, the project-tagging flag and the

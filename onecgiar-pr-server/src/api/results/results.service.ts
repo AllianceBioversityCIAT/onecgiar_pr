@@ -15,6 +15,7 @@ import {
   BasicReportFiltersDto,
   BasicReportFiltersNormalized,
 } from './dto/basic-report-filters.dto';
+import { validateBasicReportResultIds } from './dto/basic-report-result-ids.util';
 import { ResultRepository } from './result.repository';
 import {
   RESULT_UNDER_QA_REVIEW_EDIT_MESSAGE,
@@ -2818,6 +2819,8 @@ export class ResultsService {
         ? [...new Set(sourceValues)]
         : undefined,
       leadCenterCodes: this._emptyToUndefined(leadCenterCodes),
+      // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4)
+      resultIds: validateBasicReportResultIds(body.resultIds),
       ...(useMyActivity
         ? {
             myActivityUserId: authUser.id,
