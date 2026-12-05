@@ -21,7 +21,16 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Subject } from 'rxjs';
 import { debounceTime, map } from 'rxjs/operators';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideChevronDown, lucideCog, lucideDownload, lucideMoreHorizontal, lucideSearch, lucideX } from '@ng-icons/lucide';
+import {
+  lucideCheck,
+  lucideChevronDown,
+  lucideCog,
+  lucideDownload,
+  lucideLoaderCircle,
+  lucideMoreHorizontal,
+  lucideSearch,
+  lucideX
+} from '@ng-icons/lucide';
 
 import {
   PrSortableColumnDirective,
@@ -73,6 +82,8 @@ import {
 } from './services/programme-results-filter.service';
 import { PROGRAMME_RESULTS_FIXED_SECTION_LABELS, sectionLabel } from './services/programme-results-section-labels';
 import { PROGRAMME_RESULTS_QUERY_PARAM_MAP } from './services/programme-results-query-params';
+// @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3)
+import { defaultP25ExportColumns } from '../../../results/pages/results-outlet/pages/results-list/export/p25-export-columns';
 import { SmartNavigationService } from '../../../../shared/services/smart-navigation.service';
 import { isAvisaInitiative } from '../../../../shared/utils/avisa-initiative.util';
 import { resultStatusBg, resultStatusFg } from '../../../../shared/constants/result-status-tokens';
@@ -279,7 +290,7 @@ function formatDate(value: string): string {
   providers: [
     ProgrammeResultsService,
     ProgrammeResultsFilterService,
-    provideIcons({ lucideCheck, lucideChevronDown, lucideCog, lucideDownload, lucideMoreHorizontal, lucideSearch, lucideX })
+    provideIcons({ lucideCheck, lucideChevronDown, lucideCog, lucideDownload, lucideLoaderCircle, lucideMoreHorizontal, lucideSearch, lucideX })
   ],
   styles: [
     `
@@ -731,6 +742,9 @@ export class ProgrammeResultsComponent implements OnDestroy {
    * `scrollHost` so its shadow/compact state reads the right element (`SAV-DD-4`).
    */
   readonly workArea = viewChild<ElementRef<HTMLElement>>('workArea');
+  /** PFE-T-3 — the Export trigger (focus goes back to it on Escape / item pick) and its open panel. */
+  private readonly exportMenuButton = viewChild<ElementRef<HTMLButtonElement>>('exportMenuButton');
+  private readonly exportMenu = viewChild<ElementRef<HTMLElement>>('exportMenu');
   readonly workAreaEl = computed(() => this.workArea()?.nativeElement ?? null);
 
   /** Full catalog, for the header/cell loops. */
@@ -750,6 +764,8 @@ export class ProgrammeResultsComponent implements OnDestroy {
 
   // ── Toolbar / popover state ─────────────────────────────────────────────────────────────
   readonly columnsOpen = signal(false);
+  /** @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3, PFE-R-1) — the Export ▾ menu. */
+  readonly exportMenuOpen = signal(false);
   readonly filterPopoverOpen = signal(false);
   /** Which row's kebab menu is open — one at a time (design: `r.menuOpen` is per row). */
   readonly openMenuKey = signal<string | null>(null);
@@ -759,6 +775,7 @@ export class ProgrammeResultsComponent implements OnDestroy {
   toggleFilterPopover(event: Event): void {
     event.stopPropagation();
     this.columnsOpen.set(false);
+    this.exportMenuOpen.set(false);
     this.openMenuKey.set(null);
     this.filterPopoverOpen.update(v => !v);
   }
@@ -1319,6 +1336,7 @@ export class ProgrammeResultsComponent implements OnDestroy {
   toggleColumnsPanel(event?: Event): void {
     event?.stopPropagation();
     this.openMenuKey.set(null);
+    this.exportMenuOpen.set(false);
     this.columnsOpen.update(open => !open);
   }
 
@@ -1453,6 +1471,7 @@ export class ProgrammeResultsComponent implements OnDestroy {
   toggleRowMenu(row: ProgrammeResultRow, event: Event): void {
     event.stopPropagation();
     this.columnsOpen.set(false);
+    this.exportMenuOpen.set(false);
     const key = this.rowKey(row);
     this.openMenuKey.update(open => (open === key ? null : key));
   }
@@ -1732,11 +1751,147 @@ export class ProgrammeResultsComponent implements OnDestroy {
     URL.revokeObjectURL(url);
   }
 
+  // ── Export menu + Full metadata (Excel) ─────────────────────────────────────────────────
+  // @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3)
+  // PFE-R-1..3, PFE-DD-1/3/4, P-7. Menu behaviour is a copy of the bilateral list's Export menu
+  // (`bilateral-results-list.component.ts` `toggleExportMenu` / `onExportMenuKeydown`).
+
+  /** The job is queued and has not answered yet (PFE-S-2.3: no second job on a double click). */
+  readonly fullExportBusy = signal(false);
+
+  /** Unique, non-null result ids of the rows on screen — what the job is told to export (PFE-DD-1). */
+  private readonly fullExportResultIds = computed(() => {
+    const ids = this.filteredRows()
+      .map(row => row.id)
+      .filter((id): id is number => id != null);
+    return Array.from(new Set(ids));
+  });
+
+  /**
+   * Why Full metadata (Excel) cannot run (PFE-R-3). `null` = no reason to show: either it can run
+   * or the rows are still loading (disabled without a reason, like the CSV).
+   */
+  readonly fullExportDisabledReason = computed<string | null>(() => {
+    if (this.data.loading()) return null;
+    if (!this.fullExportResultIds().length) return PFE_NO_RESULTS_REASON;
+    const rows = this.filteredRows();
+    const p25Rows = rows.filter(row => isP25PhaseYear(row.phaseYear)).length;
+    if (p25Rows > 0 && p25Rows < rows.length) return PFE_MIXED_PHASES_REASON;
+    return null;
+  });
+
+  readonly fullExportDisabled = computed(() => this.data.loading() || !!this.fullExportDisabledReason());
+
+  /** Export menu: opens on click/ArrowDown, first enabled item takes focus. */
+  toggleExportMenu(event?: Event, forceOpen = false): void {
+    event?.stopPropagation();
+    this.closeRowMenu();
+    this.columnsOpen.set(false);
+    this.filterPopoverOpen.set(false);
+    const open = forceOpen || !this.exportMenuOpen();
+    this.exportMenuOpen.set(open);
+    if (open) setTimeout(() => this.exportMenuItems()[0]?.focus());
+  }
+
+  /** `returnFocus`: hand focus back to the Export button (Escape, item pick). */
+  closeExportMenu(returnFocus = false): void {
+    this.exportMenuOpen.set(false);
+    if (returnFocus) this.exportMenuButton()?.nativeElement.focus();
+  }
+
+  onExportMenuKeydown(event: KeyboardEvent): void {
+    const items = this.exportMenuItems();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        items[(index + 1) % items.length]?.focus();
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        items[index <= 0 ? items.length - 1 : index - 1]?.focus();
+        break;
+      case 'Home':
+        event.preventDefault();
+        items[0]?.focus();
+        break;
+      case 'End':
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+        break;
+      case 'Tab':
+        this.closeExportMenu();
+        break;
+    }
+  }
+
+  private exportMenuItems(): HTMLElement[] {
+    const root = this.exportMenu()?.nativeElement;
+    if (!root) return [];
+    return Array.from(root.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+  }
+
+  /** CSV item: the unchanged `exportCsv()` (browser-side, no server call), then the menu closes (PFE-S-1.1). */
+  exportCsvFromMenu(): void {
+    this.closeExportMenu(true);
+    this.exportCsv();
+  }
+
+  /** Full metadata item: close the menu, then queue the job. */
+  exportFullMetadataFromMenu(): void {
+    this.closeExportMenu(true);
+    this.exportFullMetadata();
+  }
+
+  /**
+   * Queues the full-metadata job for exactly the rows on screen (PFE-R-2, PFE-DD-1): the page filters
+   * on display values and has dimensions the job lacks (AoW, replication, created by), so it sends the
+   * result ids of `filteredRows()` and the job restricts to them. The P25 column set rides along only
+   * when every row is P25 — the legacy path ignores it (PFE-DD-3).
+   */
+  exportFullMetadata(): void {
+    if (this.fullExportBusy() || this.fullExportDisabled()) return;
+    const rows = this.filteredRows();
+    const resultIds = this.fullExportResultIds();
+
+    const body: Record<string, unknown> = { resultIds };
+    if (rows.every(row => isP25PhaseYear(row.phaseYear))) {
+      const resultTypeIds = Array.from(new Set(rows.map(row => row.resultTypeId).filter((id): id is number => id != null)));
+      body['selectedColumns'] = defaultP25ExportColumns(resultTypeIds);
+    }
+
+    this.fullExportBusy.set(true);
+    this.api.resultsSE.POST_reportingFullMetadataExportJob(body).subscribe({
+      next: (res: { response?: { jobId?: string } }) => {
+        this.fullExportBusy.set(false);
+        const jobId = res?.response?.jobId;
+        const queued = jobId
+          ? `You will receive an email with a download link when the file is ready. Reference: ${jobId}.`
+          : 'You will receive an email with a download link when the file is ready.';
+        const partial = this.data.isPartial()
+          ? ` Only the ${resultIds.length} loaded results were exported, not all ${this.data.totalReported()} reported for this programme.`
+          : '';
+        this.toastSE.add({ key: PFE_TOAST_KEY, severity: 'success', summary: 'Export queued', detail: `${queued}${partial}` });
+      },
+      error: err => {
+        this.fullExportBusy.set(false);
+        const msg = err?.error?.message ?? err?.error?.response?.message ?? err?.message;
+        this.toastSE.add({
+          key: PFE_TOAST_KEY,
+          severity: 'error',
+          summary: 'Export could not be queued',
+          detail: typeof msg === 'string' ? msg : 'Could not start the export. Please try again or contact support.'
+        });
+      }
+    });
+  }
+
   // ── Dismissal ───────────────────────────────────────────────────────────────────────────
-  /** Outside click closes the Columns popover, Filter popover and any open row menu. */
+  /** Outside click closes the Columns popover, Filter popover, Export menu and any open row menu. */
   @HostListener('document:click', ['$event'])
   onDocumentClick(event?: MouseEvent): void {
     if (this.columnsOpen()) this.columnsOpen.set(false);
+    if (this.exportMenuOpen()) this.exportMenuOpen.set(false);
     if (this.openMenuKey()) this.openMenuKey.set(null);
 
     const target = event?.target as HTMLElement | null;
@@ -1756,9 +1911,25 @@ export class ProgrammeResultsComponent implements OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    // PFE-S-1.2: Escape closes the Export menu and hands focus back to its trigger.
+    if (this.exportMenuOpen()) this.closeExportMenu(true);
     this.onDocumentClick();
     if (this.filterPopoverOpen()) this.filterPopoverOpen.set(false);
   }
+}
+
+// @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3, PFE-DD-3, P-8, P-8b)
+// The job's P25 rule is phase years 2025–2030 (server default `p25PhaseYears`, `reporting-full-metadata-export
+// .service.ts:48-58`; P-8b: no environment overrides it). A row with no phase year is not P25.
+const PFE_P25_FIRST_YEAR = 2025;
+const PFE_P25_LAST_YEAR = 2030;
+const PFE_NO_RESULTS_REASON = 'No results to export';
+const PFE_MIXED_PHASES_REASON = "Filter by phase: P25 and earlier phases can't be exported together";
+/** `globalUserNotification` is the only `<app-pr-toast>` host the shell mounts unconditionally. */
+const PFE_TOAST_KEY = 'globalUserNotification';
+
+function isP25PhaseYear(year: number | null | undefined): boolean {
+  return year != null && year >= PFE_P25_FIRST_YEAR && year <= PFE_P25_LAST_YEAR;
 }
 
 function defaultColumnVisibility(): Record<string, boolean> {

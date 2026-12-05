@@ -98,7 +98,6 @@ export class BilateralManualCreateFormComponent implements OnInit, OnDestroy {
   readonly resultLevelId = signal<number | null>(null);
   readonly resultTypeId = signal<number | null>(null);
   readonly title = signal('');
-  readonly showTypeDropdown = signal(false);
   readonly showValidationErrors = signal(false);
   readonly showMissingList = signal(false);
 
@@ -128,12 +127,6 @@ export class BilateralManualCreateFormComponent implements OnInit, OnDestroy {
   readonly availableResultTypes = computed(() => {
     const level = this.resultLevelId();
     return level ? (RESULT_TYPES_BY_LEVEL[level] ?? []) : [];
-  });
-
-  readonly selectedTypeLabel = computed(() => {
-    const typeId = this.resultTypeId();
-    if (!typeId) return this.copy.form.selectResultType;
-    return this.availableResultTypes().find(t => t.id === typeId)?.label ?? this.copy.form.selectResultType;
   });
 
   readonly titleWordCount = computed(() => this.wordCounterSE.counter(this.title()));
@@ -221,18 +214,9 @@ export class BilateralManualCreateFormComponent implements OnInit, OnDestroy {
     this.resetTypeAndKpState();
   }
 
-  toggleTypeDropdown(): void {
-    this.showTypeDropdown.update(v => !v);
-  }
-
-  closeTypeDropdown(): void {
-    this.showTypeDropdown.set(false);
-  }
-
   onTypeSelected(typeId: number): void {
     this.resultTypeId.set(typeId);
     this.resetKpState();
-    this.showTypeDropdown.set(false);
     this.showValidationErrors.set(false);
     if (typeId !== 6) {
       this.kpEntryMode.set('browse');
@@ -353,7 +337,9 @@ export class BilateralManualCreateFormComponent implements OnInit, OnDestroy {
       return;
     }
     if (missing.includes('Result type')) {
-      document.getElementById('bmcf-type-field')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      const typeField = document.getElementById('bmcf-type-field');
+      typeField?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      typeField?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
       return;
     }
     if (missing.includes('Result level')) {
@@ -388,7 +374,6 @@ export class BilateralManualCreateFormComponent implements OnInit, OnDestroy {
     this.resultTypeId.set(null);
     this.title.set('');
     this.resetKpState();
-    this.showTypeDropdown.set(false);
     this.showValidationErrors.set(false);
   }
 

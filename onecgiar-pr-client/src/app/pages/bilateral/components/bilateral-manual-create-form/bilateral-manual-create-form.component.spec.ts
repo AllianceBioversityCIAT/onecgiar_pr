@@ -11,6 +11,7 @@ import { PhasesService } from '../../../../shared/services/global/phases.service
 import { KpCgspaceBrowseComponent } from '../../../result-framework-reporting/pages/entity-aow/pages/entity-aow-aow/components/aow-hlo-table/components/aow-hlo-table-create-modal/components/kp-cgspace-browse/kp-cgspace-browse.component';
 import { resolveLegacyTypeForDepthSearch } from '../../shared/bilateral-title-legacy-type';
 import { BILATERAL_MANUAL_CREATE_COPY } from '../../../../internationalization/bilateral-manual-create.copy';
+import { RESULT_TYPES_BY_LEVEL } from '../../shared/result-types-by-level';
 import { BilateralManualCreateFormComponent } from './bilateral-manual-create-form.component';
 
 const MISSING = BILATERAL_MANUAL_CREATE_COPY.missingFieldLabels;
@@ -379,6 +380,179 @@ describe('BilateralManualCreateFormComponent', () => {
         })
       );
     }));
+  });
+
+
+  describe('inline Result Type radio group (ITSM-1533, BIL-RTC-R-1..R-3)', () => {
+    const radios = () =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('#bmcf-type-field input[type="radio"][name="bmcf-result-type"]')
+      ) as HTMLInputElement[];
+
+    it('R-1.1: renders every type of the level as a radio without any toggle', () => {
+      component.onLevelSelected(4);
+      fixture.detectChanges();
+      expect(radios()).toHaveLength(4);
+      const labels = Array.from(fixture.nativeElement.querySelectorAll('#bmcf-type-field .bmcf-type-option')).map(
+        (el: any) => el.textContent.trim()
+      );
+      expect(labels).toEqual(RESULT_TYPES_BY_LEVEL[4].map(t => t.label));
+
+      component.onLevelSelected(3);
+      fixture.detectChanges();
+      expect(radios()).toHaveLength(3);
+    });
+
+    it('R-1.1: clicking a radio selects the type and clears the missing "Result type"', () => {
+      component.onLevelSelected(4);
+      fixture.detectChanges();
+      const eight = radios()[RESULT_TYPES_BY_LEVEL[4].findIndex(t => t.id === 8)];
+      eight.click();
+      fixture.detectChanges();
+      expect(component.resultTypeId()).toBe(8);
+      expect(radios().find(r => r.checked)).toBe(eight);
+      expect(component.missingFields()).not.toContain(MISSING.resultType);
+    });
+
+    it('R-1.1 (BUT): no click-outside overlay element exists at any point', () => {
+      const overlay = () => fixture.nativeElement.querySelector('.bmcf-dropdown-overlay');
+      expect(overlay()).toBeNull();
+      component.onLevelSelected(4);
+      fixture.detectChanges();
+      expect(overlay()).toBeNull();
+      radios()[0]?.click();
+      fixture.detectChanges();
+      expect(overlay()).toBeNull();
+    });
+
+    it('R-1.2: switching level clears the type and renders unchecked radios', () => {
+      component.onLevelSelected(4);
+      fixture.detectChanges();
+      radios()[0]?.click();
+      fixture.detectChanges();
+      component.onLevelSelected(3);
+      fixture.detectChanges();
+      expect(component.resultTypeId()).toBeNull();
+      expect(radios()).toHaveLength(3);
+      expect(radios().every(r => !r.checked)).toBe(true);
+    });
+
+    it('R-1.3: focusFirstMissingField focuses the first radio when no type is selected', () => {
+      component.onLevelSelected(4);
+      fixture.detectChanges();
+      component.focusFirstMissingField();
+      expect(document.activeElement).toBe(radios()[0]);
+    });
+
+    it('R-3: create payload is unchanged after picking a type through the radio group', fakeAsync(() => {
+      const spy = jest.spyOn(component.create, 'emit');
+      component.onLevelSelected(4);
+      fixture.detectChanges();
+      radios()[RESULT_TYPES_BY_LEVEL[4].findIndex(t => t.id === 8)]?.click();
+      component.onTitleInput('Valid bilateral title');
+      completeTitleGate();
+      component.onCreateClick();
+      expect(spy).toHaveBeenCalledWith({ levelId: 4, typeId: 8, title: 'Valid bilateral title' });
+    }));
+  });
+
+  // @akili-spec bugfix/bilateral-result-type-dropdown-clip — /akili-test suite: covers what the T-1
+  // red→green specs above do not (footer click path, a11y semantics, no-popup constraint, state → DOM
+  // binding, title/KP reveal). Layout/clipping is proven in the browser (T-2), not here.
+  describe('Result Type radio group — test suite (ITSM-1533)', () => {
+    const typeField = (): HTMLFieldSetElement => fixture.nativeElement.querySelector('#bmcf-type-field');
+    const radios = () =>
+      Array.from(typeField().querySelectorAll('input[type="radio"]')) as HTMLInputElement[];
+    const selectLevel = (levelId: number) => {
+      component.onLevelSelected(levelId);
+      fixture.detectChanges();
+    };
+
+    it('R-1.3: clicking the footer "field left" button focuses the first type radio', () => {
+      selectLevel(4);
+      const footerButton: HTMLButtonElement = fixture.nativeElement.querySelector(
+        '[data-testid="missing-fields-button"]'
+      );
+      expect(footerButton).not.toBeNull();
+      footerButton.click();
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(radios()[0]);
+    });
+
+    it('R-1.3: once a type is chosen, the footer jump targets the title, not the type group', () => {
+      selectLevel(4);
+      radios()[0].click();
+      fixture.detectChanges();
+      component.focusFirstMissingField();
+      expect(radios()).not.toContain(document.activeElement);
+      expect((document.activeElement as HTMLElement)?.id).toBe('bmcf-title-input');
+    });
+
+    it('R-2: exposes a fieldset whose legend reads "Result Type *"', () => {
+      selectLevel(3);
+      expect(typeField().tagName).toBe('FIELDSET');
+      const legend = typeField().querySelector('legend');
+      expect(legend?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Result Type *');
+    });
+
+    it('R-2: every radio has a programmatic label equal to its type and all share one name', () => {
+      selectLevel(4);
+      const expected = RESULT_TYPES_BY_LEVEL[4];
+      expect(radios()).toHaveLength(expected.length);
+      radios().forEach((radio, i) => {
+        expect(radio.closest('label')?.textContent?.trim()).toBe(expected[i].label);
+        expect(radio.name).toBe('bmcf-result-type');
+        expect(Number(radio.value)).toBe(expected[i].id);
+      });
+    });
+
+    it('R-2: the selected state follows component state (only one checked, selected style on it)', () => {
+      selectLevel(4);
+      component.onTypeSelected(7);
+      fixture.detectChanges();
+      const checked = radios().filter(r => r.checked);
+      expect(checked).toHaveLength(1);
+      expect(Number(checked[0].value)).toBe(7);
+      const selectedLabels = typeField().querySelectorAll('.bmcf-type-option--selected');
+      expect(selectedLabels).toHaveLength(1);
+      expect(selectedLabels[0]).toBe(checked[0].closest('label'));
+    });
+
+    it('R-1.1 (BUT): the type field contains no popup trigger, listbox or dropdown', () => {
+      selectLevel(4);
+      expect(typeField().querySelector('button')).toBeNull();
+      expect(typeField().querySelector('[aria-haspopup], [role="listbox"], [role="option"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.bmcf-select, .bmcf-dropdown, .bmcf-dropdown-overlay')).toBeNull();
+    });
+
+    it('R-1.1 (AND IT MUST): Outcome types are selectable by click just like Output', () => {
+      selectLevel(3);
+      const outcome = RESULT_TYPES_BY_LEVEL[3];
+      const last = radios()[outcome.length - 1];
+      last.click();
+      fixture.detectChanges();
+      expect(component.resultTypeId()).toBe(outcome[outcome.length - 1].id);
+      expect(component.missingFields()).not.toContain(MISSING.resultType);
+    });
+
+    it('R-3: the title field appears only after a type is picked through the radio group', () => {
+      selectLevel(4);
+      const titleField = () => fixture.nativeElement.querySelector('[data-testid="field-title"]');
+      expect(titleField()).toBeNull();
+      radios()[RESULT_TYPES_BY_LEVEL[4].findIndex(t => t.id === 8)].click();
+      fixture.detectChanges();
+      expect(titleField()).not.toBeNull();
+    });
+
+    it('R-3: picking Knowledge Product through the radio group reveals the KP section', () => {
+      selectLevel(4);
+      const kp = () => fixture.nativeElement.querySelector('[data-testid="kp-section"]');
+      expect(kp()).toBeNull();
+      radios()[RESULT_TYPES_BY_LEVEL[4].findIndex(t => t.id === 6)].click();
+      fixture.detectChanges();
+      expect(kp()).not.toBeNull();
+      expect(component.missingFields()).not.toContain(MISSING.resultType);
+    });
   });
 });
 

@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, HttpStatus } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpStatus,
+} from '@nestjs/common';
 import {
   ResultsService,
   resolveDiscontinuationStatus,
@@ -4541,6 +4545,82 @@ describe('ResultsService (unit, pure mocks)', () => {
       );
       expect((res as returnFormatService).status).toBe(HttpStatus.OK);
       expect((res as returnFormatService).response).toEqual(mockData);
+    });
+
+    // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4 / PFE-S-4.1, PFE-S-4.2)
+    describe('resultIds filter (real normalizer)', () => {
+      const repoFn = () =>
+        mockResultRepository.getResultDataForBasicReport as jest.Mock;
+
+      beforeEach(() => {
+        repoFn().mockClear();
+        repoFn().mockResolvedValue([]);
+      });
+
+      it('passes a valid list through to the repository filters', async () => {
+        await resultService.getResultDataForBasicReport(
+          { resultIds: [1, 2] },
+          userTest,
+        );
+        expect(repoFn()).toHaveBeenCalledTimes(1);
+        expect(repoFn().mock.calls[0][0].resultIds).toEqual([1, 2]);
+      });
+
+      it.each([
+        ['a string entry', ['x']],
+        ['a decimal', [1.5]],
+        ['zero', [0]],
+        ['a negative id', [-3]],
+        ['a numeric string', ['5']],
+        ['a null entry', [null]],
+        ['a mix with one bad entry', [1, 2, 0]],
+      ])('rejects %s with BadRequestException', async (_label, ids) => {
+        await expect(
+          resultService.getResultDataForBasicReport(
+            { resultIds: ids as any },
+            userTest,
+          ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(repoFn()).not.toHaveBeenCalled();
+      });
+
+      it('rejects a non-array resultIds with BadRequestException', async () => {
+        await expect(
+          resultService.getResultDataForBasicReport(
+            { resultIds: 'abc' as any },
+            userTest,
+          ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(repoFn()).not.toHaveBeenCalled();
+      });
+
+      it('accepts exactly 5,000 ids and rejects 5,001', async () => {
+        const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+        await resultService.getResultDataForBasicReport(
+          { resultIds: ids(5000) },
+          userTest,
+        );
+        expect(repoFn().mock.calls[0][0].resultIds).toHaveLength(5000);
+
+        repoFn().mockClear();
+        await expect(
+          resultService.getResultDataForBasicReport(
+            { resultIds: ids(5001) },
+            userTest,
+          ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(repoFn()).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['an empty list', { resultIds: [] }],
+        ['an absent field', {}],
+        ['a null field', { resultIds: null }],
+      ])('treats %s as no restriction (undefined)', async (_label, body) => {
+        await resultService.getResultDataForBasicReport(body as any, userTest);
+        expect(repoFn()).toHaveBeenCalledTimes(1);
+        expect(repoFn().mock.calls[0][0].resultIds).toBeUndefined();
+      });
     });
   });
 

@@ -36,6 +36,86 @@ describe('ResultRepository (unit)', () => {
     (repo as any).query = queryMock;
   });
 
+  // @akili-spec changes/complete-metadata-export/lead-center (REL-R-1, REL-N-1)
+  describe('getResultDataForBasicReport lead_center', () => {
+    it('selects lead_center with the P2-3458 rule as a scalar subquery (no extra join)', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({ phaseIds: [34] } as any);
+
+      const sql: string = queryMock.mock.calls[0][0];
+      expect(sql).toContain('AS lead_center');
+      expect(sql).toContain(
+        '(rc_lead.is_leading_result = 1 OR rc_lead.is_primary = 1)',
+      );
+      expect(sql).toContain("NULLIF(TRIM(ci_lead.acronym), '')");
+      expect(sql).toMatch(
+        /rc_lead\.is_active = 1[\s\S]*?LIMIT 1\s*\) AS lead_center/,
+      );
+      // scalar subquery only: the lead aliases appear once, as FROM (never as an outer JOIN)
+      expect(sql.match(/results_center rc_lead/g)).toHaveLength(1);
+      expect(sql).not.toMatch(/JOIN\s+results_center\s+rc_lead/);
+    });
+  });
+
+  // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4 / PFE-S-4.1, PFE-N-2)
+  describe('getResultDataForBasicReport resultIds', () => {
+    // the outer WHERE is the last one, right before the closing GROUP BY r.id
+    const whereOf = (sql: string) =>
+      sql.slice(sql.lastIndexOf('WHERE'), sql.lastIndexOf('GROUP BY'));
+
+    it('binds resultIds as parameters and keeps the active rule (never interpolates)', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({ resultIds: [7, 9] } as any);
+
+      const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+      const where = whereOf(sql);
+      // the ids must never appear as literals in the clause text (PFE-N-2)
+      expect(where).not.toMatch(/\b7\b/);
+      expect(where).not.toMatch(/\b9\b/);
+      expect(where).toContain('r.id IN (?, ?)');
+      expect(where).toContain('r.is_active');
+      expect(params.slice(-2)).toEqual([7, 9]);
+    });
+
+    it('binds one placeholder per id and keeps the order of the other binds', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({
+        phaseIds: [34],
+        resultIds: [11, 12, 13],
+      } as any);
+
+      const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+      expect(whereOf(sql)).toContain('r.id IN (?, ?, ?)');
+      expect(params).toEqual(['?', 34, 11, 12, 13]);
+    });
+
+    it('does not add an r.id clause when resultIds is absent or empty', async () => {
+      queryMock.mockResolvedValue([]);
+
+      await repo.getResultDataForBasicReport({ phaseIds: [34] } as any);
+      await repo.getResultDataForBasicReport({
+        phaseIds: [34],
+        resultIds: [],
+      } as any);
+
+      const [withoutSql, withoutParams] = queryMock.mock.calls[0] as [
+        string,
+        unknown[],
+      ];
+      const [emptySql, emptyParams] = queryMock.mock.calls[1] as [
+        string,
+        unknown[],
+      ];
+      expect(whereOf(withoutSql)).not.toContain('r.id IN');
+      expect(emptySql).toBe(withoutSql);
+      expect(emptyParams).toEqual(withoutParams);
+      expect(withoutParams).toEqual(['?', 34]);
+    });
+  });
+
   /** getResultsByBilateralCenter binds: center code/acronym, the W3 alias pairs, the center code
    *  again (results_center), the bilateral-scope flag of tagged_center_project_ids (CPA-R-6, in the
    *  SELECT list so it precedes the WHERE binds), the version, the project-tagging flag and the
@@ -1109,6 +1189,43 @@ describe('ResultRepository (unit)', () => {
           institution_name: 'Mancomunidad La Montañona',
         },
       ]);
+    });
+  });
+
+  /**
+   * IU26-T-8 prerequisite — the fallback Innovation Use read LEFT JOINed actors, institutions and
+   * legacy measures with no `is_active` condition, so soft-deleted rows (user deletions and the
+   * 2025 copies the IU26 cleanup deactivates) came back in the bilateral detail.
+   */
+  describe('getInnovationUseBilateralResultById — only active child rows', () => {
+    const sqlOf = () =>
+      (queryMock.mock.calls[0][0] as string).replace(/\s+/g, ' ');
+
+    beforeEach(() => {
+      queryMock.mockResolvedValue([]);
+    });
+
+    it('filters each LEFT JOIN on is_active inside its ON clause', async () => {
+      await repo.getInnovationUseBilateralResultById(321);
+
+      const sql = sqlOf();
+      expect(sql).toContain(
+        'LEFT JOIN result_actors ra ON r.id = ra.result_id AND ra.is_active = 1',
+      );
+      expect(sql).toContain(
+        'LEFT JOIN results_by_institution rbi ON r.id = rbi.result_id AND rbi.is_active = 1',
+      );
+      expect(sql).toContain(
+        'LEFT JOIN results_innovations_use_measures rium ON riu.result_innovation_use_id = rium.result_innovation_use_id AND rium.is_active = 1',
+      );
+      expect(queryMock).toHaveBeenCalledWith(expect.any(String), [321]);
+    });
+
+    it('keeps the child filters out of WHERE, so a result with no active rows still returns', async () => {
+      await repo.getInnovationUseBilateralResultById(321);
+
+      const where = sqlOf().split(' WHERE ')[1];
+      expect(where).not.toMatch(/\b(ra|rbi|rium)\.is_active/);
     });
   });
 });

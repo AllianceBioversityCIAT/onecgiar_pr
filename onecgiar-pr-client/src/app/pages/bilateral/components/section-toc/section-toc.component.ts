@@ -289,6 +289,9 @@ export class SectionTocComponent implements OnInit {
         if (this.initiativeId()) {
           this.fetchLists();
         }
+      } else if (!this.readOnly()) {
+        // @akili-spec changes/bilateral-toc-default-linkage: editable + no prior choices -> default to project_default
+        this.applyProjectDefaultMode();
       } else {
         this.linkageMode.set(null);
       }

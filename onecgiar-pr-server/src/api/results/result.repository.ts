@@ -1011,6 +1011,13 @@ WHERE
       params.push(...filters.leadCenterCodes);
     }
 
+    // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4, PFE-N-2)
+    if (filters.resultIds?.length) {
+      const placeholders = filters.resultIds.map(() => '?').join(', ');
+      whereParts.push(`r.id IN (${placeholders})`);
+      params.push(...filters.resultIds);
+    }
+
     if (
       filters.myActivityUserId != null &&
       (filters.filterMyCreated || filters.filterMySubmitted)
@@ -1183,6 +1190,24 @@ WHERE
           ']'
         ) SEPARATOR ', '
       ) AS "centers",
+      /* @akili-spec changes/complete-metadata-export/lead-center
+       * Lead center, same rule as the results-list query (P2-3458): is_leading_result = 1 OR
+       * is_primary = 1, acronym else name. Scalar subquery with its own aliases (rc_lead / cc_lead /
+       * ci_lead) so it does not clash with the rc / cc / c_inst joins below and never multiplies
+       * rows. NULL when no center is flagged as the lead. */
+      (
+        SELECT
+          COALESCE(NULLIF(TRIM(ci_lead.acronym), ''), ci_lead.name)
+        FROM
+          results_center rc_lead
+          INNER JOIN clarisa_center cc_lead ON cc_lead.code = rc_lead.center_id
+          INNER JOIN clarisa_institutions ci_lead ON ci_lead.id = cc_lead.institutionId
+        WHERE
+          rc_lead.result_id = r.id
+          AND rc_lead.is_active = 1
+          AND (rc_lead.is_leading_result = 1 OR rc_lead.is_primary = 1)
+        LIMIT 1
+      ) AS lead_center,
       GROUP_CONCAT(
         DISTINCT ci_contributor.official_code SEPARATOR ', '
       ) AS "contributing_initiative",
@@ -3926,14 +3951,21 @@ left join results_by_inititiative rbi3 on rbi3.result_id = r.id
         ON r.id = riu.results_id
       LEFT JOIN result_actors ra
         ON r.id = ra.result_id
+        AND ra.is_active = 1
       LEFT JOIN results_by_institution rbi
         ON r.id = rbi.result_id
+        AND rbi.is_active = 1
       LEFT JOIN results_innovations_use_measures rium
         ON riu.result_innovation_use_id = rium.result_innovation_use_id
+        AND rium.is_active = 1
       WHERE
         r.id = ?
         AND r.is_active = 1;
     `;
+    // @akili-spec changes/innovation-use-2026-total-and-new-users (IU26-T-8 prerequisite): the
+    // child rows are filtered in the ON clause, not in WHERE, so a result with no active rows still
+    // returns its innovation-use row instead of vanishing. Without it this fallback returned
+    // soft-deleted rows, including the 2025 copies the IU26 cleanup deactivates.
 
     try {
       const results = await this.query(query, [resultId]);
