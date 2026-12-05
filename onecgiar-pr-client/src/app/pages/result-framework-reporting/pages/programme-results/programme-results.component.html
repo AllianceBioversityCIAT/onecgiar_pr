@@ -275,7 +275,7 @@
         }
       </div>
 
-      <!-- Right controls: Columns picker + Export CSV -->
+      <!-- Right controls: Columns picker + Export menu -->
       <div class="w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-[10px] mt-1 sm:mt-0">
         <!-- Columns picker -->
         <div class="relative flex-none">
@@ -337,16 +337,70 @@
           }
         </div>
 
-        <!-- Export CSV -->
-        <button
-          type="button"
-          class="flex h-[34px] flex-none items-center gap-[6px] rounded-[8px] border-0 bg-[var(--pr-color-primary-500)] px-[12px] text-[13px] font-semibold text-white transition-colors hover:bg-[var(--pr-color-primary-600)] disabled:cursor-not-allowed disabled:opacity-50 shadow-2xs cursor-pointer"
-          [disabled]="!filteredRows().length"
-          [attr.title]="filteredRows().length ? 'Download the filtered rows and visible columns as CSV.' : 'There is nothing to export.'"
-          (click)="exportCsv()">
-          <ng-icon name="lucideDownload" size="14px" strokeWidth="1.8" class="text-white" />
-          <span>Export CSV</span>
-        </button>
+        <!-- Export ▾ menu: List (CSV) + Full metadata (Excel).
+             @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3, P-7, PFE-DD-4):
+             markup, roles and keyboard behaviour copied from the bilateral list's Export menu
+             (`bilateral-results-list.component.html:306-362`). The trigger keeps this toolbar's brand button. -->
+        <div class="relative flex-none">
+          <button
+            #exportMenuButton
+            type="button"
+            class="flex h-[34px] flex-none items-center gap-[6px] rounded-[8px] border-0 bg-[var(--pr-color-primary-500)] px-[12px] text-[13px] font-semibold text-white transition-colors hover:bg-[var(--pr-color-primary-600)] disabled:cursor-not-allowed disabled:opacity-50 shadow-2xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pr-color-primary-300)] focus-visible:ring-offset-2"
+            data-testid="pgr-export-button"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="exportMenuOpen()"
+            [attr.aria-busy]="fullExportBusy()"
+            (click)="toggleExportMenu($event)"
+            (keydown.arrowdown)="$event.preventDefault(); toggleExportMenu($event, true)">
+            @if (fullExportBusy()) {
+              <ng-icon name="lucideLoaderCircle" size="14px" strokeWidth="1.8" class="animate-spin text-white motion-reduce:animate-none" aria-hidden="true" />
+            } @else {
+              <ng-icon name="lucideDownload" size="14px" strokeWidth="1.8" class="text-white" aria-hidden="true" />
+            }
+            <span>Export</span>
+            <ng-icon name="lucideChevronDown" size="14px" strokeWidth="1.8" class="text-white" aria-hidden="true" />
+          </button>
+          @if (exportMenuOpen()) {
+            <div
+              #exportMenu
+              role="menu"
+              aria-label="Export"
+              class="pr-row-menu absolute right-0 top-[38px] z-40 !w-[260px]"
+              (click)="$event.stopPropagation()"
+              (keydown)="onExportMenuKeydown($event)">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="pgr-export-csv"
+                [disabled]="!filteredRows().length"
+                [attr.title]="filteredRows().length ? 'Download the filtered rows and visible columns as CSV.' : 'There is nothing to export.'"
+                class="flex min-h-[36px] w-full flex-col justify-center whitespace-nowrap rounded-[8px] border-0 bg-transparent px-[10px] py-[4px] text-left text-[14px] font-medium text-[var(--pr-text)] transition-colors enabled:hover:bg-[var(--pr-color-primary-50)] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pr-color-primary-300)]"
+                (click)="exportCsvFromMenu()">
+                List (CSV)
+              </button>
+              <div role="none" [attr.title]="fullExportDisabledReason()">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="pgr-export-full-metadata"
+                  class="flex min-h-[36px] w-full flex-col justify-center whitespace-nowrap rounded-[8px] border-0 bg-transparent px-[10px] py-[4px] text-left text-[14px] font-medium text-[var(--pr-text)] transition-colors enabled:hover:bg-[var(--pr-color-primary-50)] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pr-color-primary-300)]"
+                  [disabled]="fullExportDisabled() || fullExportBusy()"
+                  [attr.aria-busy]="fullExportBusy()"
+                  (click)="exportFullMetadataFromMenu()">
+                  <span class="flex items-center gap-[8px]">
+                    Full metadata (Excel)
+                    @if (fullExportBusy()) {
+                      <ng-icon name="lucideLoaderCircle" size="14px" strokeWidth="1.8" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    }
+                  </span>
+                  @if (fullExportDisabledReason(); as reason) {
+                    <span class="whitespace-normal text-[12px] font-normal text-[var(--pr-text-secondary)]">{{ reason }}</span>
+                  }
+                </button>
+              </div>
+            </div>
+          }
+        </div>
       </div>
     </div>
 

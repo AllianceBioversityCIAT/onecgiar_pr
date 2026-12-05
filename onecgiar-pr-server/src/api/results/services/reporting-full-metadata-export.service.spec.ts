@@ -1,11 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { HttpStatus, Logger } from '@nestjs/common';
+import { BadRequestException, HttpStatus, Logger } from '@nestjs/common';
 import { ReportingFullMetadataExportService } from './reporting-full-metadata-export.service';
 import { ResultsService } from '../results.service';
 import { EmailNotificationManagementService } from '../../../shared/microservices/email-notification-management/email-notification-management.service';
 import { ReportingMetadataExportQueuePublisherService } from '../../../shared/microservices/reporting-metadata-export-queue/reporting-metadata-export-queue-publisher.service';
 import { TemplateRepository } from '../../platform-report/repositories/template.repository';
 import { TokenDto } from '../../../shared/globalInterfaces/token.dto';
+import ExcelJS from 'exceljs';
 
 jest.mock('aws-sdk', () => {
   const putObject = jest.fn().mockReturnValue({
@@ -201,6 +202,89 @@ describe('ReportingFullMetadataExportService', () => {
       });
     });
 
+    // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4 / PFE-S-4.2)
+    describe('resultIds', () => {
+      it.each([
+        ['a non-integer', [1.5]],
+        ['a string entry', ['x']],
+        ['zero', [0]],
+        ['a negative id', [-3]],
+        [
+          'more than 5,000 entries',
+          Array.from({ length: 5001 }, (_, i) => i + 1),
+        ],
+      ])('throws BadRequestException up front for %s (queue on)', (_l, ids) => {
+        queuePublisher.isEnabled.mockReturnValue(true);
+
+        expect(() =>
+          service.enqueueExport({ resultIds: ids as any }, user),
+        ).toThrow(BadRequestException);
+
+        expect(queuePublisher.publishExportJob).not.toHaveBeenCalled();
+      });
+
+      it('throws up front without scheduling inline work (queue off)', async () => {
+        expect(() =>
+          service.enqueueExport({ resultIds: [0] as any }, user),
+        ).toThrow(BadRequestException);
+        await flushBackgroundJobs();
+
+        expect(
+          resultsService.getResultDataForBasicReport,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('does not register a job when the request is invalid', () => {
+        expect(() =>
+          service.enqueueExport({ resultIds: ['x'] as any }, user),
+        ).toThrow(BadRequestException);
+        expect((service as any)._jobs.size).toBe(0);
+      });
+
+      it('carries a valid resultIds list in the RMQ job payload', () => {
+        queuePublisher.isEnabled.mockReturnValue(true);
+
+        const { jobId } = service.enqueueExport({ resultIds: [7, 9] }, user);
+
+        expect(queuePublisher.publishExportJob).toHaveBeenCalledTimes(1);
+        const payload = queuePublisher.publishExportJob.mock.calls[0][0];
+        expect(payload.jobId).toBe(jobId);
+        expect(payload.filters.resultIds).toEqual([7, 9]);
+      });
+
+      it('reaches getResultDataForBasicReport with the ids (inline path)', async () => {
+        resultsService.getResultDataForBasicReport.mockResolvedValue(
+          okReport([
+            {
+              result_code: 1,
+              version_id: 1,
+              phase_year: 2024,
+              result_type: 'X',
+            },
+          ]),
+        );
+
+        service.enqueueExport({ resultIds: [7, 9] }, user);
+        await flushBackgroundJobs();
+
+        expect(
+          resultsService.getResultDataForBasicReport,
+        ).toHaveBeenCalledTimes(1);
+        expect(
+          resultsService.getResultDataForBasicReport.mock.calls[0][0].resultIds,
+        ).toEqual([7, 9]);
+      });
+
+      it('lets an absent or empty resultIds through unchanged', () => {
+        queuePublisher.isEnabled.mockReturnValue(true);
+
+        service.enqueueExport({}, user);
+        service.enqueueExport({ resultIds: [] }, user);
+
+        expect(queuePublisher.publishExportJob).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it('runs inline via setImmediate when queue disabled', async () => {
       resultsService.getResultDataForBasicReport.mockResolvedValue(
         okReport([
@@ -356,6 +440,7 @@ describe('ReportingFullMetadataExportService', () => {
       resultsService.getResultDataForBasicReport.mockResolvedValue(
         okReport([
           {
+            results_id: 20,
             result_code: 200,
             version_id: 2,
             phase_year: 2025,
@@ -366,6 +451,7 @@ describe('ReportingFullMetadataExportService', () => {
       resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
         okReport([
           {
+            results_id: 20,
             result_code: 200,
             result_type: 'Policy change',
             phase_name: 'P',
@@ -389,6 +475,222 @@ describe('ReportingFullMetadataExportService', () => {
         service.getJob(jobId, user.id),
       );
       expect(job?.status).toBe('completed');
+    });
+  });
+
+  // @akili-spec changes/complete-metadata-export/lead-center
+  describe('Lead Center column (REL-R-2, REL-R-3)', () => {
+    /** Captures every worksheet the job builds, returning header + data rows per sheet. */
+    function captureSheets(): () => unknown[][][] {
+      const sheets: ExcelJS.Worksheet[] = [];
+      const original = ExcelJS.Workbook.prototype.addWorksheet;
+      jest
+        .spyOn(ExcelJS.Workbook.prototype, 'addWorksheet')
+        .mockImplementation(function (this: ExcelJS.Workbook, ...args) {
+          const sheet = original.apply(this, args as never);
+          sheets.push(sheet);
+          return sheet;
+        });
+      return () =>
+        sheets.map((sheet) => {
+          const rows: unknown[][] = [];
+          sheet.eachRow((row) => rows.push((row.values as unknown[]).slice(1)));
+          return rows;
+        });
+    }
+
+    function p25ViewRow(resultsId: number) {
+      return {
+        results_id: resultsId,
+        result_code: 9001,
+        result_type: 'Policy change',
+        result_type_id: 1,
+        phase_name: 'P',
+        portfolio_acronym: 'PA',
+        result_level: 'L',
+        submission_status: 'S',
+        title: `Title ${resultsId}`,
+        result_description: 'D',
+        primary_submitter_acronym: 'PS',
+      };
+    }
+
+    function basicRow(resultsId: number, lead: string | null) {
+      return {
+        results_id: resultsId,
+        result_code: 9001,
+        version_id: resultsId,
+        phase_year: 2025,
+        result_type: 'X',
+        lead_center: lead,
+      };
+    }
+
+    function leadValues(rows: unknown[][]): Record<string, unknown> {
+      const header = rows[0];
+      const leadIdx = header.indexOf('Lead Center');
+      const titleIdx = header.indexOf('Title');
+      return Object.fromEntries(
+        rows.slice(1).map((r) => [r[titleIdx], r[leadIdx]]),
+      );
+    }
+
+    beforeEach(() => {
+      process.env.RESULT_FULL_METADATA_P25_PHASE_YEARS = '2025';
+    });
+
+    it('S-2.1: each P25 row gets the lead of its own results_id, even when result_code repeats', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(1, 'CIP'), basicRow(2, 'IRRI')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      const sheet = read().find((rows) => rows[0]?.includes('Lead Center'));
+      expect(sheet).toBeDefined();
+      expect(leadValues(sheet as unknown[][])).toEqual({
+        'Title 1': 'CIP',
+        'Title 2': 'IRRI',
+      });
+    });
+
+    it('S-2.1 BUT: a view row whose results_id has no basic row is not written, so it never takes the lead of the same code', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(1, 'CIP')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      await waitForTerminalJob(() => service.getJob(jobId, user.id));
+
+      const sheet = read().find((rows) => rows[0]?.includes('Lead Center'));
+      expect(sheet).toBeDefined();
+      expect(leadValues(sheet as unknown[][])).toEqual({
+        'Title 1': 'CIP',
+      });
+    });
+
+    // @akili-spec changes/complete-metadata-export/program-full-export
+    it('PFE-R-2 S-2.1: a view row of another version of a requested code (results_id not in the basic rows) is not written', async () => {
+      const read = captureSheets();
+      // Both view rows share result_code 9001 (as 347 -> 11009 / 11811 on dev);
+      // only results_id 2 is among the requested (basic) rows.
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(2, 'IRRI')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      expect(job?.rowCount).toBe(1);
+      const sheet = read().find((rows) => rows[0]?.includes('Title'));
+      expect(sheet).toBeDefined();
+      expect((sheet as unknown[][]).length).toBe(2); // header + the id-2 row
+      expect(leadValues(sheet as unknown[][])).toEqual({ 'Title 2': 'IRRI' });
+    });
+
+    // @akili-spec changes/complete-metadata-export/program-full-export
+    it('PFE-R-2 S-2.1: when no view row holds a requested version the job fails with the ACKed validation message, not the requeued one', async () => {
+      // The view returns rows for the code, but only for versions 1 and 2;
+      // the basic rows ask for version 3 (e.g. a carried-over result of a phase the view lacks).
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(3, 'CIP')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1), p25ViewRow(2)]),
+      );
+
+      const { jobId } = service.enqueueExport(
+        { selectedColumns: ['lead_center'] } as never,
+        user,
+      );
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('failed');
+      expect(job?.errorMessage).toBe(
+        'No rows were returned from the P25 Excel view for the selected filters.',
+      );
+    });
+
+    it('S-2.2: without lead_center in selectedColumns there is no Lead Center header', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([basicRow(1, 'CIP')]),
+      );
+      resultsService.getP25ExcelRowsByResultCodes.mockResolvedValue(
+        okReport([p25ViewRow(1)]),
+      );
+
+      const { jobId } = service.enqueueExport({}, user);
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      const headers = read().flatMap((rows) => rows[0] ?? []);
+      expect(headers).not.toContain('Lead Center');
+      expect(headers).toContain('Title');
+    });
+
+    it('S-3.1: legacy path exports lead_center as the Lead Center column with its value', async () => {
+      const read = captureSheets();
+      resultsService.getResultDataForBasicReport.mockResolvedValue(
+        okReport([
+          {
+            results_id: 5,
+            result_code: 77,
+            version_id: 1,
+            phase_year: 2024,
+            result_type: 'Innovation Use',
+            title: 'Legacy T',
+            lead_center: 'CIP',
+          },
+        ]),
+      );
+
+      const { jobId } = service.enqueueExport({}, user);
+      await flushBackgroundJobs();
+      const job = await waitForTerminalJob(() =>
+        service.getJob(jobId, user.id),
+      );
+
+      expect(job?.status).toBe('completed');
+      const sheet = read().find((rows) => rows[0]?.includes('Lead Center'));
+      expect(sheet).toBeDefined();
+      expect(leadValues(sheet as unknown[][])).toEqual({ 'Legacy T': 'CIP' });
     });
   });
 

@@ -13,7 +13,7 @@
 | Depth | Lite |
 | Approval Mode | gated |
 | Proposal | none: specified directly from the `/akili-propose` triage done in this session (2026-12-03) |
-| Status | draft |
+| Status | done (archived 2026-12-04) |
 
 ## Executive Summary
 

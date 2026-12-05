@@ -23,6 +23,8 @@ import { SmartNavigationService } from '../../../../shared/services/smart-naviga
 import { ReportingProgramBandComponent } from '../dashboard-lab/components/reporting-program-band/reporting-program-band.component';
 import { WhereToReportModalComponent } from '../dashboard-lab/components/where-to-report-modal/where-to-report-modal.component';
 import { PrTableComponent } from '../../../../shared/components/pr-table';
+// @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3)
+import { defaultP25ExportColumns } from '../../../results/pages/results-outlet/pages/results-list/export/p25-export-columns';
 
 /** The band is chrome, not this tab: stubbed so the spec exercises the Results surface only. */
 @Component({ selector: 'app-reporting-program-band', standalone: true, template: '' })
@@ -246,6 +248,8 @@ describe('ProgrammeResultsComponent', () => {
   let getAllResults: jest.Mock;
   let getResultsScope: jest.Mock;
   let getClarisaGlobalUnits: jest.Mock;
+  // @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3)
+  let postFullExport: jest.Mock;
   /**
    * The two halves a real `ActivatedRoute` keeps in sync: the observable `toSignal()` reads and
    * the `snapshot` the mirror effect diffs against. `pushQueryParams` is the only way a test
@@ -285,6 +289,7 @@ describe('ProgrammeResultsComponent', () => {
     getAllResults = resultsOverride ?? jest.fn(() => of({ response: { items, meta: { total: String(items.length) } } }));
     getResultsScope = scopeOverride ?? jest.fn(() => of({ response: { programId: 'SP01', versionId: 11, buckets: scopeBuckets } }));
     getClarisaGlobalUnits = unitsOverride ?? jest.fn(() => of({ response: { units } }));
+    postFullExport = jest.fn(() => of({ response: { jobId: 'job-1' } }));
 
     const initialMap = convertToParamMap(initialQueryParams);
     routeSnapshotQueryParamMap = initialMap;
@@ -307,6 +312,8 @@ describe('ProgrammeResultsComponent', () => {
         // RAC-T-3 (R-7) — AoW display names, empty unless `setup()`'s fifth/sixth arguments say
         // otherwise.
         GET_ClarisaGlobalUnits: getClarisaGlobalUnits,
+        // PFE-T-3 — the queued full-metadata job.
+        POST_reportingFullMetadataExportJob: (body: Record<string, unknown>) => postFullExport(body),
         currentResultId: null as number | null
       },
       // P2-3508 — "Update result" delegates eligibility to ApiService instead of re-deriving it, so
@@ -419,7 +426,9 @@ describe('ProgrammeResultsComponent', () => {
   it('renders the design literals of the toolbar and the counts row', () => {
     expect(text()).toContain('Filter');
     expect(text()).toContain('Columns');
-    expect(text()).toContain('Export CSV');
+    // PFE-T-3 (PFE-R-1): the one-click "Export CSV" button became an Export menu.
+    expect(text()).toContain('Export');
+    expect(text()).not.toContain('Export CSV');
     expect(text()).toContain('3 results');
     const search = fixture.debugElement.query(By.css('input[type="text"]')).nativeElement as HTMLInputElement;
     expect(search.placeholder).toBe('Search results or indicators…');
@@ -2545,6 +2554,320 @@ describe('ProgrammeResultsComponent', () => {
       const tblInstance = table();
       expect(tblInstance.paginator).toBe(true);
       expect(tblInstance.rowsPerPageOptions).toEqual([10, 50, 100]);
+    });
+  });
+
+  // ── Export menu + Full metadata (Excel) ───────────────────────────────────────────────────
+  // @akili-spec changes/complete-metadata-export/program-full-export (PFE-T-3)
+  describe('Export menu and Full metadata (Excel) (PFE-T-3)', () => {
+    const base = {
+      status_id: '1',
+      status_name: 'Editing',
+      create_first_name: 'Ada',
+      create_last_name: 'Lovelace',
+      created_date: '2025-02-10T00:00:00.000Z',
+      lead_center: 'CIAT',
+      version_id: '11',
+      phase_name: 'Reporting 2025',
+      phase_year: 2025,
+      acronym: 'P25',
+      submitter: 'SP01'
+    };
+    /**
+     * Five P25 rows; the page filters (AoW AOW01 + replication "new") leave THREE visible
+     * (101, 102 W3, 103). 104 is hidden by the AoW filter, 105 by the replication filter, so a
+     * request built from `data.rows()` would carry five ids instead of three.
+     */
+    const P25_ITEMS: Record<string, unknown>[] = [
+      { ...base, id: 101, result_code: '8101', title: 'Visible W1/W2 innovation', result_type: 'Innovation development', result_type_id: 7, source_name: 'W1/W2', is_replicated: 0 },
+      { ...base, id: 102, result_code: '8102', title: 'Visible W3 policy', result_type: 'Policy change', result_type_id: 1, source_name: 'W3/Bilaterals', is_replicated: 0 },
+      { ...base, id: 103, result_code: '8103', title: 'Visible W1/W2 capacity', result_type: 'Capacity change', result_type_id: 3, source_name: 'W1/W2', is_replicated: 0 },
+      { ...base, id: 104, result_code: '8104', title: 'Hidden by AoW', result_type: 'Innovation development', result_type_id: 7, source_name: 'W1/W2', is_replicated: 0 },
+      { ...base, id: 105, result_code: '8105', title: 'Hidden by replication', result_type: 'Innovation development', result_type_id: 7, source_name: 'W1/W2', is_replicated: 1 }
+    ];
+    const P25_BUCKETS: Array<{ result_id: number; key: string; kind: 'aow'; codes: string[] }> = [
+      { result_id: 101, key: 'AOW01', kind: 'aow', codes: ['AOW01'] },
+      { result_id: 102, key: 'AOW01', kind: 'aow', codes: ['AOW01'] },
+      { result_id: 103, key: 'AOW01', kind: 'aow', codes: ['AOW01'] },
+      { result_id: 104, key: 'AOW02', kind: 'aow', codes: ['AOW02'] },
+      { result_id: 105, key: 'AOW01', kind: 'aow', codes: ['AOW01'] }
+    ];
+    const MIXED_ITEMS: Record<string, unknown>[] = [
+      { ...base, id: 201, result_code: '8201', title: 'P25 result', result_type: 'Innovation development', result_type_id: 7, source_name: 'W1/W2' },
+      {
+        ...base,
+        id: 202,
+        result_code: '8202',
+        title: 'P24 result',
+        result_type: 'Innovation development',
+        result_type_id: 7,
+        source_name: 'W1/W2',
+        version_id: '12',
+        phase_name: 'Reporting 2024',
+        phase_year: 2024,
+        acronym: 'P24'
+      }
+    ];
+    const Y2024_ITEMS: Record<string, unknown>[] = MIXED_ITEMS.map((item, index) => ({
+      ...item,
+      id: 300 + index,
+      result_code: `83${index}`,
+      version_id: '12',
+      phase_name: 'Reporting 2024',
+      phase_year: 2024,
+      acronym: 'P24'
+    }));
+
+    const MIXED_REASON = "Filter by phase: P25 and earlier phases can't be exported together";
+
+    /** The element must exist — an assertion, so a missing control reads as a failed expectation. */
+    const byTestId = (id: string): HTMLElement => {
+      const el = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    };
+    const trigger = () => byTestId('pgr-export-button') as HTMLButtonElement;
+    const openMenu = () => {
+      if (!(fixture.nativeElement as HTMLElement).querySelector('[role="menu"]')) {
+        trigger().click();
+        fixture.detectChanges();
+      }
+    };
+    const csvItem = () => {
+      openMenu();
+      return byTestId('pgr-export-csv') as HTMLButtonElement;
+    };
+    const fullItem = () => {
+      openMenu();
+      return byTestId('pgr-export-full-metadata') as HTMLButtonElement;
+    };
+    const showAllPhases = () => {
+      filterService().selectedPhases.set(component.data.phaseOptions().map(option => option));
+      fixture.detectChanges();
+    };
+
+    it('sends exactly the ids of the filtered rows, W3 included, and none of the hidden ones (S-2.1, S-2.2)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      expect(component.data.rows().length).toBe(5);
+      filterService().selectedSections.set(['AOW01']);
+      filterService().selectedReplication.set(['new']);
+      fixture.detectChanges();
+      expect(component.filteredRows().map(row => row.id)).toEqual([101, 102, 103]);
+
+      fullItem().click();
+      fixture.detectChanges();
+
+      expect(postFullExport).toHaveBeenCalledTimes(1);
+      const body = postFullExport.mock.calls[0][0] as { resultIds: number[] };
+      expect([...body.resultIds].sort()).toEqual([101, 102, 103]);
+    });
+
+    it('sends the full P25 column set when every filtered row is P25 (S-2.1)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      filterService().selectedSections.set(['AOW01']);
+      filterService().selectedReplication.set(['new']);
+      fixture.detectChanges();
+
+      fullItem().click();
+
+      const body = postFullExport.mock.calls[0][0] as { selectedColumns?: string[] };
+      expect(body.selectedColumns).toEqual(defaultP25ExportColumns([7, 1, 3]));
+    });
+
+    it('omits selectedColumns when the rows are all from an earlier phase (S-3.1 legacy path)', () => {
+      setup(Y2024_ITEMS);
+      expect(component.filteredRows().map(row => row.phaseYear)).toEqual([2024, 2024]);
+
+      fullItem().click();
+
+      expect(postFullExport).toHaveBeenCalledTimes(1);
+      const body = postFullExport.mock.calls[0][0] as Record<string, unknown>;
+      expect(Object.keys(body)).toContain('resultIds');
+      expect(Object.keys(body)).not.toContain('selectedColumns');
+    });
+
+    it('disables Full metadata with the mixed-phase reason and keeps List (CSV) enabled (S-3.1)', () => {
+      setup(MIXED_ITEMS);
+      showAllPhases();
+      expect(component.filteredRows().map(row => row.phaseYear)).toEqual(expect.arrayContaining([2025, 2024]));
+
+      const full = fullItem();
+      expect(full.disabled).toBe(true);
+      expect(full.textContent).toContain(MIXED_REASON);
+      expect(full.parentElement?.getAttribute('title')).toBe(MIXED_REASON);
+      expect(csvItem().disabled).toBe(false);
+
+      full.click();
+      expect(postFullExport).not.toHaveBeenCalled();
+    });
+
+    it('disables Full metadata with "No results to export" when no row matches (S-3)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      filterService().selectedStatuses.set(['Submitted']);
+      fixture.detectChanges();
+      expect(component.filteredRows().length).toBe(0);
+
+      const full = fullItem();
+      expect(full.disabled).toBe(true);
+      expect(full.textContent).toContain('No results to export');
+      expect(full.parentElement?.getAttribute('title')).toBe('No results to export');
+      expect(csvItem().disabled).toBe(true);
+    });
+
+    it('disables Full metadata while rows are loading, with no reason (S-3)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      component.data.loading.set(true);
+      fixture.detectChanges();
+
+      const full = fullItem();
+      expect(full.disabled).toBe(true);
+      expect(full.textContent?.trim()).toBe('Full metadata (Excel)');
+      expect(full.parentElement?.hasAttribute('title')).toBe(false);
+    });
+
+    it('does not queue a second job on a double click, and shows a busy state until the request answers (S-2.3)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      const pending = new Subject<unknown>();
+      postFullExport.mockReturnValue(pending);
+      const toastSpy = jest.spyOn(TestBed.inject(PrToastService), 'add');
+
+      const full = fullItem();
+      full.click();
+      full.click(); // second click lands before the observable resolves (same element, no re-render)
+      fixture.detectChanges();
+
+      expect(postFullExport).toHaveBeenCalledTimes(1);
+      expect(trigger().getAttribute('aria-busy')).toBe('true');
+      expect(fullItem().disabled).toBe(true);
+      expect(fullItem().getAttribute('aria-busy')).toBe('true');
+      expect(toastSpy).not.toHaveBeenCalled();
+
+      pending.next({ response: { jobId: 'job-9' } });
+      pending.complete();
+      fixture.detectChanges();
+
+      expect(trigger().getAttribute('aria-busy')).toBe('false');
+      expect(fullItem().disabled).toBe(false);
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      expect(toastSpy.mock.calls[0][0]).toEqual(expect.objectContaining({ severity: 'success' }));
+      expect(String(toastSpy.mock.calls[0][0].detail)).toContain('email');
+    });
+
+    it('shows an error toast and makes the item usable again when the queue request fails (S-2.4)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      postFullExport.mockReturnValue(throwError(() => ({ error: { message: 'Queue is down' } })));
+      const toastSpy = jest.spyOn(TestBed.inject(PrToastService), 'add');
+
+      fullItem().click();
+      fixture.detectChanges();
+
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      expect(toastSpy.mock.calls[0][0]).toEqual(expect.objectContaining({ severity: 'error' }));
+      expect(String(toastSpy.mock.calls[0][0].detail)).toContain('Queue is down');
+      expect(trigger().getAttribute('aria-busy')).toBe('false');
+      expect(fullItem().disabled).toBe(false);
+    });
+
+    it('says only the loaded results were exported when the page is partial (S-3.2)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      component.data.isPartial.set(true);
+      component.data.totalReported.set(2500);
+      const toastSpy = jest.spyOn(TestBed.inject(PrToastService), 'add');
+
+      fullItem().click();
+      fixture.detectChanges();
+
+      const body = postFullExport.mock.calls[0][0] as { resultIds: number[] };
+      expect(body.resultIds.length).toBe(5);
+      expect(toastSpy).toHaveBeenCalledTimes(1);
+      const detail = String(toastSpy.mock.calls[0][0].detail);
+      expect(detail).toContain('Only the 5 loaded results were exported');
+      expect(detail).toContain('email');
+    });
+
+    it('does not mention a partial load when the page is complete (S-3.2)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      const toastSpy = jest.spyOn(TestBed.inject(PrToastService), 'add');
+
+      fullItem().click();
+      fixture.detectChanges();
+
+      expect(String(toastSpy.mock.calls[0][0].detail)).not.toContain('loaded results');
+    });
+
+    it('List (CSV) in the menu calls exportCsv() and never the server (S-1.1)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      const csvSpy = jest.spyOn(component, 'exportCsv').mockImplementation(() => undefined);
+
+      csvItem().click();
+      fixture.detectChanges();
+
+      expect(csvSpy).toHaveBeenCalledTimes(1);
+      expect(postFullExport).not.toHaveBeenCalled();
+      expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+    });
+
+    // ── menu semantics (S-1.2, PFE-N-3) ─────────────────────────────────────────────────────
+    it('exposes the menu role and the expanded state on the trigger (S-1.2)', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      expect(trigger().getAttribute('aria-haspopup')).toBe('menu');
+      expect(trigger().getAttribute('aria-expanded')).toBe('false');
+      expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+
+      trigger().click();
+      fixture.detectChanges();
+
+      expect(trigger().getAttribute('aria-expanded')).toBe('true');
+      const menu = fixture.nativeElement.querySelector('[role="menu"]') as HTMLElement;
+      expect(menu).not.toBeNull();
+      expect(menu.getAttribute('aria-label')).toBe('Export');
+      const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+      expect(items.map(item => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['List (CSV)', 'Full metadata (Excel)']);
+    });
+
+    it('ArrowDown opens the menu and focuses the first item; Escape closes it and returns focus to the trigger (S-1.2)', fakeAsync(() => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      trigger().focus();
+      trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      tick();
+
+      expect(trigger().getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(byTestId('pgr-export-csv'));
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+
+      expect(trigger().getAttribute('aria-expanded')).toBe('false');
+      expect(fixture.nativeElement.querySelector('[role="menu"]')).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    }));
+
+    it('arrow keys move between the enabled items, wrapping around (S-1.2)', fakeAsync(() => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      trigger().click();
+      fixture.detectChanges();
+      tick();
+      const menu = fixture.nativeElement.querySelector('[role="menu"]') as HTMLElement;
+      expect(document.activeElement).toBe(byTestId('pgr-export-csv'));
+
+      menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(byTestId('pgr-export-full-metadata'));
+      menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(byTestId('pgr-export-csv'));
+      menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(byTestId('pgr-export-full-metadata'));
+    }));
+
+    it('closes the menu on an outside click', () => {
+      setup(P25_ITEMS, {}, P25_BUCKETS);
+      openMenu();
+      expect(trigger().getAttribute('aria-expanded')).toBe('true');
+
+      document.dispatchEvent(new MouseEvent('click'));
+      fixture.detectChanges();
+
+      expect(trigger().getAttribute('aria-expanded')).toBe('false');
     });
   });
 });
