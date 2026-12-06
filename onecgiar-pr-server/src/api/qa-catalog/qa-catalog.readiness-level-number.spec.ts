@@ -48,7 +48,7 @@ describe('ITSM-1833 readiness level number through the real read plan (IRN-R-1)'
     expect(values.get(2)[NUMBER]).toBe(0);
     expect(values.get(3)[NUMBER]).toBe(2);
     expect(values.has(4)).toBe(true);
-    expect(values.get(4)[NUMBER] ?? null).toBeNull();
+    expect(values.get(4)).toHaveProperty([NUMBER], null); // null, not a missing key (array form: the key holds dots)
     expect(values.get(4)[LEVEL]).toBeNull();
     // IRN-NFR-2: one batched query for all results, no per-result query
     expect(run.calls).toHaveLength(1);
