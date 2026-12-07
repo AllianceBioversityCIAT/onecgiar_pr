@@ -3,7 +3,7 @@ import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterOutlet, RouterModule, convertToParamMap } from '@angular/router';
 import { By } from '@angular/platform-browser';
-import { BehaviorSubject, of, Subject } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { ResultsNotificationsComponent, FilterFacetKey } from './results-notifications.component';
 import { ApiService } from '../../../../../../shared/services/api/api.service';
 import { ShareRequestModalService } from '../../../result-detail/components/share-request-modal/share-request-modal.service';
@@ -16,6 +16,13 @@ import { NotificationDetailPanelService } from './services/notification-detail-p
 import { HlmPopoverImports } from '@spartan/popover';
 import { BrnPopover } from '@spartan-ng/brain/popover';
 import { NgIcon } from '@ng-icons/core';
+import { saveAs } from 'file-saver';
+import { PrToastService } from '../../../../../../shared/components/pr-toast';
+import { NOTIFICATIONS_EXPORT_COPY } from '../../../../../../internationalization/notifications-export.copy';
+
+jest.mock('file-saver', () => ({ saveAs: jest.fn() }));
+// The workbook itself is covered by notifications-export.workbook.spec.ts (real exceljs read-back).
+jest.mock('./notifications-export.workbook', () => ({ buildNotificationsWorkbook: jest.fn(async () => new Blob(['x'])) }));
 
 describe('ResultsNotificationsComponent', () => {
   let component: ResultsNotificationsComponent;
@@ -1783,6 +1790,98 @@ describe('ResultsNotificationsComponent', () => {
         expect(resultsNotificationsServiceMock.resetFilters).not.toHaveBeenCalled();
         expect(component.pendingAutoAction()).toBeNull();
       });
+    });
+  });
+  // @akili-spec notifications/notifications-excel-export (NEX-T-4, NEX-R-1)
+  describe('Export to Excel (NEX-T-4)', () => {
+    const btn = () => (fixture.nativeElement as HTMLElement).querySelector('[data-testid="notifications-export"]') as HTMLButtonElement | null;
+    let exportMock: jest.Mock;
+    let toast: PrToastService;
+    const payload = { response: { columns: ['notification_id', 'sent_date'], rows: [{ notification_id: 1, sent_date: '2026-03-01T10:00:00.000Z' }] } };
+
+    beforeEach(() => {
+      (saveAs as jest.Mock).mockClear();
+      exportMock = jest.fn().mockReturnValue(of(payload));
+      apiServiceMock.resultsSE.GET_notificationsExport = exportMock;
+      resultsNotificationsServiceMock.phaseFilter = 31;
+      resultsNotificationsServiceMock.phaseList = [
+        { id: 30, phase_name: 'Reporting 2025' },
+        { id: 31, phase_name: 'Reporting 2026' }
+      ];
+      routerMock.url = '/result/results-outlet/results-notifications';
+      toast = TestBed.inject(PrToastService);
+      jest.spyOn(toast, 'add');
+    });
+
+    it('renders the button on the list view', () => {
+      fixture.detectChanges();
+      expect(btn()).toBeTruthy();
+      expect(btn()!.textContent).toContain(NOTIFICATIONS_EXPORT_COPY.label);
+      expect(btn()!.disabled).toBe(false);
+    });
+
+    it('renders on both Received and Sent views', () => {
+      component.setActiveSource('sent');
+      fixture.detectChanges();
+      expect(btn()).toBeTruthy();
+    });
+
+    it('does NOT render on the Settings route', () => {
+      routerMock.url = '/result/results-outlet/results-notifications/settings';
+      fixture.detectChanges();
+      expect(btn()).toBeNull();
+    });
+
+    it('is disabled when no phase is selected and does not call the API', async () => {
+      resultsNotificationsServiceMock.phaseFilter = null;
+      fixture.detectChanges();
+      expect(btn()!.disabled).toBe(true);
+      await component.onExportToExcel();
+      expect(exportMock).not.toHaveBeenCalled();
+    });
+
+    it('exports the SELECTED phase and saves PRMS_Notifications_<phase>_<date>.xlsx', async () => {
+      await component.onExportToExcel();
+      expect(exportMock).toHaveBeenCalledWith(31);
+      expect(saveAs).toHaveBeenCalledTimes(1);
+      const [blob, name] = (saveAs as jest.Mock).mock.calls[0];
+      expect(blob).toBeInstanceOf(Blob);
+      expect(name).toBe(NOTIFICATIONS_EXPORT_COPY.fileName('Reporting 2026', new Date().toISOString().slice(0, 10)));
+      expect(name).toMatch(/^PRMS_Notifications_Reporting 2026_\d{4}-\d{2}-\d{2}\.xlsx$/);
+      expect(component.exporting()).toBe(false);
+    });
+
+    it('API error: toast shown, nothing saved, back to idle', async () => {
+      exportMock.mockReturnValue(throwError(() => new Error('boom')));
+      await component.onExportToExcel();
+      expect(saveAs).not.toHaveBeenCalled();
+      expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: NOTIFICATIONS_EXPORT_COPY.errorToast }));
+      expect(component.exporting()).toBe(false);
+    });
+
+    it('malformed payload: toast, nothing saved', async () => {
+      exportMock.mockReturnValue(of({ response: {} }));
+      await component.onExportToExcel();
+      expect(saveAs).not.toHaveBeenCalled();
+      expect(toast.add).toHaveBeenCalled();
+    });
+
+    it('while exporting: button disabled with aria-busy="true"', () => {
+      component.exporting.set(true);
+      fixture.detectChanges();
+      expect(btn()!.disabled).toBe(true);
+      expect(btn()!.getAttribute('aria-busy')).toBe('true');
+    });
+
+    it('a second click while exporting does not call the API again', async () => {
+      const pending = new Subject<any>();
+      exportMock.mockReturnValue(pending.asObservable());
+      const first = component.onExportToExcel();
+      await component.onExportToExcel();
+      expect(exportMock).toHaveBeenCalledTimes(1);
+      pending.next(payload);
+      pending.complete();
+      await first;
     });
   });
 });
