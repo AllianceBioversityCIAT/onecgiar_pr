@@ -12,6 +12,7 @@ import {
   Version,
 } from '@nestjs/common';
 import { ShareResultRequestService } from './share-result-request.service';
+import { NotificationsExportService } from './services/notifications-export.service';
 import { CreateTocShareResult } from './dto/create-toc-share-result.dto';
 import { TokenDto } from '../../../shared/globalInterfaces/token.dto';
 import { CreateShareResultRequestDto } from './dto/create-share-result-request.dto';
@@ -34,7 +35,44 @@ import {
 export class ShareResultRequestController {
   constructor(
     private readonly shareResultRequestService: ShareResultRequestService,
+    private readonly notificationsExportService: NotificationsExportService,
   ) {}
+
+  // @akili-spec notifications/notifications-excel-export NEX-T-3 (NEX-R-5)
+  // Declared before any `:param` GET so a path parameter can never capture `export`.
+  @Get('export')
+  @ApiOperation({
+    summary: 'Export the notifications the user can see, for one phase',
+    description:
+      'Returns the rows of the Received/Sent views for the phase as JSON ({ columns, rows }); the client builds the Excel workbook. Visibility is the same as the inbox. A missing or invalid version_id answers HTTP 400 (it never falls back to all phases).',
+  })
+  @ApiQuery({
+    name: 'version_id',
+    required: true,
+    type: Number,
+    description:
+      'Phase (version) id. Required positive integer; otherwise 400.',
+    example: 8,
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      '{ response: { columns: string[], rows: object[] }, message, status }',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Bad Request - version_id missing or not a positive integer',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized - Invalid or missing authentication token',
+  })
+  exportNotifications(
+    @UserToken() user: TokenDto,
+    @Query('version_id') versionId?: string,
+  ) {
+    return this.notificationsExportService.getExport(user, versionId);
+  }
 
   @Post('create/:resultId')
   @ApiOperation({

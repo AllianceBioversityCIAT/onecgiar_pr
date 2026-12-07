@@ -64,11 +64,12 @@ Count check: verified P-1..P-16 = 16 (P-15 and P-16 settled on PROD 2026-12-07, 
         |                                   v
         |                 ShareResultRequestController.exportNotifications
         |                                   v
-        |   ShareResultRequestService.getNotificationsExport(user, versionId)
-        |     0. version_id required → else throw BadRequestException (HTTP 400)
-        |     1. role + inits  (same calls as getReceivedResultRequest)
-        |     2. ids: admin → received builder only; else received builder ∪ sent builder;
-        |        per builder ONE find({ select id, where: [pendingOwner, pendingShared, ...done] })
+        |   NotificationsExportService.getExport(user, versionId)   (services/notifications-export.service.ts)
+        |     0. version_id required → else throw BadRequestException (HTTP 400), outside the try/catch
+        |     1-2. ids: ShareResultRequestService.getExportRequestIds(user, versionId)
+        |        role + inits (same calls as getReceivedResultRequest); admin → received builder only;
+        |        else received builder ∪ sent builder; per builder ONE find({ select id,
+        |        where: [pendingOwner, pendingShared, ...done] }); no filter added downstream
         |     3. rows: ShareResultRequestRepository.getExportRows(ids)  -- one SQL, chunks ≤ 1 000
         |     4. projects: one SQL over results_by_projects + clarisa_projects for the result ids;
         |        ClarisaCenter + institution acronyms loaded once → CenterIndex
@@ -101,7 +102,8 @@ No entity or migration change. Reads: `share_result_request`, `request_status`, 
 | Unit | Responsibility | NEX-R |
 |---|---|---|
 | `ShareResultRequestController.exportNotifications` | Read `version_id`, call service, return envelope | R-5 |
-| `ShareResultRequestService.getNotificationsExport` | Validate `version_id` (required, throws 400); role + inits; build conditions with `{ obj_result: { version_id } }`; **admin (role 1): received builder only**, `direction = all`; **others**: received builder → `received`, sent builder → `sent`, a request in both → one row `received`; per builder one ids-only `find` with the where-array `[pendingOwner, pendingShared, ...done]` (de-duplicating `pendingOwner === pendingShared`), no cursor, no `take` (P-3) | R-2, R-5 |
+| `NotificationsExportService.getExport` (new, `services/notifications-export.service.ts`) | Validate `version_id` (required, `/^[1-9]\d*$/`, throws `BadRequestException('Invalid version_id')` outside the try/catch); call `getExportRequestIds`; `getExportRows` in chunks of ≤ 1 000 ids; `getExportProjects` once; load `ClarisaCenter` + institution acronyms once (`buildCenterIndex` + code → acronym map); map with `mapNotificationExportRow`; log one line (user id, version id, row count, duration ms); return `{ columns, rows }`; errors after validation → `HandlersError.returnErrorRes` envelope | R-2, R-3, R-5 |
+| `ShareResultRequestService.getExportRequestIds` (NEX-T-2) | Visibility ids only (NEX-DD-2): role + inits; build conditions with `{ obj_result: { version_id } }`; **admin (role 1): received builder only**, `direction = all`; **others**: received builder → `received`, sent builder → `sent`, a request in both → one row `received`; per builder one ids-only `find` with the where-array `[pendingOwner, pendingShared, ...done]` (de-duplicating `pendingOwner === pendingShared`), no cursor, no `take` (P-3) | R-2, R-5 |
 | `ShareResultRequestRepository.getExportRows(ids)` | One parameterized SQL per chunk of ≤ 1 000 ids returning: id, `request_type`, status name, requested/approved dates, `is_map_to_toc`, requester, approving, owner and shared initiative ids (the first two drive the sender/receiver columns, P-15; owner, shared and `is_map_to_toc` feed only the advisory fallback in NEX-DD-4) + `official_code` + name for each, requested-by and approved-by user names, result code/title/type/status, funding source (P-8, plural), phase name/year, lead Center acronym (P-9) | R-3 |
 | Projects read | One parameterized SQL over `results_by_projects` (active) joined to `clarisa_projects` for the result ids, ordered by project id, de-duplicated by project id; returns `clarisa_projects.short_name` as the project code (P-16, verified) plus `organization_code`, `source_center_acronym`. Order stays project id; the manual export's order differs on 4 multi-project rows, accepted | R-4 |
 | Center index | `ClarisaCenter` + `ClarisaInstitution` added to the module's `forFeature` (P-5); loaded once per export → `buildCenterIndex`; code → institution acronym map | R-4 |
