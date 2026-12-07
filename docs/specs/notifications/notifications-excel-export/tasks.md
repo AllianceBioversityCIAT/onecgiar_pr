@@ -108,7 +108,7 @@
   - [x] Falsifiers (a)–(f) executed, reds quoted
   - [x] Swagger shows the endpoint with a required `version_id`
   - [x] `design.md` §4/§7 updated to the service split; sweep for `getNotificationsExport` clean
-  - [x] PR description states that `/api/bilateral/*` and the Fetcher are unaffected (AGENTS.md §6 W3 rule)
+  - [ ] PR description states that `/api/bilateral/*` and the Fetcher are unaffected (AGENTS.md §6 W3 rule) — owed at PR time
   - [x] Lint clean; no secret in logs
 
 ### NEX-T-4 — Export to Excel button, API method, workbook builder
