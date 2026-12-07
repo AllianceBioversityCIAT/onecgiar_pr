@@ -23,7 +23,23 @@
     <!-- NOTIF-T-6 (Pivot re-scope): page header row — Received/Sent segmented toggle top-right,
          mirroring the mockup's `ntSegR`/`ntSegS` pills (`NOTIF-R-8` amended). -->
     <div class="flex flex-wrap items-center justify-between gap-[12px] mb-[16px]">
-      <div class="flex-1"></div>
+      <!-- NEX-T-4 (NEX-R-1): secondary Export to Excel, replacing the empty spacer; list view only. The
+           wrapper carries the tooltip because a disabled button receives no hover. -->
+      <span class="flex-1" [prTooltip]="resultsNotificationsSE.phaseFilter ? '' : exportCopy.noPhaseTooltip" prTooltipPosition="bottom">
+        <button
+          hlmBtn
+          variant="outline"
+          type="button"
+          data-testid="notifications-export"
+          [disabled]="exporting() || !resultsNotificationsSE.phaseFilter"
+          [attr.aria-busy]="exporting()"
+          (click)="onExportToExcel()">
+          @if (exporting()) {
+            <span class="mr-[6px] inline-block size-[14px] animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span>
+          }
+          {{ exporting() ? exportCopy.exporting : exportCopy.label }}
+        </button>
+      </span>
       <div
         class="inline-flex w-fit items-center justify-center gap-[2px] rounded-[10px] bg-[var(--pr-color-accents-1)] p-[3px]"
         role="tablist"

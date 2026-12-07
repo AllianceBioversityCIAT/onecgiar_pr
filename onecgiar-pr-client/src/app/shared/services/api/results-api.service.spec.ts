@@ -4455,6 +4455,18 @@ describe('ResultsApiService', () => {
     });
   });
 
+  describe('GET_notificationsExport', () => {
+    it('GETs request/export with version_id', done => {
+      service.GET_notificationsExport(31).subscribe(r => {
+        expect(r).toEqual(mockResponse);
+        done();
+      });
+      const req = httpMock.expectOne(`${service.apiBaseUrl}request/export?version_id=31`);
+      expect(req.request.method).toBe('GET');
+      req.flush(mockResponse);
+    });
+  });
+
   describe('GET_sentRequest', () => {
     it('should call GET_sentRequest without versionId', done => {
       service.GET_sentRequest().subscribe(response => {
