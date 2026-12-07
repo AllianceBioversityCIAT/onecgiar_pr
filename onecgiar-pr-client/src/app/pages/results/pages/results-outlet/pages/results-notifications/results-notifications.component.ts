@@ -24,7 +24,7 @@ import { NOTIFICATIONS_EXPORT_COPY } from '../../../../../../internationalizatio
 import { PrToastService } from '../../../../../../shared/components/pr-toast';
 import { buildNotificationsWorkbook } from './notifications-export.workbook';
 import { provideIcons } from '@ng-icons/core';
-import { lucideChevronDown } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideFileSpreadsheet, lucideLoaderCircle } from '@ng-icons/lucide';
 // @akili-spec notifications/detail-side-panel (DSP-T-6): page-scoped coordinator for the docked
 // panel vs drawer decision (design.md §6.2). Provided below so this page gets its own instance.
 import { NotificationDetailPanelService } from './services/notification-detail-panel.service';
@@ -61,7 +61,7 @@ interface ActiveFilterChip {
   // DSP-T-6: component-scoped, not root — each `ResultsNotificationsComponent` instance (one per
   // page visit) gets its own panel coordinator (design.md §6.1 "nothing is shared with the header
   // bell").
-  providers: [provideIcons({ lucideChevronDown }), NotificationDetailPanelService]
+  providers: [provideIcons({ lucideChevronDown, lucideFileSpreadsheet, lucideLoaderCircle }), NotificationDetailPanelService]
 })
 export class ResultsNotificationsComponent implements OnInit, OnDestroy {
   // ---------------------------------------------------------------------
