@@ -60,6 +60,8 @@
 
 ### NEX-T-2 — Visible request ids for the export (inbox parity)
 
+- **Status:** [x] PASS 2026-12-07, attempt 1 (two lens Reviewers PASS; see `execution.md`)
+
 - **Type:** server
 - **Description:** Add public `ShareResultRequestService.getExportRequestIds(user, versionId)`. It uses only existing dependencies, with no constructor change. Steps: role + inits as `getReceivedResultRequest` does; conditions from the existing `buildWhereReceivedConditions` / `buildWhereSentConditions` with `{ obj_result: { version_id } }` (sent also with `requested_by = user.id`, as today). Admin (role 1): received builder only, every id tagged `all`. Others: received ids tagged `received`, sent ids tagged `sent`, and received wins on overlap. One ids-only `find` per builder with the where-array `[pendingOwner, pendingShared, ...done]`, de-duplicating `pendingOwner === pendingShared`, with no `take` and no cursor. Returns `Map<id, direction>`.
 - **Implements:** NEX-R-2 (admin scenario incl. `BUT … NOT add rows`; non-admin scenario incl. `BUT … NOT include` and `AND IT MUST NOT be limited to the first history page`; Center-only scenario; empty-phase scenario at id level)
@@ -77,9 +79,9 @@
   - **Disqualifier:** if making the builders reachable requires changing their signature or behavior, stop. That fires the `shared-state` trigger the design declared not fired. Pivot.
   - **Consumers:** `ShareResultRequestService` is pinned by 9 spec files: `share-result-request.service.spec.ts`, `share-result-request.controller.spec.ts`, `contribution-decision-notification.spec.ts`, `notification.service.spec.ts`, `result.spec.ts`, `results-toc-results.service.spec.ts`, `results-package-toc-result.service.spec.ts`, `apply-framework-result-associations.service.spec.ts`, `results-framework-reporting.service.spec.ts` (`grep -rln "ShareResultRequestService\b" --include=*.spec.ts onecgiar-pr-server/src`). The constructor is unchanged, so they stay untouched; the full share-request folder suite runs green.
 - **Definition of done:**
-  - [ ] Falsifiers (a)–(f) executed, reds quoted
-  - [ ] The existing `share-result-request.service.spec.ts` suite is still green and unchanged except for additions
-  - [ ] Lint clean
+  - [x] Falsifiers (a)–(f) executed, reds quoted
+  - [x] The existing `share-result-request.service.spec.ts` suite is still green and unchanged except for additions
+  - [x] Lint clean
 
 ### NEX-T-3 — `GET /api/results/request/export` endpoint and `NotificationsExportService`
 
