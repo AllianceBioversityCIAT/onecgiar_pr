@@ -38,9 +38,10 @@ const shapeErrors = (fields: CatalogField[]) =>
 
 describe('QAC-T-18 innovation development (Results)', () => {
   it('section keys in form order, contiguous order', () => {
+    // The service's own sort (qa-catalog.service.ts): order, then key for ties (ITSM-1833 DD-2/DD-3).
     const section = CATALOG_FIELDS.filter(
       (f) => f.section === 'innovation_development',
-    ).sort((a, b) => a.order - b.order);
+    ).sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
     expect(section.map((f) => f.key)).toEqual([
       'innovation_dev.short_title',
       'innovation_dev.characterization',
@@ -53,12 +54,22 @@ describe('QAC-T-18 innovation development (Results)', () => {
       'innovation_dev.developers',
       'innovation_dev.collaborators',
       'innovation_dev.readiness_level',
+      'innovation_dev.readiness_level_number',
       'innovation_dev.readiness_justification',
       'innovation_dev.estimates_pooled',
       'innovation_dev.estimates_non_pooled',
       'innovation_dev.estimates_partners',
     ]);
-    expect(section.map((f) => f.order)).toEqual(section.map((_, i) => i + 1));
+    // Contiguity over the FORM fields: the read-only level number (ITSM-1833) shares its level field's order, the one exemption.
+    const formFields = section.filter(
+      (f) => f.key !== 'innovation_dev.readiness_level_number',
+    );
+    expect(formFields.map((f) => f.order)).toEqual(
+      formFields.map((_, i) => i + 1),
+    );
+    expect(get('innovation_dev.readiness_level_number').order).toBe(
+      get('innovation_dev.readiness_level').order,
+    );
     for (const f of section)
       expect(f.result_types).toEqual(['innovation_development']);
   });

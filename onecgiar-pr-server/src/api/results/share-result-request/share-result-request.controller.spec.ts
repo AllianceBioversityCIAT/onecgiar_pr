@@ -12,6 +12,7 @@ import {
   ROUTE_ARGS_METADATA,
 } from '@nestjs/common/constants';
 import { TokenDto } from '../../../shared/globalInterfaces/token.dto';
+import { NotificationsExportService } from './services/notifications-export.service';
 
 // @akili-spec notifications/inbox-paginated-load (PAGE-T-2)
 // `findReceived`/`findSent` forward the 3 optional query params (`version_id`, `scope`,
@@ -37,6 +38,8 @@ describe('ShareResultRequestController', () => {
     markAllSeen: jest.fn(),
   };
 
+  const mockNotificationsExportService = { getExport: jest.fn() };
+
   const user = { id: 10 } as TokenDto;
 
   beforeEach(async () => {
@@ -49,12 +52,80 @@ describe('ShareResultRequestController', () => {
           provide: ShareResultRequestService,
           useValue: mockShareResultRequestService,
         },
+        // NEX-T-3
+        {
+          provide: NotificationsExportService,
+          useValue: mockNotificationsExportService,
+        },
       ],
     }).compile();
 
     controller = module.get<ShareResultRequestController>(
       ShareResultRequestController,
     );
+  });
+
+  // @akili-spec notifications/notifications-excel-export NEX-T-3 (NEX-R-5)
+  describe('exportNotifications', () => {
+    it('is GET export, delegates version_id and returns the service envelope', async () => {
+      const envelope = {
+        response: { columns: [], rows: [] },
+        message: 'Successful response',
+        status: 200,
+      };
+      mockNotificationsExportService.getExport.mockResolvedValue(envelope);
+
+      await expect(controller.exportNotifications(user, '8')).resolves.toBe(
+        envelope,
+      );
+      expect(mockNotificationsExportService.getExport).toHaveBeenCalledWith(
+        user,
+        '8',
+      );
+      expect(
+        Reflect.getMetadata(
+          PATH_METADATA,
+          ShareResultRequestController.prototype.exportNotifications,
+        ),
+      ).toBe('export');
+      expect(
+        Reflect.getMetadata(
+          METHOD_METADATA,
+          ShareResultRequestController.prototype.exportNotifications,
+        ),
+      ).toBe(RequestMethod.GET);
+    });
+
+    it('propagates the 400 thrown by the service (no catch in the controller)', async () => {
+      mockNotificationsExportService.getExport.mockRejectedValue(
+        new BadRequestException('Invalid version_id'),
+      );
+      await expect(
+        controller.exportNotifications(user, undefined),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('documents version_id as a required query param in Swagger', () => {
+      const params = Reflect.getMetadata(
+        'swagger/apiParameters',
+        ShareResultRequestController.prototype.exportNotifications,
+      );
+      expect(params).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'version_id',
+            in: 'query',
+            required: true,
+          }),
+        ]),
+      );
+      expect(
+        Reflect.getMetadata(
+          'swagger/apiOperation',
+          ShareResultRequestController.prototype.exportNotifications,
+        ),
+      ).toBeDefined();
+    });
   });
 
   describe('findReceived', () => {

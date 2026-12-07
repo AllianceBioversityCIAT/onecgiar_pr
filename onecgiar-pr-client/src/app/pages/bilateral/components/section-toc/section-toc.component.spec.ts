@@ -1397,6 +1397,64 @@ describe('SectionTocComponent default linkage integration (BIL-TOC-T-7)', () => 
     expect(autoSave.updateFieldsBatch).not.toHaveBeenCalled();
   });
 
+  // @akili-spec changes/bilateral-toc-default-linkage (BIL-TDL-R-1)
+  const emptyChoicesState = {
+    planned_result: null,
+    toc_level_id: null,
+    toc_result_id: null,
+    indicator_id: null,
+    contributing_indicator: null,
+    toc_progressive_narrative: null,
+    toc_linkage_mode: null,
+    project_default: mockProjectDefault,
+  };
+
+  it('9a. editable, default with nodes, no choices -> defaults to project_default, saves once, user can switch to custom', async () => {
+    autoSave.loadTocState.mockResolvedValue({ ...emptyChoicesState });
+
+    await (component as any).loadTocState();
+
+    expect(component.linkageMode()).toBe('project_default');
+    expect(component.showDetailForm()).toBe(false);
+    expect(autoSave.saveTocMapping).toHaveBeenCalledTimes(1);
+    expect(autoSave.saveTocMapping).toHaveBeenCalledWith({
+      toc_linkage_mode: 'project_default',
+      planned_result: true,
+    });
+
+    component.onModeChange('custom');
+    expect(component.linkageMode()).toBe('custom');
+  });
+
+  it('9b. read-only, default with nodes, no choices -> stays null and saves nothing', async () => {
+    fixture.componentRef.setInput('readOnly', true);
+    autoSave.loadTocState.mockResolvedValue({ ...emptyChoicesState });
+
+    await (component as any).loadTocState();
+
+    expect(component.linkageMode()).toBeNull();
+    expect(autoSave.saveTocMapping).not.toHaveBeenCalled();
+  });
+
+  it('9c. persisted custom mode is untouched and nothing is saved', async () => {
+    autoSave.loadTocState.mockResolvedValue({ ...emptyChoicesState, toc_linkage_mode: 'custom' });
+
+    await (component as any).loadTocState();
+
+    expect(component.linkageMode()).toBe('custom');
+    expect(autoSave.saveTocMapping).not.toHaveBeenCalled();
+  });
+
+  it('9d. persisted unplanned (planned_result false) keeps mode null and saves nothing', async () => {
+    autoSave.loadTocState.mockResolvedValue({ ...emptyChoicesState, planned_result: false });
+
+    await (component as any).loadTocState();
+
+    expect(component.linkageMode()).toBeNull();
+    expect(component.isPlanned()).toBe(false);
+    expect(autoSave.saveTocMapping).not.toHaveBeenCalled();
+  });
+
   it('10. Typology filter hides incompatible indicators in custom branch', () => {
     component.projectDefault.set(mockProjectDefault);
     component.linkageMode.set('custom');

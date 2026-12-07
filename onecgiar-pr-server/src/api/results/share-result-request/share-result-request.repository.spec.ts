@@ -665,3 +665,151 @@ describe('ShareResultRequestRepository.getPortfolioContributionRequestFacts (CRP
     );
   });
 });
+
+// @akili-spec notifications/notifications-excel-export NEX-T-1
+describe('ShareResultRequestRepository export reads (NEX-T-1)', () => {
+  let repository: ShareResultRequestRepository;
+  const mockQuery = jest.fn();
+  const handledError = new Error('handled');
+  const returnErrorRepository = jest.fn(() => {
+    throw handledError;
+  });
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ShareResultRequestRepository,
+        { provide: DataSource, useValue: { createEntityManager: jest.fn() } },
+        { provide: HandlersError, useValue: { returnErrorRepository } },
+      ],
+    }).compile();
+    repository = module.get(ShareResultRequestRepository);
+    repository.query = mockQuery;
+  });
+
+  const ids = (n: number, from = 1) =>
+    Array.from({ length: n }, (_, i) => from + i);
+
+  describe('getExportRows', () => {
+    it('runs no query for an empty id list', async () => {
+      await expect(repository.getExportRows([])).resolves.toEqual([]);
+      expect(mockQuery).not.toHaveBeenCalled();
+    });
+
+    it('binds the ids as parameters (never interpolated) and returns the rows as read', async () => {
+      const rows = [{ notification_id: 7 }];
+      mockQuery.mockResolvedValueOnce(rows);
+
+      const result = await repository.getExportRows([7, 9]);
+
+      expect(result).toEqual(rows);
+      expect(mockQuery).toHaveBeenCalledTimes(1);
+      const [sql, params] = mockQuery.mock.calls[0];
+      expect(sql).toMatch(/sr\.share_result_request_id\s+IN\s*\(\?\)/);
+      expect(sql).not.toMatch(/IN\s*\(\s*7/);
+      // one array for the lead-Center subselect, one for the main WHERE
+      expect(params).toEqual([
+        [7, 9],
+        [7, 9],
+      ]);
+    });
+
+    it('picks ONE lead Center per result: leading first, then lowest results_center id (N-2)', async () => {
+      mockQuery.mockResolvedValueOnce([]);
+      await repository.getExportRows([1]);
+      const [sql] = mockQuery.mock.calls[0];
+      // Structural lock: the query runs against a mock, so the single pick is asserted on the SQL text.
+      expect(sql).toMatch(
+        /ROW_NUMBER\(\)\s+OVER\s*\(\s*PARTITION BY rc\.result_id\s+ORDER BY \(rc\.is_leading_result = 1\) DESC,\s*rc\.id ASC\s*\)/,
+      );
+      expect(sql).toMatch(/WHERE l\.rn = 1/);
+      expect(sql).toMatch(/LEFT JOIN lead_center lc ON lc\.result_id = r\.id/);
+    });
+
+    it('adds no status or type filter on top of the ids (parity with the visibility ids)', async () => {
+      mockQuery.mockResolvedValueOnce([]);
+      await repository.getExportRows([1]);
+      const [sql] = mockQuery.mock.calls[0];
+      const where = sql.slice(sql.lastIndexOf('WHERE sr.is_active'));
+      expect(where).toMatch(/sr\.is_active\s*=\s*1/);
+      expect(where).not.toMatch(/request_type/);
+      expect(where).not.toMatch(/request_status_id/);
+      expect(where).not.toMatch(/version_id/);
+    });
+
+    it('reads the four initiative sides raw, with the load-bearing column spellings, and the plural funding source', async () => {
+      mockQuery.mockResolvedValueOnce([]);
+      await repository.getExportRows([1]);
+      const [sql] = mockQuery.mock.calls[0];
+      expect(sql).toContain('sr.requester_initiative_id');
+      expect(sql).toContain('sr.approving_inititiative_id');
+      expect(sql).toContain('sr.owner_initiative_id');
+      expect(sql).toContain('sr.shared_inititiative_id');
+      expect(sql).toContain("'W1/W2', 'W3/Bilaterals'");
+      expect(sql).not.toMatch(/W3\/Bilateral'/);
+    });
+
+    it('splits 2 500 ids into chunks of at most 1 000 and concatenates the rows', async () => {
+      mockQuery
+        .mockResolvedValueOnce([{ notification_id: 1 }])
+        .mockResolvedValueOnce([{ notification_id: 1001 }])
+        .mockResolvedValueOnce([{ notification_id: 2001 }]);
+
+      const result = await repository.getExportRows(ids(2500));
+
+      expect(mockQuery).toHaveBeenCalledTimes(3);
+      expect(mockQuery.mock.calls.map(([, p]) => p[0].length)).toEqual([
+        1000, 1000, 500,
+      ]);
+      expect(result.map((r) => r.notification_id)).toEqual([1, 1001, 2001]);
+    });
+
+    it('rethrows the handled error when the query fails', async () => {
+      mockQuery.mockRejectedValueOnce(new Error('db down'));
+      await expect(repository.getExportRows([1])).rejects.toBe(handledError);
+    });
+  });
+
+  describe('getExportProjects', () => {
+    it('runs no query for an empty result id list', async () => {
+      await expect(repository.getExportProjects([])).resolves.toEqual([]);
+      expect(mockQuery).not.toHaveBeenCalled();
+    });
+
+    it('reads short_name (never external_code), only active links, de-duplicated and ordered by project id', async () => {
+      const rows = [{ result_id: 1, project_id: 5, short_name: 'A' }];
+      mockQuery.mockResolvedValueOnce(rows);
+
+      const result = await repository.getExportProjects([1, 2]);
+
+      expect(result).toEqual(rows);
+      const [sql, params] = mockQuery.mock.calls[0];
+      expect(sql).toMatch(/MAX\(cp\.short_name\)\s+AS\s+short_name/);
+      expect(sql).not.toMatch(/external_code|external_project_id/);
+      expect(sql).toMatch(/cp\.organization_code/);
+      expect(sql).toMatch(/cp\.source_center_acronym/);
+      expect(sql).toMatch(/rbp\.is_active\s*=\s*1/);
+      expect(sql).toMatch(/rbp\.result_id\s+IN\s*\(\?\)/);
+      expect(sql).toMatch(/GROUP BY rbp\.result_id,\s*rbp\.project_id/);
+      expect(sql).toMatch(/ORDER BY rbp\.result_id,\s*rbp\.project_id/);
+      expect(params).toEqual([[1, 2]]);
+    });
+
+    it('chunks result ids at 1 000', async () => {
+      mockQuery.mockResolvedValue([]);
+      await repository.getExportProjects(ids(1001));
+      expect(mockQuery).toHaveBeenCalledTimes(2);
+      expect(mockQuery.mock.calls.map(([, p]) => p[0].length)).toEqual([
+        1000, 1,
+      ]);
+    });
+
+    it('rethrows the handled error when the query fails', async () => {
+      mockQuery.mockRejectedValueOnce(new Error('db down'));
+      await expect(repository.getExportProjects([1])).rejects.toBe(
+        handledError,
+      );
+    });
+  });
+});

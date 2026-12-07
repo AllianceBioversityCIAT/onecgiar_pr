@@ -1,6 +1,6 @@
 # bilateral-results-list
 
-**Verified:** 2026-12-02 · branch qa-development-2026-ss · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
+**Verified:** 2026-12-07 · branch qa-development-2026-ss · Export menu keyboard handling moved to `shared/utils/menu-keyboard.util.ts` (SonarCloud duplication on release PR #819; behavior unchanged) · prior: 2026-12-02 · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
 
 ## What it is
 The W3/Bilateral results table a Centre user lands on at `/bilateral/:centerAcronym`. One row per
@@ -155,6 +155,7 @@ Program`.
 
 ## Export menu and MDS export (`bilateral/center-mds-export`, `CME-T-3`/`CME-T-4`)
 The Export button is a `role="menu"` (`exportMenuOpen`, closed by the page's document click/Escape listeners; Escape and item picks return focus to the button, arrows/Home/End move between items).
+Arrow/Home/End/Tab handling and the enabled-item query come from `shared/utils/menu-keyboard.util.ts`, shared with `programme-results` (its Export menu copied this one).
 - **List (CSV)** → `exportCsv()`, unchanged (no endpoint). Visible to everyone.
 - **MDS (Excel)** → `exportMds()`. Hidden when `!canManageW3()`; disabled with a reason when the flat `filteredResults()` is 0 or above 5,000 (**rows, not `totalCount()` groups**); busy while `mdsExporting()`. Sends `POST_bilateralCenterMdsExport({ centerId, versionIds: selectedPhaseIds(), scope?: fetchScope(), resultIds })` (`results/bilateral-center-results/mds-export`, `res.response = { rows, excludedCount }`), awaits `buildMdsWorkbook(rows, MDS_FIELD_CATALOG)` and `saveAs`es `bilateral-mds-<ACRONYM>-<PHASE|multi-phase>-<YYYY-MM-DD>.xlsx` (plain `phase_name`, not the list's portfolio-concatenated one). Error toast on failure; info toast when `excludedCount > 0`.
 - `mds-export/` holds the pure workbook side: `mds-field-catalog.ts` (the MDS field list, a client spec pins its keys), `mds-workbook.ts` (async, lazy-loads exceljs), `mds-export.types.ts`.

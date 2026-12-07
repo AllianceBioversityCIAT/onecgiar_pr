@@ -358,6 +358,27 @@ export const INNOVATION_DEVELOPMENT_FIELDS: CatalogField[] = [
     },
   },
   {
+    // ITSM-1833 / IRN-R-1: the level NUMBER (0-9) of the CLARISA row the field above points at. The stored value is the row id,
+    // which is not the number (PROD: id 18 holds level 7), so a rule on the level compares THIS entry. Read-only, no form label,
+    // same convention as `innovation_use.use_level.innovation_use_level_number` (P2-3939).
+    // Same `order` as the level field: the catalog sorts ties by key, so it follows the level field without renumbering.
+    key: 'innovation_dev.readiness_level_number',
+    label: 'Level number (read-only)',
+    type: 'number',
+    section: SECTION,
+    order: 11,
+    result_types: TYPES,
+    required: false,
+    required_confirmed: false,
+    ...FROM_2026,
+    storage: {
+      kind: 'lookup',
+      source: 'prms.clarisa_innovation_readiness_level',
+      keys: [{ from: 'innovation_dev.readiness_level', to: 'id' }],
+      value_column: 'level',
+    },
+  },
+  {
     key: 'innovation_dev.readiness_justification',
     label:
       'Please provide a brief explanation that explains how the provided evidence (inputted in the Evidence section) justifies the chosen innovation readiness level',

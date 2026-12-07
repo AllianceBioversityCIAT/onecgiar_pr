@@ -1,4 +1,6 @@
 import { Component, DestroyRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { saveAs } from 'file-saver';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { skip } from 'rxjs';
 import { ApiService } from '../../../../../../shared/services/api/api.service';
@@ -18,8 +20,11 @@ import { FilterNotificationByResultTypePipe } from './pipes/filter-notification-
 import { resolveNotificationType } from '../../../../../../shared/constants/notification-type.constants';
 import { GroupNotificationsByRecencyPipe, TGroupedNotificationsByRecency } from './pipes/group-notifications-by-recency.pipe';
 import { CONTRIBUTION_REQUEST_DRAWER_COPY } from '../../../../../../internationalization/contribution-request-drawer.copy';
+import { NOTIFICATIONS_EXPORT_COPY } from '../../../../../../internationalization/notifications-export.copy';
+import { PrToastService } from '../../../../../../shared/components/pr-toast';
+import { buildNotificationsWorkbook } from './notifications-export.workbook';
 import { provideIcons } from '@ng-icons/core';
-import { lucideChevronDown } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideFileSpreadsheet, lucideLoaderCircle } from '@ng-icons/lucide';
 // @akili-spec notifications/detail-side-panel (DSP-T-6): page-scoped coordinator for the docked
 // panel vs drawer decision (design.md §6.2). Provided below so this page gets its own instance.
 import { NotificationDetailPanelService } from './services/notification-detail-panel.service';
@@ -56,7 +61,7 @@ interface ActiveFilterChip {
   // DSP-T-6: component-scoped, not root — each `ResultsNotificationsComponent` instance (one per
   // page visit) gets its own panel coordinator (design.md §6.1 "nothing is shared with the header
   // bell").
-  providers: [provideIcons({ lucideChevronDown }), NotificationDetailPanelService]
+  providers: [provideIcons({ lucideChevronDown, lucideFileSpreadsheet, lucideLoaderCircle }), NotificationDetailPanelService]
 })
 export class ResultsNotificationsComponent implements OnInit, OnDestroy {
   // ---------------------------------------------------------------------
@@ -137,6 +142,36 @@ export class ResultsNotificationsComponent implements OnInit, OnDestroy {
   private readonly filterByResultTypePipe = new FilterNotificationByResultTypePipe();
   private readonly groupByRecencyPipe = new GroupNotificationsByRecencyPipe();
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toastSE = inject(PrToastService);
+
+  /** @akili-spec notifications/notifications-excel-export (NEX-T-4, NEX-R-1) */
+  readonly exportCopy = NOTIFICATIONS_EXPORT_COPY;
+  readonly exporting = signal(false);
+
+  /**
+   * NEX-R-1: exports the SELECTED phase (both directions) to `PRMS_Notifications_<phase>_<date>.xlsx`.
+   * Any failure shows the toast and downloads nothing (no `saveAs` outside the success path).
+   */
+  async onExportToExcel(): Promise<void> {
+    const phaseId = this.resultsNotificationsSE.phaseFilter;
+    if (!phaseId || this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      const res = await firstValueFrom(this.api.resultsSE.GET_notificationsExport(phaseId));
+      const columns: string[] = res?.response?.columns;
+      const rows = res?.response?.rows;
+      if (!Array.isArray(columns) || !Array.isArray(rows)) throw new Error('Invalid export payload');
+      const blob = await buildNotificationsWorkbook(columns, rows);
+      const phases = this.resultsNotificationsSE.phaseList ?? [];
+      const phase = phases.find((p: any) => p.id == phaseId);
+      const phaseName = String(phase?.phase_name ?? phaseId).trim();
+      saveAs(blob, NOTIFICATIONS_EXPORT_COPY.fileName(phaseName, new Date().toISOString().slice(0, 10)));
+    } catch {
+      this.toastSE.add({ key: 'globalUserNotification', severity: 'error', summary: NOTIFICATIONS_EXPORT_COPY.errorToast });
+    } finally {
+      this.exporting.set(false);
+    }
+  }
 
   constructor(
     public api: ApiService,

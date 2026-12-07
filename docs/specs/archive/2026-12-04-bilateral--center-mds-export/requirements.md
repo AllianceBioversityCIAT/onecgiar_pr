@@ -10,7 +10,7 @@
 | Spec code | CME |
 | Ticket | ITSM-1317 (Nicoleta Trifa, CIP) |
 | Owner | Santiago Sanchez |
-| Status | in-review |
+| Status | done (archived 2026-12-04) |
 | Type | Change |
 | Deliverable | software |
 | AI Agent | no |

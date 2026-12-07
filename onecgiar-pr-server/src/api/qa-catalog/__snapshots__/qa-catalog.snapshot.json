@@ -1,8 +1,8 @@
 {
   "years": {
     "2026": {
-      "revision": 39,
-      "content_hash": "c9a46ff18f3a95557282a7fefe392a7cfb6496cfeb4ead10e37b0cacaaba0b33"
+      "revision": 40,
+      "content_hash": "9e1ead9d0337de4d3bb9ea53d9fb93669da7376582d6fc92d98e2794a867796d"
     }
   },
   "keys": [
@@ -72,6 +72,7 @@
     "field:innovation_dev.number_of_varieties",
     "field:innovation_dev.readiness_justification",
     "field:innovation_dev.readiness_level",
+    "field:innovation_dev.readiness_level_number",
     "field:innovation_dev.risk_stage",
     "field:innovation_dev.short_title",
     "field:innovation_use.current_use.actors",

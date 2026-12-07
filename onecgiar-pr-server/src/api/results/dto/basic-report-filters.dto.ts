@@ -181,6 +181,18 @@ export class BasicReportFiltersDto {
   @IsArray()
   @IsString({ each: true })
   selectedColumns?: string[];
+
+  // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4)
+  @ApiPropertyOptional({
+    description:
+      'Restrict rows to these result ids (result.id), AND-combined with every other filter. Integers >= 1, at most 5000 entries; absent or empty means no restriction. Validated in the service normalizer (there is no global ValidationPipe on these routes).',
+    type: [Number],
+    maxItems: 5000,
+    example: [101, 102],
+  })
+  @IsOptional()
+  @IsArray()
+  resultIds?: number[];
 }
 
 /** Normalized filters for the repository (IDs and values only). */
@@ -196,6 +208,8 @@ export interface BasicReportFiltersNormalized {
   portfolioIds?: number[];
   sourceValues?: string[];
   leadCenterCodes?: string[];
+  /** result.id list; bound as query parameters (PFE-N-2). Absent when empty. */
+  resultIds?: number[];
   /** Set from JWT when filterCreatedByMe / filterSubmittedByMe are used */
   myActivityUserId?: number;
   filterMyCreated?: boolean;

@@ -12,7 +12,7 @@
 | Type / Deliverable / Depth | Change / software / Standard |
 | Approval Mode | gated |
 | Owner | Santiago Sanchez |
-| Status | approved (owner, 2026-11-30, after Judgment Day APPROVED) |
+| Status | done (archived 2026-12-04); approved by the owner 2026-11-30 after Judgment Day APPROVED |
 | Verified at | `0a7eeeb69` (branch `qa-development-2026-ss`) |
 | Skills | `angular-developer`, `tailwind-design-system`, `impeccable-bridge` (UI tasks), `tdd` (aggregate + filters) |
 

@@ -8,6 +8,7 @@ import { EmailNotificationManagementService } from '../../../shared/microservice
 import { EmailTemplate } from '../../../shared/microservices/email-notification-management/enum/email-notification.enum';
 import { ResultsService } from '../results.service';
 import { BasicReportFiltersDto } from '../dto/basic-report-filters.dto';
+import { validateBasicReportResultIds } from '../dto/basic-report-result-ids.util';
 import { TokenDto } from '../../../shared/globalInterfaces/token.dto';
 import { ConfigMessageDto } from '../../../shared/microservices/email-notification-management/dto/send-email.dto';
 import { ReportingMetadataExportQueuePublisherService } from '../../../shared/microservices/reporting-metadata-export-queue/reporting-metadata-export-queue-publisher.service';
@@ -153,6 +154,8 @@ function pickColumns(
 
 /** Display labels for P25 tabular export headers (keys stay as DB column slugs in data). */
 const P25_EXCEL_COLUMN_HEADER_LABELS: Record<string, string> = {
+  // @akili-spec changes/complete-metadata-export/lead-center
+  lead_center: 'Lead Center',
   s7_pc_policy_type_id: 'Policy change — type ID',
   s7_pc_policy_type_name: 'Policy change — type',
   s7_pc_policy_amount: 'Policy change — amount',
@@ -323,6 +326,10 @@ export class ReportingFullMetadataExportService {
   ): {
     jobId: string;
   } {
+    // @akili-spec changes/complete-metadata-export/program-full-export (PFE-R-4 / PFE-S-4.2)
+    // Same rule as the normalizer: a bad resultIds list is a 400 here, not a failure email later.
+    validateBasicReportResultIds(filters?.resultIds);
+
     const jobId = randomUUID();
     this._jobs.set(jobId, {
       status: 'queued',
@@ -588,9 +595,24 @@ export class ReportingFullMetadataExportService {
     );
     const p25Res =
       await this._resultsService.getP25ExcelRowsByResultCodes(resultCodes);
-    const p25Rows = (p25Res?.response ?? []) as Record<string, unknown>[];
+    const viewRows = (p25Res?.response ?? []) as Record<string, unknown>[];
+    // @akili-spec changes/complete-metadata-export/lead-center
+    // Keyed by results_id (one per version), never result_code (shared by two P25 phases).
+    const leadCenterByResultsId = new Map<number, unknown>();
+    for (const basic of validRows) {
+      const id = Number(basic.results_id);
+      if (Number.isFinite(id)) leadCenterByResultsId.set(id, basic.lead_center);
+    }
+    // @akili-spec changes/complete-metadata-export/program-full-export
+    // The view is selected by result_code, which two P25 phases share: keep only the
+    // versions the basic rows (the screen's filtered set) actually hold, by results_id.
+    // Filtered BEFORE the empty check so "no requested version in the view" raises the
+    // validation message the consumer ACKs, never the requeued "no rows were produced".
+    const p25Rows = viewRows.filter((row) =>
+      leadCenterByResultsId.has(Number(row['results_id'])),
+    );
     this._logger.log(
-      `Export job ${jobId}: P25 Excel view returned ${p25Rows.length} row(s) for ${resultCodes.length} result code(s).`,
+      `Export job ${jobId}: P25 Excel view returned ${viewRows.length} row(s) for ${resultCodes.length} result code(s); ${p25Rows.length} match the requested versions.`,
     );
     if (!p25Rows.length) {
       throw new Error(
@@ -602,7 +624,10 @@ export class ReportingFullMetadataExportService {
       new Set<string>([...p25SheetColumnOrder, P25_INTERNAL_TYPE_ID_COLUMN]),
     );
     for (const row of p25Rows) {
-      const flat = pickColumns(normalizeTabularRow(row), columnsForP25Pick);
+      const normalized = normalizeTabularRow(row);
+      normalized['lead_center'] =
+        leadCenterByResultsId.get(Number(row['results_id'])) ?? '';
+      const flat = pickColumns(normalized, columnsForP25Pick);
       this._appendRowToTypeBucket(
         byType,
         tabularResultTypeKey(flat['result_type'], 'P25'),

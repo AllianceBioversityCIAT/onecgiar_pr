@@ -51,6 +51,25 @@
           {{ copy.sourceToggle.sent }}
         </button>
       </div>
+      <!-- NEX-T-4 (NEX-R-1): Export to Excel, far right of the header row, list view only. Brand
+           (primary) button as in the Programme Results export (`programme-results.component.html:348`).
+           The wrapper carries the tooltip because a disabled button receives no hover. -->
+      <span class="flex-none" [prTooltip]="resultsNotificationsSE.phaseFilter ? '' : exportCopy.noPhaseTooltip" prTooltipPosition="bottom">
+        <button
+          type="button"
+          data-testid="notifications-export"
+          class="flex h-[34px] flex-none items-center gap-[6px] rounded-[8px] border-0 bg-[var(--pr-color-primary-500)] px-[12px] text-[13px] font-semibold text-white transition-colors hover:bg-[var(--pr-color-primary-600)] disabled:cursor-not-allowed disabled:opacity-50 shadow-2xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pr-color-primary-300)] focus-visible:ring-offset-2"
+          [disabled]="exporting() || !resultsNotificationsSE.phaseFilter"
+          [attr.aria-busy]="exporting()"
+          (click)="onExportToExcel()">
+          @if (exporting()) {
+            <ng-icon name="lucideLoaderCircle" size="16px" strokeWidth="1.8" class="animate-spin text-white motion-reduce:animate-none" aria-hidden="true" />
+          } @else {
+            <ng-icon name="lucideFileSpreadsheet" size="16px" strokeWidth="1.8" class="text-white" aria-hidden="true" />
+          }
+          {{ exporting() ? exportCopy.exporting : exportCopy.label }}
+        </button>
+      </span>
     </div>
 
     <!-- `@akili-spec notifications/filter-toolbar-dropdowns` (FTD-T-2, design.md §6.3): Search

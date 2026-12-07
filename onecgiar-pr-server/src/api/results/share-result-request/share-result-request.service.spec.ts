@@ -3856,4 +3856,228 @@ describe('ShareResultRequestService', () => {
       );
     });
   });
+
+  // @akili-spec notifications/notifications-excel-export (NEX-T-2) — NEX-R-2 at id level: the
+  // visible-request-id set for the export is the inbox's own where-builders, ids only, unpaged.
+  describe('NEX-T-2 — getExportRequestIds: visible ids, inbox parity', () => {
+    const VERSION = 8;
+    const SP12 = 12;
+
+    const asArray = (v: any) =>
+      v instanceof FindOperator ? (v.value as any[]) : [v];
+    const entryMatches = (row: any, entry: any): boolean =>
+      Object.entries(entry).every(([key, expected]) => {
+        if (key === 'obj_result') {
+          const want: any = expected;
+          return (
+            want.version_id === undefined ||
+            row.obj_result?.version_id === want.version_id
+          );
+        }
+        return asArray(expected).includes(row[key]);
+      });
+    const rowMatches = (row: any, where: any) =>
+      (Array.isArray(where) ? where : [where]).some((e) =>
+        entryMatches(row, e),
+      );
+
+    const makeRow = (id: number, extra: any = {}) => ({
+      share_result_request_id: id,
+      request_status_id: 1,
+      is_active: true,
+      is_map_to_toc: false,
+      request_type: 'contribution',
+      owner_initiative_id: 7,
+      shared_inititiative_id: SP12,
+      requested_by: 99,
+      obj_result: { is_active: true, version_id: VERSION },
+      ...extra,
+    });
+
+    // 1 received pending, 2 sent pending, 3 between two other programs (requested by me),
+    // 4 other phase, 5 received resolved, 7 in BOTH tabs, 8 received via map-to-ToC.
+    const rows = () => [
+      makeRow(1),
+      makeRow(2, {
+        owner_initiative_id: SP12,
+        shared_inititiative_id: 7,
+        requested_by: user.id,
+      }),
+      makeRow(3, {
+        owner_initiative_id: 5,
+        shared_inititiative_id: 6,
+        requested_by: user.id,
+      }),
+      makeRow(4, { obj_result: { is_active: true, version_id: 9 } }),
+      makeRow(5, { request_status_id: 2 }),
+      makeRow(7, {
+        owner_initiative_id: SP12,
+        shared_inititiative_id: SP12,
+        requested_by: user.id,
+      }),
+      makeRow(8, {
+        is_map_to_toc: true,
+        owner_initiative_id: SP12,
+        shared_inititiative_id: 7,
+      }),
+    ];
+
+    /** Fake `find` that evaluates the where it is handed against `fixture`, ids only. */
+    const installFakeFind = (fixture: any[]) => {
+      mockShareResultRequestRepository.find.mockImplementation(
+        async (arg: any) =>
+          fixture
+            .filter((r) => rowMatches(r, arg.where))
+            .map((r) => ({
+              share_result_request_id: r.share_result_request_id,
+            })),
+      );
+    };
+
+    const setup = (role: number, inits: any[], fixture = rows()) => {
+      mockRoleByUserRepository.$_getMaxRoleByUser.mockResolvedValue(role);
+      mockRoleByUserRepository.find.mockResolvedValue(inits);
+      installFakeFind(fixture);
+      const receivedSpy = jest.spyOn(
+        service as any,
+        'buildWhereReceivedConditions',
+      );
+      const sentSpy = jest.spyOn(service as any, 'buildWhereSentConditions');
+      return { receivedSpy, sentSpy };
+    };
+
+    const whereList = (w: any) => (Array.isArray(w) ? w : [w]);
+    const findCalls = () => mockShareResultRequestRepository.find.mock.calls;
+
+    it('non-admin: the exact union of Received and Sent for the phase, received wins on overlap, nothing from other programs or phases', async () => {
+      setup(2, [{ initiative_id: SP12 }]);
+
+      const result = await service.getExportRequestIds(user, VERSION);
+
+      expect(result).toBeInstanceOf(Map);
+      expect(Object.fromEntries(result)).toEqual({
+        1: 'received',
+        2: 'sent',
+        5: 'received',
+        7: 'received',
+        8: 'received',
+      });
+      expect(result.has(3)).toBe(false);
+      expect(result.has(4)).toBe(false);
+    });
+
+    it('non-admin: each builder feeds one ids-only find with the exact builder objects [pendingOwner, pendingShared, ...done]', async () => {
+      const { receivedSpy, sentSpy } = setup(2, [{ initiative_id: SP12 }]);
+
+      await service.getExportRequestIds(user, VERSION);
+
+      expect(findCalls()).toHaveLength(2);
+      const rec = receivedSpy.mock.results[0].value;
+      const sent = sentSpy.mock.results[0].value;
+      const expectIdentity = (actual: any[], built: any) => {
+        const expected = [
+          built.pendingOwner,
+          built.pendingShared,
+          ...built.done,
+        ];
+        expect(actual).toHaveLength(expected.length);
+        expected.forEach((entry, i) => expect(actual[i]).toBe(entry));
+      };
+      expectIdentity(whereList(findCalls()[0][0].where), rec);
+      expectIdentity(whereList(findCalls()[1][0].where), sent);
+    });
+
+    it('non-admin: builders get the version filter, and the sent one also requested_by = me', async () => {
+      const { receivedSpy, sentSpy } = setup(2, [{ initiative_id: SP12 }]);
+
+      await service.getExportRequestIds(user, VERSION);
+
+      expect(receivedSpy).toHaveBeenCalledWith([{ initiative_id: SP12 }], 2, {
+        obj_result: { version_id: VERSION },
+      });
+      expect(sentSpy).toHaveBeenCalledWith([{ initiative_id: SP12 }], 2, {
+        requested_by: user.id,
+        obj_result: { version_id: VERSION },
+      });
+      // every where entry handed to `find` is scoped to the phase; sent ones also to me
+      for (const [arg] of findCalls()) {
+        for (const entry of whereList(arg.where)) {
+          expect(entry.obj_result.version_id).toBe(VERSION);
+        }
+      }
+      for (const entry of whereList(findCalls()[1][0].where)) {
+        expect(entry.requested_by).toBe(user.id);
+      }
+    });
+
+    it('is ids-only with no take and no cursor, so the history is not limited to a first page', async () => {
+      setup(
+        2,
+        [{ initiative_id: SP12 }],
+        Array.from({ length: 250 }, (_, i) => makeRow(1000 + i)),
+      );
+
+      const result = await service.getExportRequestIds(user, VERSION);
+
+      expect(result.size).toBe(250);
+      for (const [arg] of findCalls()) {
+        expect(Object.keys(arg).sort()).toEqual(['select', 'where']);
+        expect(arg.select).toEqual({ share_result_request_id: true });
+        expect(arg).not.toHaveProperty('take');
+        expect(arg).not.toHaveProperty('skip');
+      }
+    });
+
+    it('admin: received builder only (sent builder never called), every id tagged all, one find with the deduped where-array', async () => {
+      const { receivedSpy, sentSpy } = setup(1, []);
+
+      const result = await service.getExportRequestIds(user, VERSION);
+
+      expect(sentSpy).not.toHaveBeenCalled();
+      expect(Object.fromEntries(result)).toEqual({
+        1: 'all',
+        2: 'all',
+        3: 'all',
+        5: 'all',
+        7: 'all',
+        8: 'all',
+      });
+      expect(result.has(4)).toBe(false);
+      expect(findCalls()).toHaveLength(1);
+      const rec = receivedSpy.mock.results[0].value;
+      expect(rec.pendingOwner).toBe(rec.pendingShared);
+      const expected = [rec.pendingOwner, ...rec.done];
+      const actual = whereList(findCalls()[0][0].where);
+      expect(actual).toHaveLength(expected.length);
+      expected.forEach((entry, i) => expect(actual[i]).toBe(entry));
+    });
+
+    it('Center-only user (no initiative rows): empty map, no throw', async () => {
+      setup(2, []);
+
+      await expect(service.getExportRequestIds(user, VERSION)).resolves.toEqual(
+        new Map(),
+      );
+    });
+
+    it('empty phase: empty map for admin and for non-admin', async () => {
+      setup(1, [], []);
+      await expect(service.getExportRequestIds(user, VERSION)).resolves.toEqual(
+        new Map(),
+      );
+
+      setup(2, [{ initiative_id: SP12 }], []);
+      await expect(service.getExportRequestIds(user, VERSION)).resolves.toEqual(
+        new Map(),
+      );
+    });
+
+    it('normalizes bigint-string ids to numbers', async () => {
+      setup(2, [{ initiative_id: SP12 }], [makeRow('15' as any)]);
+
+      const result = await service.getExportRequestIds(user, VERSION);
+
+      expect([...result.keys()]).toEqual([15]);
+    });
+  });
 });
