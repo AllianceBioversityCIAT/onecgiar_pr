@@ -86,6 +86,7 @@ import { PROGRAMME_RESULTS_QUERY_PARAM_MAP } from './services/programme-results-
 import { defaultP25ExportColumns } from '../../../results/pages/results-outlet/pages/results-list/export/p25-export-columns';
 import { SmartNavigationService } from '../../../../shared/services/smart-navigation.service';
 import { isAvisaInitiative } from '../../../../shared/utils/avisa-initiative.util';
+import { enabledMenuItems, handleMenuKeydown } from '../../../../shared/utils/menu-keyboard.util';
 import { resultStatusBg, resultStatusFg } from '../../../../shared/constants/result-status-tokens';
 
 /**
@@ -1799,36 +1800,13 @@ export class ProgrammeResultsComponent implements OnDestroy {
     if (returnFocus) this.exportMenuButton()?.nativeElement.focus();
   }
 
+  /** Arrows/Home/End/Tab, shared with the bilateral list's Export menu (`menu-keyboard.util.ts`). */
   onExportMenuKeydown(event: KeyboardEvent): void {
-    const items = this.exportMenuItems();
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    switch (event.key) {
-      case 'ArrowDown':
-        event.preventDefault();
-        items[(index + 1) % items.length]?.focus();
-        break;
-      case 'ArrowUp':
-        event.preventDefault();
-        items[index <= 0 ? items.length - 1 : index - 1]?.focus();
-        break;
-      case 'Home':
-        event.preventDefault();
-        items[0]?.focus();
-        break;
-      case 'End':
-        event.preventDefault();
-        items[items.length - 1]?.focus();
-        break;
-      case 'Tab':
-        this.closeExportMenu();
-        break;
-    }
+    handleMenuKeydown(event, this.exportMenuItems(), () => this.closeExportMenu());
   }
 
   private exportMenuItems(): HTMLElement[] {
-    const root = this.exportMenu()?.nativeElement;
-    if (!root) return [];
-    return Array.from(root.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+    return enabledMenuItems(this.exportMenu()?.nativeElement);
   }
 
   /** CSV item: the unchanged `exportCsv()` (browser-side, no server call), then the menu closes (PFE-S-1.1). */
