@@ -110,6 +110,12 @@ export interface PendingReceivedIndexEntry {
   seen: boolean;
 }
 
+/**
+ * @akili-spec notifications/notifications-excel-export (NEX-R-2): which tab(s) a request is
+ * visible in for the exporting user. `all` is the app admin's single Received view.
+ */
+export type ExportRequestDirection = 'all' | 'received' | 'sent';
+
 @Injectable()
 export class ShareResultRequestService {
   private readonly _logger = new Logger(ShareResultRequestService.name);
@@ -1018,6 +1024,64 @@ export class ShareResultRequestService {
     } catch (error) {
       return this._handlersError.returnErrorRes({ error, debug: true });
     }
+  }
+
+  /**
+   * @akili-spec notifications/notifications-excel-export (NEX-R-2, NEX-DD-2; P-3)
+   * Ids of the requests the caller sees in the Received/Sent tabs for `versionId`, tagged with the
+   * tab. Visibility is reused, not re-derived: the SAME role + initiatives and the SAME
+   * `buildWhere*Conditions` as the inbox, with the phase as `extraConditions`. Ids only, one
+   * `find` per builder over `[pendingOwner, pendingShared, ...done]`, no `take` and no cursor, so
+   * the history is complete (unlike the paginated inbox). Admin (role 1): received builder only
+   * (the admin sent builder still carries `requested_by = me`), every id `all`. Others: received
+   * ids `received`, sent ids `sent`; a request in both stays `received`. Validating `versionId`
+   * and shaping rows is the caller's job.
+   */
+  async getExportRequestIds(
+    user: TokenDto,
+    versionId: number,
+  ): Promise<Map<number, ExportRequestDirection>> {
+    const role = await this._roleByUserRepository.$_getMaxRoleByUser(user.id);
+    const inits = await this.getUserInitiatives(user);
+    const isAdmin = role === 1;
+    const phase = { obj_result: { version_id: versionId } };
+
+    const directions = new Map<number, ExportRequestDirection>();
+    const receivedIds = await this.findExportRequestIds(
+      this.buildWhereReceivedConditions(inits, role, phase),
+    );
+    for (const id of receivedIds) {
+      directions.set(id, isAdmin ? 'all' : 'received');
+    }
+    if (isAdmin) return directions;
+
+    const sentIds = await this.findExportRequestIds(
+      this.buildWhereSentConditions(inits, role, {
+        requested_by: user.id,
+        ...phase,
+      }),
+    );
+    for (const id of sentIds) {
+      if (!directions.has(id)) directions.set(id, 'sent');
+    }
+    return directions;
+  }
+
+  /** One ids-only, unpaged `find` over a builder's pending + done wheres (P-3). */
+  private async findExportRequestIds(built: {
+    pendingOwner: any;
+    pendingShared: any;
+    done: any[];
+  }): Promise<number[]> {
+    const where =
+      built.pendingOwner === built.pendingShared
+        ? [built.pendingOwner, ...built.done]
+        : [built.pendingOwner, built.pendingShared, ...built.done];
+    const rows = await this._shareResultRequestRepository.find({
+      select: { share_result_request_id: true },
+      where,
+    });
+    return rows.map((row) => Number(row.share_result_request_id));
   }
 
   private async getUserInitiatives(user: TokenDto) {
