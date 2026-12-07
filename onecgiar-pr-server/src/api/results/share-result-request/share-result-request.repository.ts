@@ -16,6 +16,21 @@ import {
   ApprovalChainDto,
   ApprovalChainStepDto,
 } from './dto/approval-chain.dto';
+import {
+  NotificationExportProjectRow,
+  NotificationExportRequestRow,
+} from './utils/notification-export.mapper';
+
+/** @akili-spec notifications/notifications-excel-export NEX-T-1 — ids bound per query (design §11). */
+export const NOTIFICATION_EXPORT_ID_CHUNK_SIZE = 1000;
+
+function chunkIds(ids: number[], size: number): number[][] {
+  const chunks: number[][] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    chunks.push(ids.slice(i, i + size));
+  }
+  return chunks;
+}
 
 /**
  * @akili-spec changes/portfolio-overview-feedback-round/contribution-requests-by-pa CRP-T-1
@@ -1002,6 +1017,150 @@ export class ShareResultRequestRepository
         queryData,
         [versionId],
       );
+      return rows;
+    } catch (error) {
+      throw this._handlersError.returnErrorRepository({
+        className: ShareResultRequestRepository.name,
+        error: error,
+        debug: true,
+      });
+    }
+  }
+
+  /**
+   * @akili-spec notifications/notifications-excel-export NEX-T-1 (NEX-R-3, design §7, P-8, P-9, N-2)
+   * One row per given request id that is active and whose result is active: no status/type filter
+   * downstream of the visibility ids (inbox parity). The lead Center is ONE pick per result
+   * (`is_leading_result = 1` first, then the lowest `results_center.id`), so a result with two lead
+   * rows cannot duplicate a request row. One parameterized query per chunk of <= 1 000 ids.
+   * Sender/receiver are NOT decided here: the four initiative sides are returned raw for the mapper.
+   */
+  async getExportRows(
+    requestIds: number[],
+  ): Promise<NotificationExportRequestRow[]> {
+    if (!requestIds?.length) return [];
+    const queryData = `
+    WITH lead_center_ranked AS (
+      SELECT rc.result_id,
+             rc.center_id,
+             ROW_NUMBER() OVER (
+               PARTITION BY rc.result_id
+               ORDER BY (rc.is_leading_result = 1) DESC, rc.id ASC
+             ) AS rn
+      FROM results_center rc
+      WHERE rc.is_active = 1
+        AND (rc.is_leading_result = 1 OR rc.is_primary = 1)
+        AND rc.result_id IN (
+          SELECT sr0.result_id FROM share_result_request sr0
+          WHERE sr0.share_result_request_id IN (?)
+        )
+    ),
+    lead_center AS (
+      SELECT l.result_id, ci.acronym AS lead_center_acronym
+      FROM lead_center_ranked l
+      LEFT JOIN clarisa_center cc ON cc.code = l.center_id
+      LEFT JOIN clarisa_institutions ci ON ci.id = cc.institutionId
+      WHERE l.rn = 1
+    )
+    SELECT
+      sr.share_result_request_id AS notification_id,
+      sr.result_id AS result_id,
+      sr.request_type AS notification_type,
+      sr.request_status_id AS request_status_id,
+      rs.name AS status_name,
+      sr.requested_date AS requested_date,
+      sr.aprovaed_date AS approved_date,
+      sr.is_map_to_toc AS is_map_to_toc,
+      sr.requester_initiative_id AS requester_initiative_id,
+      ireq.official_code AS requester_code,
+      ireq.name AS requester_name,
+      sr.approving_inititiative_id AS approving_initiative_id,
+      iap.official_code AS approving_code,
+      iap.name AS approving_name,
+      sr.owner_initiative_id AS owner_initiative_id,
+      io.official_code AS owner_code,
+      io.name AS owner_name,
+      sr.shared_inititiative_id AS shared_initiative_id,
+      ish.official_code AS shared_code,
+      ish.name AS shared_name,
+      NULLIF(TRIM(CONCAT_WS(' ', ub.first_name, ub.last_name)), '') AS sent_by_user,
+      NULLIF(TRIM(CONCAT_WS(' ', ua.first_name, ua.last_name)), '') AS responded_by_user,
+      r.result_code AS result_code,
+      r.title AS result_title,
+      IF(r.source = 'Result', 'W1/W2', 'W3/Bilaterals') AS funding_source,
+      rt.name AS result_type,
+      rst.status_name AS result_status,
+      v.phase_name AS phase_name,
+      v.phase_year AS phase_year,
+      lc.lead_center_acronym AS lead_center
+    FROM share_result_request sr
+      INNER JOIN \`result\` r ON r.id = sr.result_id AND r.is_active = 1
+      LEFT JOIN request_status rs ON rs.request_status_id = sr.request_status_id
+      LEFT JOIN result_type rt ON rt.id = r.result_type_id
+      LEFT JOIN result_status rst ON rst.result_status_id = r.status_id
+      LEFT JOIN \`version\` v ON v.id = r.version_id
+      LEFT JOIN users ub ON ub.id = sr.requested_by
+      LEFT JOIN users ua ON ua.id = sr.approved_by
+      LEFT JOIN clarisa_initiatives io ON io.id = sr.owner_initiative_id
+      LEFT JOIN clarisa_initiatives ish ON ish.id = sr.shared_inititiative_id
+      LEFT JOIN clarisa_initiatives ireq ON ireq.id = sr.requester_initiative_id
+      LEFT JOIN clarisa_initiatives iap ON iap.id = sr.approving_inititiative_id
+      LEFT JOIN lead_center lc ON lc.result_id = r.id
+    WHERE sr.is_active = 1
+      AND sr.share_result_request_id IN (?)
+    ORDER BY sr.share_result_request_id;
+    `;
+    try {
+      const rows: NotificationExportRequestRow[] = [];
+      for (const chunk of chunkIds(
+        requestIds,
+        NOTIFICATION_EXPORT_ID_CHUNK_SIZE,
+      )) {
+        rows.push(...(await this.query(queryData, [chunk, chunk])));
+      }
+      return rows;
+    } catch (error) {
+      throw this._handlersError.returnErrorRepository({
+        className: ShareResultRequestRepository.name,
+        error: error,
+        debug: true,
+      });
+    }
+  }
+
+  /**
+   * @akili-spec notifications/notifications-excel-export NEX-T-1 (NEX-R-4, design §7, P-16)
+   * Active `results_by_projects` joined to `clarisa_projects` for the given result ids,
+   * de-duplicated by (result, project) and ordered by project id. The project code is
+   * `clarisa_projects.short_name` (verified on PROD, 45/45), never `external_code`.
+   * `organization_code` and `source_center_acronym` feed `resolveProjectOwnerCenter` in the mapper.
+   */
+  async getExportProjects(
+    resultIds: number[],
+  ): Promise<NotificationExportProjectRow[]> {
+    if (!resultIds?.length) return [];
+    const queryData = `
+    SELECT
+      rbp.result_id AS result_id,
+      rbp.project_id AS project_id,
+      MAX(cp.short_name) AS short_name,
+      MAX(cp.organization_code) AS organization_code,
+      MAX(cp.source_center_acronym) AS source_center_acronym
+    FROM results_by_projects rbp
+      INNER JOIN clarisa_projects cp ON cp.id = rbp.project_id
+    WHERE rbp.is_active = 1
+      AND rbp.result_id IN (?)
+    GROUP BY rbp.result_id, rbp.project_id
+    ORDER BY rbp.result_id, rbp.project_id;
+    `;
+    try {
+      const rows: NotificationExportProjectRow[] = [];
+      for (const chunk of chunkIds(
+        resultIds,
+        NOTIFICATION_EXPORT_ID_CHUNK_SIZE,
+      )) {
+        rows.push(...(await this.query(queryData, [chunk])));
+      }
       return rows;
     } catch (error) {
       throw this._handlersError.returnErrorRepository({

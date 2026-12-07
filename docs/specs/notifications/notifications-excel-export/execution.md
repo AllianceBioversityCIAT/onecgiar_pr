@@ -118,3 +118,45 @@
 - Leader-added, `[advisory-grade]`: approving NULL → receiver falls back to the P-11 side (none in Reporting 2026). Not evidence-backed: the "requester equals receiver → Center" branch (no PROD row exercises it).
 - Status: **awaiting the user's approval of the amended spec** (Pivot step 4).
 - **Pivot approved by the user (2026-12-07):** "Approve and resume T1", including both Leader additions. NEX-T-1 resumes.
+
+### NEX-T-1 — Export rows SQL, projects read, and pure row mapper — PASS
+
+- Final status: **PASS** (attempt 1 of 1 after the Pivot; step 1 recorded above and in the Pivot Record). Date: 2026-12-07.
+- Skills: `nestjs-data`, `nestjs-testing`, `tdd` (deviation: `nestjs-expert` retired; `nestjs-data` fits raw-SQL repository work). Effort: high (post-Pivot, rule refuted twice).
+- **Attempt 1**
+  - Files changed: `onecgiar-pr-server/src/api/results/share-result-request/utils/notification-export.mapper.ts` (new) + `.spec.ts` (new, 21 tests); `share-result-request.repository.ts` (+159, methods `getExportRows`, `getExportProjects` and an import; nothing removed); `share-result-request.repository.spec.ts` (+13 tests). 991 insertions total.
+  - Implementer verification (Node 20): folder jest 9 suites / 407 tests pass; `tsc --noEmit` exit 0; eslint exit 0.
+  - Evidence re-run (Leader-inline, non-author, Node 20): `npx jest src/api/results/share-result-request --silent --reporters=summary --forceExit` → `Test Suites: 9 passed, 9 total` / `Tests: 407 passed, 407 total`; `npx tsc --noEmit -p tsconfig.json` → exit 0; `npx eslint "src/api/results/share-result-request/**/*.ts" --quiet` → exit 0 → **VERIFIED**.
+  - Falsifier reds (each mutation applied, then restored byte-identical):
+    - (a) old P-11 receiver rule → 11484 test `Expected: "SP12"  Received: "SP08"` (also requester=receiver test `Expected: "Center"  Received: "Program"`); 2 failed
+    - (b) `senderIsCenter = false` → `Expected: "Center"  Received: "Program"` (`primary`, 10828, requester=receiver, no-lead-Center tests); 4 failed
+    - (c) superseded N-1 (owner program as sender when requester NULL) → 10828 `Expected: "Center"  Received: "Program"`; 3 failed
+    - (d) `centers.filter(Boolean)` → `Expected: "IWMI; ; AfricaRice"  Received: "IWMI; AfricaRice"`; trailing slot `Expected: "IWMI; "  Received: "IWMI"`; 2 failed
+    - (e) swap `sender` / `sender_program_code` in the constant → "lists the 24 headers in the spec order" `- Expected - 1 / + Received + 1`
+    - (f) remove `WHERE l.rn = 1` → `Expected pattern: /WHERE l\.rn = 1/` (SQL-text assertion; see open gap below)
+    - (g) `string` into `sent_date` → `tsc` `error TS2322: Type 'string' is not assignable to type 'Date'.`; ts-jest also fails to compile (Jest NOT green: stricter than the falsifier predicted)
+    - (h) mapper reads `external_code` → 10173 `Expected: "N-343005-GAIA Phase II"  Received: "N-343005"`; SQL select with `cp.external_code` → `Expected pattern: not /external_code|external_project_id/`
+  - Reviewer verdict: **PASS** (lens checklist, high). Summary: matches design rev 3 and requirements as amended 2026-12-07; NEX-DD-4 implemented exactly; real PROD cases 11484 / 10828 / `primary` / 10173 agree; NEX-R-3 and NEX-R-4 met; ids bound and chunked at 1 000 with no status/type/version filter (NEX-T-2 parity pointer met). Named conformance check on the Pivot amendments: passed.
+  - Reviewer adjudications: (1) falsifier (f) is a **spec gap**, not a defect (no DB in unit tests); the property was checked by reading the SQL (every other join 1:1 on a PK; `rn = 1`). (2) Status pass-through for ids other than 1/2/3 never reaches the export (builders yield only 1 and 2/3). (3) `null` empty cells conform; the Leader checked `notifications-export.workbook.ts:11-12` writes `null` as a blank cell.
+  - runtime events: none.
+- spawns: implementer 45 calls, 178 665 tokens, ended partial (assumptions-only, no owed item, no blocker); reviewer 18 calls, 97 234 tokens, ended complete.
+- **Not Done / Assumptions (verbatim from the Implementer):**
+  1. Active-result filter. `getExportRows` keeps `INNER JOIN result r ... r.is_active = 1`, as in NEX-R-2 and the PROD-validated draft SQL. There is no status, type or version filter (asserted in the spec), per the forward pointer. An active request on an inactive result would not return a row.
+  2. Mapper signature. `mapNotificationExportRow(row, projects, direction, { centerIndex, centerAcronymByCode })`; `direction` comes from the caller. Dates are `Date | null` (the raw row accepts `Date | string`).
+  3. Status mapping. Request status ids 1/2/3 map to Pending/Accepted/Rejected; any other id passes the status name through (for example a draft). `response_date` and `responded_by_user` are null only when the status is Pending.
+  4. Lead-Center subquery. The lead-Center CTE is restricted to the requested results through a subselect on `share_result_request`, so `getExportRows` binds the id chunk twice: `[chunk, chunk]`.
+  5. Owner Center without an acronym. A project whose owner resolves to a code with no acronym in the injected map gets an empty slot. NEX-T-3 must load `ClarisaInstitution` acronyms into that map.
+  6. Empty cells are `null`. No linked projects gives `null` in both cells, not an empty string.
+  7. Line endings. The new files and the appended spec use CRLF to match the working tree.
+  - Leader adjudication: no owed item, no blocker → not a continuation; carried here.
+- **Open gap (falsifier (f)):** "one row per request id" is guarded by the SQL text only. **Forward pointer to validation:** on TEST, run `getExportRows` for ids whose result has two or more active lead/primary `results_center` rows (find them with `lead_center_candidates` from `t1-parity/p15_p16_draft_export.sql`) and assert row count = distinct ids.
+- ADVISORY (not gating):
+  - RELIABILITY: `STATUS_BY_ID[...] ?? row.status_name` could print `Draft` if visibility ever widens. **Forward pointer to NEX-T-3:** pin visible statuses to 1/2/3 in a service test (or map unknown ids to null).
+  - RESILIENCE: `getExportProjects` does not filter `clarisa_projects` by an active flag (matches design §7 and the PROD diff 45/45).
+  - RISK — **forward pointer to NEX-T-3:** `centerAcronymByCode` must come from `ClarisaCenter` ⨝ `ClarisaInstitution`; if missing, every owner slot is silently empty. Add a NEX-T-3 test with a populated map.
+  - [advisory-grade] approving-NULL fallback implemented as written, covered by two tests; unexercised by Reporting 2026 data.
+  - READABILITY: the lead-Center subselect does not filter `sr0.is_active` (the outer WHERE does); add a comment.
+- Requirements covered: NEX-R-3 (all clauses), NEX-R-4 (three scenarios), NEX-R-2 "Sender and receiver" (rev 3).
+- Decisions made: none beyond the Pivot (recorded above).
+- Issues encountered: none.
+- Running totals vs budget (design §13: 4 tasks / ~1 080 LOC / 6 review rounds; tasks.md §7: ~1 220 LOC, T1 ≈ 450): tasks closed 3 of 4; **LOC 1 603** (T4 324 + T2 288 + T1 991) with NEX-T-3 (≈ 210) still open; review rounds 4 of 6. **Budget tripwire fired on LOC:** +48 % over design (~1 080) and +31 % over the tasks estimate (~1 220) before NEX-T-3. Cause: T1 is 991 vs ≈ 450 estimated — 34 tests (21 mapper + 13 repository) carrying the eight falsifiers and the four real PROD cases added by the Pivot, plus about 160 production lines of SQL. Escalated to the user at this gate; not auto-approved.
