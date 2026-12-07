@@ -35,7 +35,7 @@
 ## 3. Task list
 
 ### NEX-T-1 — Export rows SQL, projects read, and pure row mapper
-- **Status:** [~] resumed 2026-12-07 after Pivot approval (rule: approving/requester; P-16 = `short_name`; see `execution.md` → Pivot Record: NEX-T-1)
+- **Status:** [x] PASS 2026-12-07, attempt 1 after the Pivot (Reviewer PASS; see `execution.md`)
 
 - **Type:** server
 - **Description:** Step 1 is done: P-15 (whole sender/receiver rule) and P-16 (project code column) were settled by diffing a draft export SQL against the manual `Notifications_20260103` query on PROD, 2026-12-07 (`execution.md` → Pivot Record: NEX-T-1). P-15 was refuted; the user set the rule (NEX-DD-4 rev 3). Remaining work: add `ShareResultRequestRepository.getExportRows(ids)` (one parameterized SQL per chunk of ≤ 1 000 ids, single lead Center per result per N-2, plural funding source per P-8, returning requester, approving, owner and shared initiative ids + `official_code` + name) and `getExportProjects(resultIds)` (active `results_by_projects` ⨝ `clarisa_projects`, de-duplicated by project id, ordered by project id, returning `clarisa_projects.short_name` as the project code (P-16) plus `organization_code` and `source_center_acronym`). Add the pure `utils/notification-export.mapper.ts`: the 24-column constant (NEX-R-3 order), receiver/sender rule per NEX-DD-4 (receiver = approving; sender = requester, `Program`; Center fallback when the requester is NULL or equals the receiver; `[advisory-grade]` approving-NULL fallback to the old P-11 side), status/date/pending rules, `; `-joined projects with aligned owner acronyms (empty slot when unresolved, via `resolveProjectOwnerCenter` + an injected code→acronym map). The `requirements.md` corrections (rule, N-4 cite) were applied in the Pivot amendment of 2026-12-07.
@@ -55,9 +55,9 @@
   - **Consumers:** `ShareResultRequestRepository` is pinned by 11 spec files (`grep -rln "ShareResultRequestRepository\b" --include=*.spec.ts onecgiar-pr-server/src` → 11). Only methods are added, so no constructor or signature changes and no consumer update. The mapper is new and has no consumers.
 - **Definition of done:**
   - [x] P-15 and P-16 outcomes recorded in `execution.md` with the diff command/query as run, the row count compared, and mismatches listed (Pivot Record: NEX-T-1, 2026-12-07)
-  - [ ] Falsifiers (a)–(h) executed against the post-change code, each red quoted
+  - [x] Falsifiers (a)–(h) executed against the post-change code, each red quoted
   - [x] `requirements.md` corrections applied in the Pivot amendment 2026-12-07 (NEX-R-2 rule, glossary, N-4 cite `:1029-1143`); forward/backward sweep clean
-  - [ ] Lint clean (`npx eslint "{src,apps,libs,test}/**/*.ts" --quiet`), no token/PII logged
+  - [x] Lint clean (`npx eslint "{src,apps,libs,test}/**/*.ts" --quiet`), no token/PII logged
 
 ### NEX-T-2 — Visible request ids for the export (inbox parity)
 
