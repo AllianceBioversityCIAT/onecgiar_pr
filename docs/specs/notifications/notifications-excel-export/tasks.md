@@ -1,13 +1,13 @@
 # Module Spec — Notifications Excel Export — Tasks
 
-> **In one line:** 4 tasks. 3 server tasks (T1 rows + mapper, T2 visibility ids, T3 endpoint) and 1 client task (T4 button + workbook). T1 opens by settling the `UNVERIFIED` sender and project-code premises against the manual export on TEST. About 1 200 LOC with tests, in one PR.
+> **In one line:** 4 tasks. 3 server tasks (T1 rows + mapper, T2 visibility ids, T3 endpoint) and 1 client task (T4 button + workbook). T1's sender and project-code premises were settled against the manual export on PROD (2026-12-07, Pivot): sender/receiver = requester/approving, project code = `short_name`. About 1 200 LOC with tests, in one PR.
 
 ## 1. Scope of this task list
 
 | Field | Value |
 |---|---|
 | Module / feature | `notifications` / `notifications-excel-export` |
-| Linked spec | `requirements.md`, `design.md` (rev 2), `judgment.md` (APPROVED; N-1..N-4 folded into T1/T2 below) |
+| Linked spec | `requirements.md`, `design.md` (rev 3, Pivot 2026-12-07), `judgment.md` (APPROVED; N-1..N-4 folded into T1/T2 below; N-1 superseded by the Pivot rule) |
 | Owner | Santiago Sánchez |
 | Status | not-started |
 | Ticket | [P2-4275](https://cgiarmel.atlassian.net/browse/P2-4275) (User Story, created 2026-12-07) |
@@ -18,7 +18,7 @@
 - [x] `requirements.md` approved (Phase 1, 2026-12-07)
 - [x] `design.md` approved (Phase 2 + Judgment Day APPROVED)
 - [x] Jira ticket created (P2-4275)
-- [ ] T1 step 1: the original `Notifications_20260103` SQL, or TEST DB access, is available for the parity diff
+- [x] T1 step 1: the original `Notifications_20260103` SQL, or TEST DB access, is available for the parity diff — ran on PROD read-only 2026-12-07, see Pivot Record in `execution.md`
 - [x] No migration (design §5)
 - [x] No conflicting in-flight spec on `share-result-request`. Checked `docs/specs/notifications/`: `bilateral-contributor-tagging` and `bilateral-review-decision` touch notification emission, not the inbox scoping
 
@@ -26,36 +26,37 @@
 
 | Item | Applied in | Rule |
 |---|---|---|
-| N-1 | T1 mapper | The Center fallback for the sender applies **only** when the non-receiver side is NULL or equal to the receiver. That is true for `primary` rows (`owner = shared = SP`) and for NULL-owner drafts. Bilateral-created rows with a set `owner` give `sender_type = Program` (the owner program). `requirements.md` glossary and the NEX-R-2 "Sender and receiver" scenario are corrected in T1 so they say this |
+| N-1 | T1 mapper | **Superseded by the Pivot rule (2026-12-07, NEX-DD-4 rev 3).** Was: bilateral-created rows with a set `owner` give `sender_type = Program` (the owner program). Now: the Center fallback applies when `requester_initiative_id` is NULL or equals the receiver (the approving initiative), whatever the owner is. Evidence: 10828 (requester NULL, owner SP09, shared SP06) is `Center` in the manual export. `requirements.md` glossary and the NEX-R-2 "Sender and receiver" scenario were corrected in the Pivot amendment |
 | N-2 | T1 SQL | The lead Center is **one row per result**: deterministic single pick (`is_leading_result = 1` first, then lowest `results_center` id) |
-| N-3 | T1 step 1 | The TEST diff covers the **whole** sender/receiver rule (P-15 widened), not only the fallback |
-| N-4 | T1 | `requirements.md` §4 cite `:1029-1110` → `:1029-1143` |
+| N-3 | T1 step 1 | Done 2026-12-07. The diff covered the **whole** sender/receiver rule (P-15 widened), not only the fallback; it ran on PROD, not TEST. Evidence in `execution.md` → Pivot Record: NEX-T-1 |
+| N-4 | T1 | Done in the Pivot amendment 2026-12-07: `requirements.md` §4 cite `:1029-1110` → `:1029-1143` |
 | Service split | T2/T3 | 8 specs build `ShareResultRequestService` with its full dependency list (consumer sweep below). So the service gets one public, dependency-free method (`getExportRequestIds`), and the export orchestration lives in a new `NotificationsExportService`. Design §4/§7 are updated in T3 |
 
 ## 3. Task list
 
 ### NEX-T-1 — Export rows SQL, projects read, and pure row mapper
+- **Status:** [~] resumed 2026-12-07 after Pivot approval (rule: approving/requester; P-16 = `short_name`; see `execution.md` → Pivot Record: NEX-T-1)
 
 - **Type:** server
-- **Description:** First, settle P-15 (whole sender/receiver rule) and P-16 (project code column) by diffing a draft export SQL against the manual `Notifications_20260103` query on TEST for Reporting 2026, per `notification_id`. Record the outcome in `execution.md`. A refuted premise goes to the Pivot Protocol. Then add `ShareResultRequestRepository.getExportRows(ids)` (one parameterized SQL per chunk of ≤ 1 000 ids, single lead Center per result per N-2, plural funding source per P-8) and `getExportProjects(resultIds)` (active `results_by_projects` ⨝ `clarisa_projects`, de-duplicated by project id, ordered by project id, returning the P-16 code column plus `organization_code` and `source_center_acronym`). Add the pure `utils/notification-export.mapper.ts`: the 24-column constant (NEX-R-3 order), receiver/sender rule (P-11 + N-1), status/date/pending rules, `; `-joined projects with aligned owner acronyms (empty slot when unresolved, via `resolveProjectOwnerCenter` + an injected code→acronym map). Apply N-1 and N-4 corrections to `requirements.md`.
-- **Implements:** NEX-R-3 (all clauses), NEX-R-4 (all three scenarios), NEX-R-2 "Sender and receiver" scenario (all clauses incl. `BUT … NOT leave sender blank`)
-- **Files (expected):** `onecgiar-pr-server/src/api/results/share-result-request/utils/notification-export.mapper.ts` (+ `.spec.ts`), `share-result-request.repository.ts` (+ spec additions), `docs/specs/notifications/notifications-excel-export/requirements.md` (N-1, N-4)
+- **Description:** Step 1 is done: P-15 (whole sender/receiver rule) and P-16 (project code column) were settled by diffing a draft export SQL against the manual `Notifications_20260103` query on PROD, 2026-12-07 (`execution.md` → Pivot Record: NEX-T-1). P-15 was refuted; the user set the rule (NEX-DD-4 rev 3). Remaining work: add `ShareResultRequestRepository.getExportRows(ids)` (one parameterized SQL per chunk of ≤ 1 000 ids, single lead Center per result per N-2, plural funding source per P-8, returning requester, approving, owner and shared initiative ids + `official_code` + name) and `getExportProjects(resultIds)` (active `results_by_projects` ⨝ `clarisa_projects`, de-duplicated by project id, ordered by project id, returning `clarisa_projects.short_name` as the project code (P-16) plus `organization_code` and `source_center_acronym`). Add the pure `utils/notification-export.mapper.ts`: the 24-column constant (NEX-R-3 order), receiver/sender rule per NEX-DD-4 (receiver = approving; sender = requester, `Program`; Center fallback when the requester is NULL or equals the receiver; `[advisory-grade]` approving-NULL fallback to the old P-11 side), status/date/pending rules, `; `-joined projects with aligned owner acronyms (empty slot when unresolved, via `resolveProjectOwnerCenter` + an injected code→acronym map). The `requirements.md` corrections (rule, N-4 cite) were applied in the Pivot amendment of 2026-12-07.
+- **Implements:** NEX-R-3 (all clauses), NEX-R-4 (all three scenarios; project code = `short_name`), NEX-R-2 "Sender and receiver" scenario (rev 3 clauses: receiver = approving, sender = requester as `Program`, Center fallback when the requester is NULL or equals the receiver, incl. `BUT … NOT leave sender blank`)
+- **Files (expected):** `onecgiar-pr-server/src/api/results/share-result-request/utils/notification-export.mapper.ts` (+ `.spec.ts`), `share-result-request.repository.ts` (+ spec additions)
 - **Depends on:** —
 - **Blocks:** NEX-T-3
 - **Estimate:** M
 - **Skills:** `nestjs-expert`, `tdd`
 - **Scope — Backend route:** lead `nestjs-expert`; test-first (`tdd`) for the mapper
-- **Review:** full. Reason: correctness of the headline columns and the sender/receiver rule refuted once already (J-1)
+- **Review:** full. Reason: correctness of the headline columns and the sender/receiver rule refuted twice already (J-1, then the Pivot)
 - **Verification:**
   - **Command:** `cd onecgiar-pr-server && npx jest src/api/results/share-result-request --silent --reporters=summary --forceExit` and `npx tsc --noEmit -p tsconfig.json`
-  - **Falsifier:** (a) Mapper fixture, a non-ToC row with owner SP08 and shared SP12. Swap the rule to receiver = owner and the `receiver_program_code = SP12` assertion goes red. (b) Fixture, a `primary` row (owner = shared = SP03, lead Center IITA). Remove the fallback and the `sender_type = Center`, `sender = IITA` assertion goes red. (c) Fixture, a bilateral-created row (owner SP02, shared SP04, requester NULL). Apply the fallback to "requester NULL" and the `sender_type = Program`, `sender_program_code = SP02` assertion goes red. (d) Projects `[A (IWMI), B (unresolvable), C (AfricaRice)]`. Drop the empty slot and `bilateral_project_centers = 'IWMI; ; AfricaRice'` goes red. (e) Swap two names in the column constant and the 24-name order assertion goes red. (f) Repository: two lead `results_center` rows for one result. Remove the single pick and the "one row per request id" assertion goes red. (g) Assign a `string` to a `Date | null` field of the row type: `tsc` red while Jest stays green.
+  - **Falsifier:** (a) Mapper fixture, a row with owner SP12, shared SP08, requester SP08, approving SP12, non-ToC (real case 11484). Apply the old P-11 rule (receiver = shared) and the `receiver_program_code = SP12`, `sender_program_code = SP08` assertions go red. (b) Fixture, a `primary` row (requester NULL, approving SP03, lead Center IITA). Remove the fallback and the `sender_type = Center`, `sender = IITA` assertion goes red. (c) Fixture, a row with requester NULL, owner SP09, shared SP06, approving SP06 (real case 10828). Apply the superseded N-1 rule (owner program as sender) and the `sender_type = Center` assertion goes red. (d) Projects `[A (IWMI), B (unresolvable), C (AfricaRice)]`. Drop the empty slot and `bilateral_project_centers = 'IWMI; ; AfricaRice'` goes red. (e) Swap two names in the column constant and the 24-name order assertion goes red. (f) Repository: two lead `results_center` rows for one result. Remove the single pick and the "one row per request id" assertion goes red. (g) Assign a `string` to a `Date | null` field of the row type: `tsc` red while Jest stays green. (h) Projects fixture where `short_name ≠ external_code` (real case 10173: `N-343005-GAIA Phase II` vs `N-343005`). Read `external_code` as the project code (in the SQL select list or the mapper's code field) and the `bilateral_projects = 'N-343005-GAIA Phase II'` assertion goes red.
   - **Red run:** predicted, greenfield artifact (observed in NEX-T-1). The mapper and repository methods do not exist at specify time. Quote each red verbatim in `execution.md` before the task closes.
-  - **Disqualifier:** the TEST diff shows the manual export's sender/receiver differ from the inbox rule on more than isolated rows, or the project code matches none of the three candidate columns. Stop, Pivot, ask the user, and do not patch the mapper to fit. A diff run against a phase other than Reporting 2026, or against fewer than all ids of that phase, is not evidence: report it as inconclusive.
+  - **Disqualifier:** the diff clause is satisfied: the diff ran on PROD for Reporting 2026 with all ids of the phase on both sides (2026-12-07, Pivot Record), and the user set the rule. The spirit stays: do not patch the mapper to fit. If a fixture drawn from a real PROD case (11484, 10828, 10173, a `primary` row) disagrees with NEX-DD-4 or with `short_name`, stop, Pivot and ask the user. A diff run against a phase other than Reporting 2026, or against fewer than all ids of that phase, is not evidence: report it as inconclusive.
   - **Consumers:** `ShareResultRequestRepository` is pinned by 11 spec files (`grep -rln "ShareResultRequestRepository\b" --include=*.spec.ts onecgiar-pr-server/src` → 11). Only methods are added, so no constructor or signature changes and no consumer update. The mapper is new and has no consumers.
 - **Definition of done:**
-  - [ ] P-15 and P-16 outcomes recorded in `execution.md` with the diff command/query as run, the row count compared, and mismatches listed
-  - [ ] Falsifiers (a)–(g) executed against the post-change code, each red quoted
-  - [ ] `requirements.md` N-1 and N-4 corrections applied; forward/backward sweep for "bilateral-created" and ":1029-1110" clean
+  - [x] P-15 and P-16 outcomes recorded in `execution.md` with the diff command/query as run, the row count compared, and mismatches listed (Pivot Record: NEX-T-1, 2026-12-07)
+  - [ ] Falsifiers (a)–(h) executed against the post-change code, each red quoted
+  - [x] `requirements.md` corrections applied in the Pivot amendment 2026-12-07 (NEX-R-2 rule, glossary, N-4 cite `:1029-1143`); forward/backward sweep clean
   - [ ] Lint clean (`npx eslint "{src,apps,libs,test}/**/*.ts" --quiet`), no token/PII logged
 
 ### NEX-T-2 — Visible request ids for the export (inbox parity)
