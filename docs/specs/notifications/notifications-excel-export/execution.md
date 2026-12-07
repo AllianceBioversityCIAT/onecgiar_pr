@@ -66,3 +66,34 @@
 - Decisions made: none beyond the assumptions above.
 - Issues encountered: none.
 - Running totals vs budget (design §13: 4 tasks / ~1 080 LOC / 6 review rounds): tasks closed 1; LOC 324 (T4); review rounds 1. Within budget.
+
+### NEX-T-2 — Visible request ids for the export (inbox parity) — PASS
+
+- Final status: **PASS** (attempt 1 of 1). Date: 2026-12-07.
+- Skills: `nestjs-feature`, `nestjs-testing`, `tdd` (deviation: `nestjs-expert` retired, see run-level notes). Effort: high (authorization surface).
+- **Attempt 1**
+  - Files changed: `onecgiar-pr-server/src/api/results/share-result-request/share-result-request.service.ts` (+64: exported type `ExportRequestDirection`, public `getExportRequestIds`, private `findExportRequestIds`), `share-result-request.service.spec.ts` (+224: `describe('NEX-T-2 …')`, 8 tests; fake `find` evaluates the where-array against fixture rows). No constructor change; builders untouched (disqualifier not fired).
+  - Implementer verification (Node v26): target spec 207 passed; `tsc --noEmit` clean; eslint clean; full folder 1 failed / 7 passed suites — `primary-program-request.load-order.spec.ts` `TypeError: Cannot read properties of undefined (reading 'prototype')` at `buffer-equal-constant-time/index.js:37` while loading `@nestjs/jwt`.
+  - Evidence re-run (Leader-inline, non-author, Node v20.20.2 from `C:\nvm4w\nodejs`): `npx jest src/api/results/share-result-request --silent --reporters=summary --forceExit` → `Test Suites: 8 passed, 8 total` / `Tests: 375 passed, 375 total`; `npx tsc --noEmit -p tsconfig.json` → no output; `npx eslint "src/api/results/share-result-request/**/*.ts" --quiet` → clean → **VERIFIED**. The Implementer's single red is a Node v26 environment failure, not this diff (probe: same tree green under Node v20).
+  - Red run: stub returning an empty `Map` → 6 of 8 tests red (e.g. `Expected length: 2 / Received length: 0`, `Expected: 250 / Received: 0`); the Center-only and empty-phase tests are trivially green against the stub, so falsifier (f) is their proof.
+  - Falsifier reds (each mutation applied then restored, file byte-identical after):
+    - (a) where `[{ is_active: true }]` → `expect(received).toHaveLength(expected)` "Expected length: 5 / Received length: 1"
+    - (b) `take: 20` → `expect(Object.keys(arg).sort()).toEqual(['select', 'where'])` `+ "take",`
+    - (c) admin no early return → `expect(jest.fn()).not.toHaveBeenCalled()` "Expected number of calls: 0 / Received number of calls: 1"
+    - (d) sent overwrites received → `- "7": "received", / + "7": "sent",`
+    - (e) phase dropped from sent call → `toHaveBeenCalledWith` `- "version_id": 8,`; `version_id` stripped from first where entry → `expect(entry.obj_result.version_id).toBe(VERSION)` "Expected: 8 / Received: undefined"
+    - (f) Center-only scope bypass → `- Map {} / + Map { 1 => "received", 2 => "received", 3 => "received", 5 => "received", 7 => "received", 8 => "received", }`
+  - Reviewer verdicts (parallel lens mode, authorization surface): **conformance + RISK: PASS** (no issues; phase filter reaches every where entry; non-admin scoping by `In(initiatives)` and `requested_by`; admin parity keeps the `primary`-in-preparation exclusion; no-role user falls to the scoped path; no string interpolation). **conformance + RELIABILITY/READABILITY: PASS** (no issues; tests not tautological; `jest.clearAllMocks()` keeps spy results per test).
+  - runtime events: none.
+- spawns: implementer 29 calls, 154 640 tokens, ended complete; reviewer (risk) 11 calls, 70 587 tokens, ended complete; reviewer (reliability) 12 calls, 70 821 tokens, ended complete.
+- Implementer assumptions (carried): a Center-only non-admin still runs both finds with the builders' `In([])` (matches the inbox; empty map, no short-circuit). `ExportRequestDirection` is exported for NEX-T-3.
+- ADVISORY (not gating):
+  - RISK: the builders' pending entries carry no `request_type` filter, so pending `primary` rows appear exactly as in today's inbox (parity). **Forward pointer to NEX-T-3:** do not re-filter rows downstream of `getExportRequestIds`; parity depends on it.
+  - RELIABILITY: the fake `find` ignores `obj_result.is_active` and the `status_id: Not(In(PRIMARY_PREPARATION_STATUS_IDS))` condition; the `primary`-after-preparation rule is protected by the identity test, not the row-level test.
+  - PERF: received and sent finds run in series; the inbox convention (PERF-DD-1) is `Promise.all`. **Forward pointer to NEX-T-3 / rollout:** EXPLAIN the admin unpaged OR query on TEST.
+  - READABILITY: `findExportRequestIds(built: { pendingOwner: any; … })` could use `ReturnType<…buildWhereReceivedConditions>`.
+  - RISK: `jest.spyOn(service, 'buildWhere*')` not restored inside the describe (harmless with `clearAllMocks` + per-test module).
+- Requirements covered: NEX-R-2 admin, non-admin, Center-only scenarios, empty phase at id level.
+- Decisions made: none.
+- Issues encountered: Node v26 on the default PATH breaks `@nestjs/jwt` loading in one suite; server verification runs on Node v20.
+- Running totals vs budget (4 tasks / ~1 080 LOC / 6 review rounds): tasks closed 2; LOC 612 (T4 324 + T2 288); review rounds 3 (T4 1, T2 2 parallel lenses). Within budget.
