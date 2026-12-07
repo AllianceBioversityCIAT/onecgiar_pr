@@ -862,6 +862,11 @@ export class ResultsApiService {
     return this.http.get<any>(`${this.apiBaseUrl}request/get/received${this.buildPagingQueryParams(options)}`);
   }
 
+  /** @akili-spec notifications/notifications-excel-export (NEX-T-4, design.md section 6): JSON rows for the workbook. */
+  GET_notificationsExport(versionId: number | string) {
+    return this.http.get<any>(`${this.apiBaseUrl}request/export?version_id=${encodeURIComponent(String(versionId))}`);
+  }
+
   GET_sentRequest(options?: { versionId?: any; scope?: 'pending' | 'history'; cursor?: string }) {
     return this.http.get<any>(`${this.apiBaseUrl}request/get/sent${this.buildPagingQueryParams(options)}`);
   }
