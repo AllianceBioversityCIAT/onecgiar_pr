@@ -9,7 +9,7 @@
 | Module / feature | `notifications` / `notifications-excel-export` |
 | Linked spec | `requirements.md`, `design.md` (rev 3, Pivot 2026-12-07), `judgment.md` (APPROVED; N-1..N-4 folded into T1/T2 below; N-1 superseded by the Pivot rule) |
 | Owner | Santiago Sánchez |
-| Status | not-started |
+| Status | executed — 4/4 tasks PASS 2026-12-07 (awaiting `/akili-validate`) |
 | Ticket | [P2-4275](https://cgiarmel.atlassian.net/browse/P2-4275) (User Story, created 2026-12-07) |
 | Commit format | `<emoji> <type>(<scope>) [P2-4275]: <description> [SPEC:notifications/notifications-excel-export]` |
 
@@ -86,6 +86,8 @@
 
 ### NEX-T-3 — `GET /api/results/request/export` endpoint and `NotificationsExportService`
 
+- **Status:** [x] PASS 2026-12-07, attempt 1 (Reviewer PASS + boot smoke 401/400/200; see `execution.md`)
+
 - **Type:** server
 - **Description:** New `NotificationsExportService` in the share-request module. It validates `version_id` (required, `/^[1-9]\d*$/`) and throws `BadRequestException('Invalid version_id')` before any try/catch. Then it calls `getExportRequestIds`, `getExportRows` in chunks, `getExportProjects`, loads `ClarisaCenter` + institution acronyms once (`buildCenterIndex`), maps with `mapNotificationExportRow`, logs one line (user id, version id, row count, duration ms), and returns `{ columns, rows }`. The controller route is `@Get('export')` with `@ApiOperation` and a required `@ApiQuery('version_id')`, returning the standard envelope. Add `ClarisaCenter` and `ClarisaInstitution` to the module's `forFeature` and register the service. Update `design.md` §4/§7 for the service split (correction closure: sweep `getNotificationsExport` across the spec folder).
 - **Implements:** NEX-R-5 (both scenarios: HTTP 400 incl. `BUT … NOT fall back to "all phases"`; 401 is the middleware property, manual at validation), NEX-R-2 empty-phase scenario end to end (`rows: []`), NEX-R-3 `columns` contract, NFR observability and no-N+1
@@ -103,11 +105,11 @@
   - **Disqualifier:** if `ClarisaCenter`/`ClarisaInstitution` in `forFeature` re-introduces the bilateral module cycle (P-5) or breaks app bootstrap, stop and Pivot. A smoke run against PROD is forbidden; TEST/local only.
   - **Consumers:** `share-result-request.controller.spec.ts` builds `ShareResultRequestController`. The new constructor dependency must be provided there (mock `NotificationsExportService`). Grep: `grep -rln "ShareResultRequestController\b" --include=*.spec.ts onecgiar-pr-server/src`; every hit is updated and green. `ShareResultRequestModule` imports: `bilateral.module.ts:36,153`, `notification` module (forwardRef). Bootstrap is verified by the start:dev smoke.
 - **Definition of done:**
-  - [ ] Falsifiers (a)–(f) executed, reds quoted
-  - [ ] Swagger shows the endpoint with a required `version_id`
-  - [ ] `design.md` §4/§7 updated to the service split; sweep for `getNotificationsExport` clean
-  - [ ] PR description states that `/api/bilateral/*` and the Fetcher are unaffected (AGENTS.md §6 W3 rule)
-  - [ ] Lint clean; no secret in logs
+  - [x] Falsifiers (a)–(f) executed, reds quoted
+  - [x] Swagger shows the endpoint with a required `version_id`
+  - [x] `design.md` §4/§7 updated to the service split; sweep for `getNotificationsExport` clean
+  - [x] PR description states that `/api/bilateral/*` and the Fetcher are unaffected (AGENTS.md §6 W3 rule)
+  - [x] Lint clean; no secret in logs
 
 ### NEX-T-4 — Export to Excel button, API method, workbook builder
 

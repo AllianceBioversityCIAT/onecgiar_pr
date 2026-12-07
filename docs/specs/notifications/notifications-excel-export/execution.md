@@ -160,3 +160,45 @@
 - Decisions made: none beyond the Pivot (recorded above).
 - Issues encountered: none.
 - Running totals vs budget (design §13: 4 tasks / ~1 080 LOC / 6 review rounds; tasks.md §7: ~1 220 LOC, T1 ≈ 450): tasks closed 3 of 4; **LOC 1 603** (T4 324 + T2 288 + T1 991) with NEX-T-3 (≈ 210) still open; review rounds 4 of 6. **Budget tripwire fired on LOC:** +48 % over design (~1 080) and +31 % over the tasks estimate (~1 220) before NEX-T-3. Cause: T1 is 991 vs ≈ 450 estimated — 34 tests (21 mapper + 13 repository) carrying the eight falsifiers and the four real PROD cases added by the Pivot, plus about 160 production lines of SQL. Escalated to the user at this gate; not auto-approved.
+- **Budget tripwire approved by the user (2026-12-07):** "si continua" — continue to NEX-T-3 accepting the LOC overrun.
+
+### NEX-T-3 — `GET /api/results/request/export` endpoint and `NotificationsExportService` — PASS
+
+- Final status: **PASS** (attempt 1 of 1). Date: 2026-12-07.
+- Skills: `nestjs-feature`, `nestjs-testing`, `api-design-principles` (deviation: `nestjs-expert` retired). Effort: medium.
+- Leader narrowing: the `start:dev` + curl smoke was removed from the Implementer's scope because the local `.env` `DB_NAME` matched `prod|prdb` (key-level check, values never printed). The user confirmed the local `.env` points to TEST; the Leader ran the smoke after the Reviewer PASS.
+- **Attempt 1**
+  - Files changed: new `onecgiar-pr-server/src/api/results/share-result-request/services/notifications-export.service.ts` + `.spec.ts`; new `share-result-request.module.spec.ts`; `share-result-request.controller.ts` (`@Get('export')` `exportNotifications`, `@ApiOperation`, required `@ApiQuery('version_id')`, 200/400/401 responses) + `.spec.ts` (mock `NotificationsExportService`, 3 tests); `share-result-request.module.ts` (provider; `ClarisaCenter`, `ClarisaInstitution` in `forFeature`; no new module import); `docs/specs/notifications/notifications-excel-export/design.md` §4 diagram and §7 table (service split: `getExport` + `getExportRequestIds` rows). 632 insertions in server code.
+  - Implementer verification (Node 20): folder jest 11 suites / 434 tests pass; `tsc --noEmit` exit 0; eslint exit 0.
+  - Evidence re-run (Leader-inline, non-author, Node 20): `npx jest src/api/results/share-result-request --silent --reporters=summary --forceExit` → `Test Suites: 11 passed, 11 total` / `Tests: 434 passed, 434 total`; `npx tsc --noEmit -p tsconfig.json` → exit 0; eslint → exit 0 → **VERIFIED**.
+  - Falsifier reds (Implementer; each mutation restored, files diffed identical):
+    - (a) validation moved inside the try/catch → "Received promise resolved instead of rejected" (missing `version_id` and `"0"`)
+    - (b) pattern loosened to `/^[0-9]+$/` → `"0"` and `"01"` "Received promise resolved instead of rejected"; `abc` always rejects
+    - (c) unchunked `getExportRows` → "Expected number of calls: 2, Received number of calls: 1"; per-row reads → centers "Expected number of calls: 1, Received number of calls: 1501", institutions "Expected 1, Received 2"
+    - (d) one column dropped → `columns deep-equals the mapper constant (24 headers, in order)` red
+    - (e) token added to the log line → `Expected pattern: /user=7 version=8 rows=1 durationMs=\d+/` / `Received string: "Notifications export: user=7 version=8 rows=1 token=SECRET.JWT.VALUE durationMs=0"`
+    - (f) automated in `share-result-request.module.spec.ts` (module `forFeature` metadata vs the service's `@InjectRepository` tokens): `ClarisaInstitution` removed → "Expected: true, Received: false" (2 tests). Bootstrap proven by the smoke below.
+  - **Boot smoke (Leader, local server on Node 20, port 3400, local `.env` → TEST per the user; token supplied by the user in a scratchpad file, read only inside the curl header, never printed, file deleted after use):**
+    - Boot: `[RouterExplorer] Mapped {/api/results/request/export, GET} route`, `[NestApplication] Nest application successfully started`; no DI / circular-dependency error → P-5 disqualifier not fired; falsifier (f) bootstrap half satisfied.
+    - No token, no `version_id` → `401`; no token, `version_id=8` → `401` (NEX-R-5 "No token" scenario, observed here rather than at validation).
+    - Token, no `version_id` → `400`; token, `version_id=0` → `400` (NEX-R-5 "Missing or bad phase").
+    - Token, `version_id=8` → `200`, 1.42 s, 584 B; envelope keys `response, statusCode, message, timestamp, path`; `response.columns` = 24, `response.rows` = 0. Server log: `[NotificationsExportService] Notifications export: user=575 version=8 rows=0 durationMs=1408` (no token, no names).
+    - 0 rows: the user confirmed it is expected on TEST for that user/version ("Expected — close T3"). The full admin export with data stays at validation (NEX-TEST-6).
+  - Reviewer verdict: **PASS** (lens checklist, medium). Summary: conforms to NEX-R-2 empty phase, NEX-R-3, NEX-R-5, §7 NFR, design §4/§6/§7 and tasks §2A; 400 thrown before the try with no "all phases" path; one read each of projects/centers/institutions; one log line without token/email/name; Swagger pinned by metadata tests; module adds only two `forFeature` repositories and a plain file import (`bilateral/utils/project-owner-center.util`), so no Nest module cycle. Execute-time edit `design.md` §4/§7 conforms. Forward pointers 1–3 covered by tests (no re-filter; statuses pinned to Pending/Accepted/Rejected; populated `centerAcronymByCode` fills `bilateral_project_centers = IWMI` with no cross-result leak); pointer 4: service chunks `getExportRows`.
+  - runtime events: none.
+- spawns: implementer 62 calls, 199 503 tokens, ended complete; reviewer 12 calls, 73 764 tokens, ended complete.
+- Implementer assumptions (carried): method `getExport(user, versionId)`; the service chunks ids by 1 000 although the repository also chunks (redundant, harmless); `getExportProjects([])` still called on an empty phase (repository returns early); `centerRepo.find()` once + `institutionRepo.find({ where: { id: In(ids) } })` once, institutions skipped when no centers; a missing direction defaults to `'received'` (unreachable); `tasks.md:90,108` still name `getNotificationsExport` (the task's own text).
+- ADVISORY (not gating):
+  - RISK: design §6 says 500 goes "via `returnErrorRes` with no internals", but `returnErrorRes` returns `error.message` (`error.utils.ts:14`), which for a `QueryFailedError` can carry SQL text. Project-wide pattern, not a regression. Either wrap the error for this endpoint or correct the §6 wording.
+  - READABILITY: chunking lives in both service and repository; keep one layer or comment which is authoritative.
+  - RELIABILITY: `directions.get(...) ?? 'received'` masks an id/row mismatch; a `logger.warn` would surface drift.
+  - RELIABILITY: explicit `resultIds.length ? … : []` guard before `getExportProjects`.
+  - **PR carry-over (DoD):** the PR description must state that `/api/bilateral/*` and the Fetcher are unaffected (AGENTS.md §6 W3 rule).
+- Requirements covered: NEX-R-5 (both scenarios; 401 observed), NEX-R-2 empty phase end to end, NEX-R-3 `columns`, NFR observability and no-N+1.
+- Decisions made: smoke run by the Leader after the user confirmed the `.env` target (TEST).
+- Issues encountered: the TEST token was pasted through a `!` command and is therefore in the session transcript (the user's action; not written to any repo file or log by the Leader).
+- Running totals vs budget (4 tasks / ~1 080 LOC / 6 review rounds): tasks closed 4 of 4; LOC 2 235 (T4 324 + T2 288 + T1 991 + T3 632); review rounds 5 of 6. LOC overrun already escalated and approved by the user ("si continua", 2026-12-07); no new tripwire on tasks or rounds.
+
+## 3. Summary
+
+All four tasks PASS on the first attempt each (NEX-T-1 after one Pivot on the sender/receiver rule, approved by the user). Commits: `210ee9120` (T4 + spec docs + parity SQL), `58baccf97` (T2), `ab7c72bf5` (Pivot spec amendment), `fb2e34338` (T1), plus the T3 commit. Open for `/akili-validate`: NEX-TEST-6 on TEST (admin export vs manual query, 24 headers in Excel, time/payload), the falsifier (f) TEST check of one row per id with two lead Centers, screen-reader check of the busy state, A-1/A-3 with Nicoleta, and the advisories above. Pending items for `staging`: `akili doctor --agents --fix`; Skill Map `nestjs-expert` → `nestjs-feature` + `nestjs-testing`. Not pushed.
