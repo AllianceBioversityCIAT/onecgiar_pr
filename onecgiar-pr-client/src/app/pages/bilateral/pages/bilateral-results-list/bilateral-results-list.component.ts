@@ -91,6 +91,7 @@ import { filterCenterResults } from '../../bilateral-result-filter';
 import { groupCenterResults, isReplicatedRow } from '../../bilateral-result-grouping';
 import { PrTooltipDirectiveModule } from '../../../../shared/directives/pr-tooltip-directive.module';
 import { filterOutAvisaInitiatives } from '../../../../shared/utils/avisa-initiative.util';
+import { enabledMenuItems, handleMenuKeydown } from '../../../../shared/utils/menu-keyboard.util';
 import { resolveBilateralResultOpenRoute } from '../../../../shared/routing/bilateral-result-open-route.util';
 
 export type { BilateralCenterResult };
@@ -1470,36 +1471,13 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
     if (returnFocus) this.exportMenuButton?.nativeElement.focus();
   }
 
+  /** Arrows/Home/End/Tab, shared with the Science Program results Export menu (`menu-keyboard.util.ts`). */
   onExportMenuKeydown(event: KeyboardEvent): void {
-    const items = this.exportMenuItems();
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    switch (event.key) {
-      case 'ArrowDown':
-        event.preventDefault();
-        items[(index + 1) % items.length]?.focus();
-        break;
-      case 'ArrowUp':
-        event.preventDefault();
-        items[index <= 0 ? items.length - 1 : index - 1]?.focus();
-        break;
-      case 'Home':
-        event.preventDefault();
-        items[0]?.focus();
-        break;
-      case 'End':
-        event.preventDefault();
-        items[items.length - 1]?.focus();
-        break;
-      case 'Tab':
-        this.closeExportMenu();
-        break;
-    }
+    handleMenuKeydown(event, this.exportMenuItems(), () => this.closeExportMenu());
   }
 
   private exportMenuItems(): HTMLElement[] {
-    const root = this.exportMenu?.nativeElement;
-    if (!root) return [];
-    return Array.from(root.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+    return enabledMenuItems(this.exportMenu?.nativeElement);
   }
 
   /** CSV item: the unchanged `exportCsv()`, then the menu closes. */
