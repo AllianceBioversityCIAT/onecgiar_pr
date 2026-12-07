@@ -18,6 +18,7 @@
 | Ticket(s) | none yet — create a P2 story before `/akili-execute` |
 | Source | `proposal.md` (approved 2026-12-07, OQ-1/3/4/5 taken as recommended) |
 | PRD links | G (consolidation), `US-D2` (phase-scoped exports), `AC-3` (authorization), `AC-5` (phase correctness) |
+| Amendment | 2026-12-07, Pivot of NEX-T-1: NEX-R-2 "Sender and receiver" and the Sender/Receiver glossary terms follow the manual export (requester → approving); project code is `short_name` (NEX-R-4). Decided by the user, see `execution.md` |
 | Date | 2026-12-07 |
 
 ## 2. Executive Summary
@@ -33,8 +34,8 @@
 | Term | Meaning |
 |---|---|
 | Notification / request | One active row of `share_result_request` (kinds `contribution` and `primary`) — what the Received/Sent views list. Not the update notifications |
-| Sender | The program that issued the request; for `primary` and bilateral-created requests, the result's lead Center (`sender_type = Center`) |
-| Receiver | The program that must accept or reject it (*"who needs to act"*) — the same side the Received list shows the request to |
+| Sender | The requester program (`requester_initiative_id`), `sender_type = Program`. When the requester is NULL or equals the receiver (`primary` rows, and rows such as 10828), the result's lead Center (`sender_type = Center`) |
+| Receiver | The approving program (`approving_initiative_id`), as in the PMU's manual export. It is not always the side the inbox shows the request to (design P-11, P-15) |
 | Linked bilateral project | A W3/Bilateral project attached to the result as contributor (`results_by_projects`) |
 | Owning Center | The CGIAR Center a bilateral project belongs to, resolved the same way the bilateral module resolves it today |
 | Direction | `received` or `sent`, from the exporting user's point of view; `all` for app-admin rows. "Sent" is per user (requests the user issued), as in the Sent view |
@@ -44,11 +45,11 @@
 Current behavior (each claim cited or marked):
 
 - The Notifications page (`/results-notifications`) offers Requests (received/sent), Updates and Settings tabs and no export — `onecgiar-pr-client/docs/development-context/notifications-module-unification.md`; `grep -rln exceljs onecgiar-pr-client/src/app` lists no file under `results-notifications/`.
-- Received visibility depends on the user's max role: role `1` (app admin) bypasses initiative scoping; others are scoped to their initiatives, split into pending-owner, pending-shared and done buckets — `onecgiar-pr-server/src/api/results/share-result-request/share-result-request.service.ts:1029-1110` (`buildWhereReceivedConditions`).
+- Received visibility depends on the user's max role: role `1` (app admin) bypasses initiative scoping; others are scoped to their initiatives, split into pending-owner, pending-shared and done buckets — `onecgiar-pr-server/src/api/results/share-result-request/share-result-request.service.ts:1029-1143` (`buildWhereReceivedConditions`).
 - Requests carry a `request_type` of `contribution` or `primary` — `share-result-request.entity.ts:50-59`.
 - Funding source is derived from `result.source`: `Result` → `W1/W2`, `API` → `W3/Bilaterals` — `result.repository.ts:781`, `result.entity.ts:51-54`.
 - A project's owning Center is resolved from `clarisa_projects.organization_code`, with a `source_center_acronym` fallback — `onecgiar-pr-server/src/api/bilateral/utils/project-owner-center.util.ts:24-79` (`resolveProjectOwnerCenter`).
-- The user who must act on a request is the `shared` initiative when the request is not a map-to-ToC request, else the `owner` initiative — `share-result-request.service.ts:2125-2142`.
+- The inbox treats the `shared` initiative as the one that must act when the request is not a map-to-ToC request, else the `owner` initiative — `share-result-request.service.ts:2125-2142`. The export's sender and receiver columns do **not** follow this rule; they follow the manual export (requester → approving), see NEX-R-2. `is_map_to_toc` is 0 on every request of Reporting 2026 (PROD, 2026-12-07).
 - A Center-only user (no initiative role rows) sees no requests in the inbox — `share-result-request.service.ts:1023-1027`.
 - The 22 columns and their values are those of `Notifications_20260103_SS.xlsx` (Teams, 2026-12-03 14:35 UTC, 938 rows × 22 cols, headers read from the file).
 
@@ -132,10 +133,10 @@ The export SHALL contain one row per active request (`is_active = true`, result 
 
 #### Scenario: Sender and receiver
 
-- GIVEN a request that is not map-to-ToC, owner SP08, shared SP12
-- THEN `sender_program_code = SP08` and `receiver_program_code = SP12`
-- AND for a map-to-ToC request the two are swapped (receiver = owner)
-- AND for a `primary` request or a bilateral-created request with no distinct other side, `sender_type = Center` and `sender` is the result's lead Center
+- GIVEN a request with owner SP12, shared SP08, requester SP08 and approving SP12, not map-to-ToC
+- THEN `receiver_program_code = SP12`, `sender_type = Program`, `sender = SP08` and `sender_program_code = SP08`
+- AND the receiver is always the `approving_initiative` and the sender is the `requester_initiative`, whatever `is_map_to_toc` says
+- AND for a request whose requester is NULL or equals the receiver (a `primary` request, or a request with requester NULL, owner SP09, shared SP06 and approving SP06), `sender_type = Center`, `sender` is the result's lead Center, and `sender_program_code` and `sender_program_name` are empty
 - BUT it must NOT leave `sender` blank when the result has a lead Center
 
 #### Scenario: Empty phase
@@ -159,7 +160,7 @@ The workbook SHALL have one sheet, `Notifications`, with these headers in this o
 
 ### NEX-R-4 — Linked bilateral projects and their owning Centers
 
-`bilateral_projects` SHALL list the active W3/Bilateral projects linked to the result, and `bilateral_project_centers` SHALL list the owning Center acronym of each, in the same order, both joined with `; `.
+`bilateral_projects` SHALL list the `short_name` of the active W3/Bilateral projects linked to the result, and `bilateral_project_centers` SHALL list the owning Center acronym of each, in the same order, both joined with `; `.
 
 #### Scenario: Two projects from two Centers
 
@@ -207,7 +208,7 @@ The export endpoint SHALL require the `auth` JWT and a positive integer phase id
 | Defect class | Gate |
 |---|---|
 | Visibility leak / missing rows (wrong scoping) | Server Jest: service tests per role (admin, scoped user, Center-only user) against stubbed repository conditions; parity test that the export's scoping uses the same condition builders as `get/received` / `get/sent` |
-| Swapped or blank sender/receiver | Server Jest: mapper tests for non-ToC, ToC, `primary` and NULL-owner fixtures; TEST diff against the manual query at T1 |
+| Swapped or blank sender/receiver | Server Jest: mapper tests for shared-as-requester, owner-as-requester, `primary` (requester NULL), requester NULL with distinct owner and shared, and requester equal to receiver fixtures. The diff against the manual query ran at T1 on PROD, 2026-12-07 (`execution.md` → Pivot Record: NEX-T-1) |
 | Wrong column order (server contract) | Server Jest: the `columns` array equals the 24 names in order |
 | Wrong header/date cells in the file | Client Jest: build the workbook, read it back with `exceljs`, assert the 24 headers in order and date-typed cells |
 | Wrong value mapping (status, funding source, dates, empty-when-pending) | Server Jest: row-mapper unit tests over a fixture covering each status, both sources, pending vs responded |
@@ -238,6 +239,8 @@ The export endpoint SHALL require the `auth` JWT and a positive integer phase id
 | A-1 | "Center who mapped the project to the program" = the project's owning Center as resolved by the bilateral module. `UNVERIFIED — confirm at source before relying on it`; user-stated interpretation, settled by Santiago with Nicoleta before validation (proposal OQ-2; design P-18) |
 | A-3 | Column position: `bilateral_project_centers` sits right after `bilateral_projects` (#22) and `direction` is last (#24) — a deliberate change from the proposal's "23, centers last"; confirm with Nicoleta at validation |
 | A-2 | One row per request with `; `-joined projects (proposal OQ-1, as recommended) |
+| A-4 | Sender and receiver follow the manual export: receiver = approving initiative, sender = requester initiative, Center fallback when the requester is NULL or equals the receiver. Verified on PROD, 924 / 924 common rows (design P-15). Visibility (which requests are rows) is unchanged: inbox parity |
+| A-5 | `bilateral_projects` is `clarisa_projects.short_name`, verified on PROD, 45 / 45 rows (design P-16). Projects are listed in project id order. On 4 multi-project rows the manual export lists the same projects in another order; accepted difference |
 
 ## 11. Open Questions
 
