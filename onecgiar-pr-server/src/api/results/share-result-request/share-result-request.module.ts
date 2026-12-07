@@ -35,6 +35,9 @@ import { NotificationModule } from '../../notification/notification.module';
 import { ResultsCenterRepository } from '../results-centers/results-centers.repository';
 import { ShareResultRequestSeenRepository } from './repositories/share-result-request-seen.repository';
 import { ShareResultRequestSeen } from './entities/share-result-request-seen.entity';
+import { NotificationsExportService } from './services/notifications-export.service';
+import { ClarisaCenter } from '../../../clarisa/clarisa-centers/entities/clarisa-center.entity';
+import { ClarisaInstitution } from '../../../clarisa/clarisa-institutions/entities/clarisa-institution.entity';
 
 @Module({
   controllers: [ShareResultRequestController],
@@ -46,6 +49,8 @@ import { ShareResultRequestSeen } from './entities/share-result-request-seen.ent
     // so T-5's creation-path callers (createResultHeader, promoteDraft, updatePrimaryAssignment)
     // can inject it.
     PrimaryProgramRequestService,
+    // NEX-T-3: JSON payload of the Notifications "Export to Excel" (kept apart from the inbox service).
+    NotificationsExportService,
     HandlersError,
     ResultRepository,
     ResultByInitiativesRepository,
@@ -86,6 +91,9 @@ import { ShareResultRequestSeen } from './entities/share-result-request-seen.ent
       ResultsByProjects,
       ClarisaProjectMapping,
       ShareResultRequestSeen,
+      // NEX-T-3: repositories only (no CLARISA module import, P-5): centers + institution acronyms.
+      ClarisaCenter,
+      ClarisaInstitution,
     ]),
     EmailNotificationManagementModule,
     ResultsTocResultsModule,
