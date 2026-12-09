@@ -5,15 +5,15 @@
 - **Module / feature:** QA details feed (`onecgiar-pr-server/src/api/qa-catalog/`), Bug Mode, Lite
 - **Linked spec:** `requirements.md` (LEV-R-1..R-4, LEV-NFR-1..3) + `design.md` r2 (LEV-DD-1..6, P-1..P-13) + `judgment.md` (APPROVED)
 - **Owner / driver:** Santiago Sanchez (ticket assignee)
-- **Status:** approved 2026-12-09 — pending execution
+- **Status:** executed 2026-12-09 — all 3 tasks PASS (`execution.md`); validation 2026-12-09 FAIL → remediated and re-validated WARN the same day (`validation-report.md` §13)
 
 ## 2. Pre-flight checklist
 
-- [ ] `requirements.md` approved (2026-12-09)
-- [ ] `design.md` r2 approved, judgment-day APPROVED (2026-12-09)
-- [ ] Branch `bugfix/itsm-1833-qa-ipsr-legacy-evidence` created from an up-to-date `origin/staging` (owner decision 2026-12-09). Bring the spec folder over. Keep the uncommitted `docs/specs/changes/innovation-use-2026-total-and-new-users/` files (`cleanup.sql`, `execution.md`, `prod-run-20261204/`) out of every commit
-- [ ] No migration (LEV-NFR-2)
-- [ ] **Baseline observed at the start of LEV-T-1** and quoted in `execution.md`: `npx jest src/api/qa-catalog --silent --reporters=summary --forceExit` on the new branch. The archived ITSM-1833 baseline had one environmental red (`qa-catalog.snapshot.spec.ts`, CRLF working copy). That red may remain here; any other red is a regression
+- [x] `requirements.md` approved (2026-12-09)
+- [x] `design.md` r2 approved, judgment-day APPROVED (2026-12-09)
+- [x] Branch `bugfix/itsm-1833-qa-ipsr-legacy-evidence` created from an up-to-date `origin/staging` (owner decision 2026-12-09). Bring the spec folder over. Keep the uncommitted `docs/specs/changes/innovation-use-2026-total-and-new-users/` files (`cleanup.sql`, `execution.md`, `prod-run-20261204/`) out of every commit
+- [x] No migration (LEV-NFR-2)
+- [x] **Baseline observed at the start of LEV-T-1** and quoted in `execution.md`: `npx jest src/api/qa-catalog --silent --reporters=summary --forceExit` on the new branch. The archived ITSM-1833 baseline had one environmental red (`qa-catalog.snapshot.spec.ts`, CRLF working copy). That red may remain here; any other red is a regression
 
 ## 3. Task list
 
@@ -31,7 +31,7 @@
 - **Estimate:** M (~100 code + ~210 tests)
 - **Review:** `full` — it changes the values of a payload consumed by an external app (QA)
 - **Fixture (shared by both specs):** one package result R1 (type innovation_package) with:
-  - **Core row 2450:** 0 link rows; `use_evidence_link = '  https://sp.example/b_parupalli/x  '`, `use_details_of_evidence = 'p. 4'`; `readinees_evidence_link = 'https://sp.example/b_parupalli/r'`, `readiness_details_of_evidence = '   '`.
+  - **Core row 2450:** 0 link rows; `use_evidence_link = '  https://sp.example/owner/x  '`, `use_details_of_evidence = 'p. 4'`; `readinees_evidence_link = 'https://sp.example/owner/r'`, `readiness_details_of_evidence = '   '`. *(Strings renamed 2026-12-09 to `sp.example/owner/…` (personal identifier removed), validation remediation.)*
   - **Second active core row 2600:** legacy link `https://other/core` (must be ignored).
   - **Complementary 2509:** legacy readiness `https://cimmyt.org/blogs/a` and legacy use `https://cimmyt.org/blogs/a-use`, no link rows.
   - **Complementary 2510:** active link rows (readiness: 1 active evidence of type 7, `https://new/e1`), legacy readiness `https://new/e1` (dual write), legacy use `https://cimmyt.org/blogs/b-use`.
@@ -41,7 +41,7 @@
   - A **non-IPSR result R2** (policy_change) in the same batch.
 - **Verification:**
   - **Falsifier:** the expected readings, from the requirements scenarios:
-    - **Core use:** 1 item `{evidence_source:0, link:'https://sp.example/b_parupalli/x', description:'p. 4', tags false, is_public_file/file_name/file_url null}`.
+    - **Core use:** 1 item `{evidence_source:0, link:'https://sp.example/owner/x', description:'p. 4', tags false, is_public_file/file_name/file_url null}`.
     - **Core readiness:** 1 item with `description: null` (whitespace-only details).
     - **2509:** readiness `[a]` and use `[a-use]`, each with its own link.
     - **2510:** readiness deep-equals the output of the pre-change code (1 item, `https://new/e1`, NOT 2); use `[b-use]`.
@@ -75,13 +75,13 @@
     - `qa-catalog.snapshot.spec.ts` (definitions untouched).
     - External QA app (values only).
 - **Definition of done:**
-  - [ ] Both reds observed on the assertion and quoted, then green
-  - [ ] Mutations (a)–(f) executed against the post-change code → red, then reverted (each recorded in `execution.md`)
-  - [ ] `git diff origin/staging -- src/api/qa-catalog/definitions/` is empty (LEV-R-3: no definition, hash or version change)
-  - [ ] `npx jest src/api/qa-catalog --silent --reporters=summary --forceExit` = the baseline in §2, apart from the new tests
-  - [ ] `npx tsc --noEmit -p tsconfig.json` clean. Falsifier: give the legacy item a misspelled key in a typed return → tsc red
-  - [ ] `npx eslint "src/api/qa-catalog/**/*.ts" --quiet` clean
-  - [ ] No file under `docs/specs/changes/innovation-use-2026-total-and-new-users/` staged
+  - [x] Both reds observed on the assertion and quoted, then green
+  - [x] Mutations (a)–(f) executed against the post-change code → red, then reverted (each recorded in `execution.md`)
+  - [x] `git diff origin/staging -- src/api/qa-catalog/definitions/` is empty (LEV-R-3: no definition, hash or version change)
+  - [x] `npx jest src/api/qa-catalog --silent --reporters=summary --forceExit` = the baseline in §2, apart from the new tests
+  - [x] `npx tsc --noEmit -p tsconfig.json` clean. Falsifier: give the legacy item a misspelled key in a typed return → tsc red
+  - [x] `npx eslint "src/api/qa-catalog/**/*.ts" --quiet` clean
+  - [x] No file under `docs/specs/changes/innovation-use-2026-total-and-new-users/` staged
 - **Skills:** `nestjs`, `nestjs-testing`, `tdd`
 
 ### [x] LEV-T-2 — Contract doc and code comments
@@ -106,9 +106,9 @@
   - **Disqualifier:** a change-log row that omits "not bumped" or the reason fails LEV-R-4. A change to the REASON string, even with a green suite after updating the spec, is out of scope → revert.
   - **Consumers:** QA app team (reads the change log); `qa-catalog.ipsr-step-3.spec.ts:810` (REASON assertion, must stay untouched and green); `qa-catalog.snapshot.spec.ts`.
 - **Definition of done:**
-  - [ ] Greps as stated
-  - [ ] `npx jest src/api/qa-catalog --silent --reporters=summary --forceExit` = the baseline + the LEV-T-1 tests
-  - [ ] `git diff origin/staging -- src/api/qa-catalog/definitions/versions.ts` empty
+  - [x] Greps as stated
+  - [x] `npx jest src/api/qa-catalog --silent --reporters=summary --forceExit` = the baseline + the LEV-T-1 tests
+  - [x] `git diff origin/staging -- src/api/qa-catalog/definitions/versions.ts` empty
 - **Skills:** `cognitive-doc-design`
 
 ### [x] LEV-T-3 — Real-data check (HITL) and CSV cross-check
@@ -116,7 +116,7 @@
 - **Type:** verification (read only)
 - **Description:**
   1. **HITL pause.** Santiago runs, read-only on TEST and/or PROD, the query that settles P-9 and P-10. For 28859, 28866, 28886 and 28904, and for the other CSV packages (7949, 28849, 28871, 28889), the query returns per active element the `result_by_innovation_package_id`, role, count of active `result_ip_step_three_evidence` rows per level, the 4 legacy columns, and the count of active core rows per package. The agent drafts the SQL. The owner runs it. The agent records only what the owner pastes back, with no credentials and no environment values.
-  2. Build `qa-results.ipsr-legacy-evidence.28866.spec.ts` from the returned 28866 rows, then run `details()` over it. Expected: core readiness and use = the b_parupalli SharePoint link; complementary #2..#9 = the cimmyt.org/blogs links of rbip 2450 and 2509-2517, each element its own.
+  2. Build `qa-results.ipsr-legacy-evidence.28866.spec.ts` from the returned 28866 rows, then run `details()` over it. Expected: core readiness and use = the core's SharePoint link (core rbip 2448 — corrected 2026-12-09 from 2450); the 9 complementary elements 2509–2517 = their own legacy links (readiness: the same cimmyt.org/blogs link on all 9; use: a distinct news link on 2509, the blog link on 2510–2517). The committed spec uses token-free placeholders with that shape (validation S-1).
   3. Cross-check the expected output of all 8 packages against `IPSR-2026-Step3-evidence-December-batch.csv` (the owner provides the path). Record a match/mismatch table in `execution.md`, for `/akili-validate`.
 - **Implements:** settles P-9 and P-10; LEV-R-1 "ITSM-1833 case" and complementary pairing on real data; defect class "Real data differs from fixture"
 - **Files (expected):** new `qa-results.ipsr-legacy-evidence.28866.spec.ts`; `execution.md` entries
@@ -132,9 +132,9 @@
   - **Disqualifier:** a fixture whose rows were not pasted by the owner from a real query is not evidence for P-9. If no environment can be reached, P-9/P-10 stay `UNVERIFIED`, the class stays open, and `/akili-validate` cannot PASS (requirements §7).
   - **Consumers:** none (new test, read-only queries).
 - **Definition of done:**
-  - [ ] Query results recorded (counts and links only), P-9 and P-10 marked verified or refuted in `design.md` with the date
-  - [ ] 28866 spec red before / green after, quoted
-  - [ ] CSV cross-check table for the 8 packages in `execution.md`
+  - [x] Query results recorded (counts and links only), P-9 and P-10 marked verified or refuted in `design.md` with the date
+  - [x] 28866 spec red before / green after, quoted
+  - [x] CSV cross-check table for the 8 packages in `execution.md`
 - **Skills:** `nestjs-testing`, `systematic-debugging` (if a mismatch appears)
 
 ## 4. Traceability

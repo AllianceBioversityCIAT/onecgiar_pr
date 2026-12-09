@@ -113,9 +113,9 @@ describe('applyIpsrLegacyEvidence (ITSM-1833)', () => {
       const db: FixtureDb = {
         [TABLE]: [
           row(2450, 1, 1, {
-            use_evidence_link: '  https://sp.example/b_parupalli/x  ',
+            use_evidence_link: '  https://sp.example/owner/x  ',
             use_details_of_evidence: 'p. 4',
-            readinees_evidence_link: 'https://sp.example/b_parupalli/r',
+            readinees_evidence_link: 'https://sp.example/owner/r',
             readiness_details_of_evidence: '   ',
           }),
         ],
@@ -125,10 +125,10 @@ describe('applyIpsrLegacyEvidence (ITSM-1833)', () => {
       await apply(db, values);
 
       expect(values.get(1)[CORE_USE]).toEqual([
-        legacyItem('https://sp.example/b_parupalli/x', 'p. 4'),
+        legacyItem('https://sp.example/owner/x', 'p. 4'),
       ]);
       expect(values.get(1)[CORE_READINESS]).toEqual([
-        legacyItem('https://sp.example/b_parupalli/r', null),
+        legacyItem('https://sp.example/owner/r', null),
       ]);
     });
 
