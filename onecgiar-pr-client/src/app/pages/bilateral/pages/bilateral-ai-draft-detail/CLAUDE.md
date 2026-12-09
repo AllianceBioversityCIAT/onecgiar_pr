@@ -1,6 +1,6 @@
 # bilateral-ai-draft-detail
 
-**Verified:** 2026-08-31 · branch performance-refactor · bf8df3930
+**Verified:** 2026-12-09 · branch feature/itsm-1831-ai-web-link-sources · working tree (AWL-T-8)
 
 ## Qué es
 Ficha de un borrador generado por IA: muestra lo que el modelo extrajo
@@ -24,9 +24,10 @@ y ofrece las dos acciones terminales — **Create Result** y **Discard**.
 | Componente | Qué hace | Trampa |
 |---|---|---|
 | `draft-result-card/` | Pinta `extracted_mds` (título, descripción, geo, lead center, partners, innovation dev). Resuelve nombres de país y sub-nacional con CLARISA. | Renderiza **solo** los bloques que conoce: si la IA extrae un tipo de resultado nuevo, sus campos no se ven aquí aunque sí se promuevan. |
-| `draft-evidence-list/` | Lista `document_keys` / `audio_keys` / `text_context` y pide una URL firmada por cada clave. | ⚠️ Enseña el **nombre de la clave S3** (`<uuid>-<archivo>`), no el nombre original. Y si la firma falla queda un reloj de arena con el título "Generating link…" para siempre. |
+| `draft-evidence-list/` | Lista `document_keys` / `audio_keys` / `web_links` / `text_context`. Pide una URL firmada por cada clave de documento y audio; los enlaces web **no** piden URL firmada. | ⚠️ Enseña el **nombre de la clave S3** (`<uuid>-<archivo>`), no el nombre original. Y si la firma falla queda un reloj de arena con el título "Generating link…" para siempre. |
 
 ## Trampas (⚠️ = ya rompió algo)
+- ⚠️ **Los enlaces web salen de `job.web_links` (`[{url, kind}]`, sin `key`), no de las filas de evidencia ni del bucle de URLs firmadas.** Se pintan como `<a target="_blank" rel="noopener noreferrer">` con la URL original (AWL-R-14). El endpoint de URL firmada solo acepta claves de documento y audio: meter un enlace en el bucle de `loadSignedUrls` da error por cada uno. `web_links: null` (jobs viejos) se ve igual que antes.
 - ⚠️ **El promote no es idempotente.** El servidor repuebla el resultado desde
   `extracted_mds` y marca el draft como descartado; un segundo click duplicaría
   filas y luego daría 404. Por eso `onPromoteConfirm()` corta con

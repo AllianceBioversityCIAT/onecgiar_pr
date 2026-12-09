@@ -7,6 +7,11 @@ export interface BilateralAiJobUser {
   email?: string;
 }
 
+export interface BilateralAiWebLink {
+  url: string;
+  kind: string;
+}
+
 export interface BilateralAiJob {
   job_id: string;
   user_id: number;
@@ -17,6 +22,8 @@ export interface BilateralAiJob {
   bucket_name: string;
   document_keys: string[];
   audio_keys: string[];
+  /** `AWL-R-14`: submitted web links without snapshot keys (`AWL-DD-7`); null or absent on old jobs. */
+  web_links?: BilateralAiWebLink[] | null;
   text_context: string | null;
   status: BilateralAiJobStatus;
   attempts: number;

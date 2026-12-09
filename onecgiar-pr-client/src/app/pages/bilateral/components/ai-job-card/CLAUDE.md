@@ -51,6 +51,8 @@ service injection, no timer of its own.
   can key its `expectations` map the same way this card derives its own mix — keep the two in sync
   if either changes.
 
+- Web links count as documents (AWL-R-14): the card reads `documentCount + webLinkCount` (`documentTotal`) for the mix line and the reading label. `mixClassFromCounts` is unchanged: links never make a job `audio`.
+
 ## Decisions
 - Card is presentational/input-driven rather than service-injecting — because the drawer already
   owns the full job list and every cross-job computation; a second consumer of the service would
@@ -58,4 +60,4 @@ service injection, no timer of its own.
 
 - The program shows as `SP01 - Name` via `bilateralAiJobProgramLabel(job)` (`programName` from `program_name`, `null` -> bare code); no inline string template.
 
-**Verified:** 2026-10-13 · branch qa-development-2026-ss · program-full-names-labels-part-2 PF2-T-5
+**Verified:** 2026-12-09 · branch feature/itsm-1831-ai-web-link-sources · working tree (AWL-T-8)

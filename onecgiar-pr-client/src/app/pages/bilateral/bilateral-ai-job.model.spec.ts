@@ -107,6 +107,39 @@ describe('bilateral-ai-job.model', () => {
       expect(job.documentKeys).toEqual([]);
       expect(job.audioKeys).toEqual([]);
     });
+
+    it('AWL-R-14: web_links defaults to [] when absent or null (old jobs unchanged, AWL-AC-9)', () => {
+      expect(normalizeJob(rawJob()).webLinks).toEqual([]);
+      expect(normalizeJob(rawJob({ web_links: null })).webLinks).toEqual([]);
+    });
+
+    it('AWL-R-14: keeps web_links entries as {url, kind}', () => {
+      const job = normalizeJob(rawJob({ web_links: [{ url: 'https://example.org/a', kind: 'html' }] }));
+      expect(job.webLinks).toEqual([{ url: 'https://example.org/a', kind: 'html' }]);
+    });
+  });
+
+  describe('web links count as documents', () => {
+    const link = [{ url: 'https://example.org/a', kind: 'html' }];
+
+    it('reading_transcribing label for a links-only job is the documents label', () => {
+      const job = normalizeJob(rawJob({ stage: 'extracting', document_keys: [], audio_keys: [], web_links: link }));
+      expect(buildStepperModel(job).find(s => s.id === 'reading_transcribing')?.label).toBe('Reading your documents (estimated)');
+    });
+
+    it('a link plus audio reads as "Reading and transcribing"', () => {
+      const job = normalizeJob(rawJob({ stage: 'extracting', document_keys: [], audio_keys: ['audio/a.mp3'], web_links: link }));
+      expect(buildStepperModel(job).find(s => s.id === 'reading_transcribing')?.label).toBe('Reading and transcribing your sources (estimated)');
+    });
+
+    it('mixClass of a links-only job is documents', () => {
+      expect(mixClass(normalizeJob(rawJob({ document_keys: [], audio_keys: [], web_links: link })))).toBe('documents');
+    });
+
+    it('normalizeListJob defaults web_link_count to 0 and parses a string count', () => {
+      expect(normalizeListJob(rawListJob()).webLinkCount).toBe(0);
+      expect(normalizeListJob(rawListJob({ web_link_count: '2' })).webLinkCount).toBe(2);
+    });
   });
 
   // ── buildStepperModel ────────────────────────────────────────────────
