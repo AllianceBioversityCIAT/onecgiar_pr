@@ -1555,6 +1555,50 @@ describe('BilateralAiService (unit)', () => {
       );
     });
 
+    // AWL-DD-6 / AWL-T-5 falsifier (2): the PATCH guard accepts a WEB_LINK and still refuses a
+    // VOICE_NOTE (case above), with the new message.
+    it('accepts marking a WEB_LINK as formal evidence (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: { center_id: 7 },
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([]);
+      stubs.evidenceRepository.findOne.mockResolvedValue({
+        id: 11,
+        draft_id: 5,
+        source_type: DraftEvidenceSourceType.WEB_LINK,
+        is_active: true,
+      });
+
+      await service.setFormalEvidence(5, 11, true, 42);
+
+      expect(stubs.evidenceRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ is_formal_evidence: true }),
+      );
+    });
+
+    it('refuses a VOICE_NOTE with the document-or-web-link message (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: { center_id: 7 },
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([]);
+      stubs.evidenceRepository.findOne.mockResolvedValue({
+        id: 10,
+        draft_id: 5,
+        source_type: DraftEvidenceSourceType.VOICE_NOTE,
+        is_active: true,
+      });
+
+      await expect(service.setFormalEvidence(5, 10, true, 42)).rejects.toThrow(
+        'Only document or web link sources can become formal evidence.',
+      );
+    });
+
     it('should throw NotFoundException when evidence not found', async () => {
       const { service, stubs } = makeService();
       stubs.draftRepository.findOne.mockResolvedValue({
@@ -1593,6 +1637,55 @@ describe('BilateralAiService (unit)', () => {
       expect(stubs.resultRepository.update).toHaveBeenCalledWith(100, {
         status_id: expect.any(Number),
       });
+    });
+
+    // AWL-DD-6: promoteDraft accepts a formal WEB_LINK and still refuses a formal VOICE_NOTE.
+    it('promotes a draft whose formal evidence includes a WEB_LINK (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        result_id: 100,
+        job: { program_code: null, user_id: 42, center_id: 7 },
+        extracted_mds: null,
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([
+        {
+          is_formal_evidence: true,
+          source_type: DraftEvidenceSourceType.WEB_LINK,
+        },
+        {
+          is_formal_evidence: true,
+          source_type: DraftEvidenceSourceType.DOCUMENT,
+        },
+      ]);
+
+      await service.promoteDraft(5, 42);
+
+      expect(stubs.resultRepository.update).toHaveBeenCalledWith(100, {
+        status_id: expect.any(Number),
+      });
+    });
+
+    it('still refuses a formal VOICE_NOTE on promotion, with the new message (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        result_id: 100,
+        job: { program_code: null, user_id: 42, center_id: 7 },
+        extracted_mds: null,
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([
+        {
+          is_formal_evidence: true,
+          source_type: DraftEvidenceSourceType.VOICE_NOTE,
+        },
+      ]);
+
+      await expect(service.promoteDraft(5, 42)).rejects.toThrow(
+        'Only document or web link sources can become formal evidence.',
+      );
     });
 
     it('should call populateInitiativeAndTocFromProgramCode with job program_code', async () => {
@@ -1826,6 +1919,77 @@ describe('BilateralAiService (unit)', () => {
       expect(stubs.draftRepository.update).toHaveBeenCalledWith(5, {
         is_discarded: true,
       });
+    });
+  });
+
+  // AWL-R-9 / AWL-T-5 falsifier (1): one WEB_LINK per link per draft, no DOCUMENT for the snapshot.
+  describe('createDraftFromCandidate — WEB_LINK draft evidence (AWL-T-5)', () => {
+    it('writes 1 DOCUMENT + 1 WEB_LINK per draft and never the snapshot as a DOCUMENT', async () => {
+      const { service, stubs } = makeService();
+      const evidenceRows: any[] = [];
+      stubs.evidenceRepository.save.mockImplementation(async (row: any) => {
+        const saved = { ...row, id: evidenceRows.length + 1 };
+        evidenceRows.push(saved);
+        return saved;
+      });
+      stubs.jobRepository.findOne.mockResolvedValue({
+        job_id: 'j1',
+        status: BilateralAiJobStatus.PENDING,
+        attempts: 0,
+        bucket_name: 'b',
+        document_keys: ['prms/j1/report.pdf'],
+        web_links: [
+          {
+            url: 'https://example.org/page',
+            key: 'prms/j1/uuid-weblink-1.txt',
+            kind: 'text',
+          },
+          {
+            url: 'https://example.org/paper.pdf',
+            key: 'prms/j1/uuid-weblink-2.pdf',
+            kind: 'pdf',
+          },
+        ],
+        audio_keys: [],
+        text_context: null,
+        user_id: 42,
+      });
+      stubs.textMining.normalize.mockReturnValue({
+        results: [{ indicator: 'Innovation Development', title: 'X' }],
+        interactionId: null,
+      });
+
+      await service.processJob('j1');
+
+      const docs = evidenceRows.filter(
+        (r) => r.source_type === DraftEvidenceSourceType.DOCUMENT,
+      );
+      const links = evidenceRows.filter(
+        (r) => r.source_type === DraftEvidenceSourceType.WEB_LINK,
+      );
+      expect(docs).toHaveLength(1);
+      expect(docs[0].file_name).toBe('report.pdf');
+      expect(links).toHaveLength(2);
+      expect(links[0]).toEqual(
+        expect.objectContaining({
+          object_key: 'prms/j1/uuid-weblink-1.txt',
+          file_name: null,
+          mime_type: 'text/plain',
+          source_url: 'https://example.org/page',
+          is_formal_evidence: true,
+          file_management_reference: null,
+          is_active: true,
+        }),
+      );
+      expect(links[1].mime_type).toBe('application/pdf');
+      expect(links[1].source_url).toBe('https://example.org/paper.pdf');
+      expect(
+        evidenceRows.some(
+          (r) =>
+            r.source_type === DraftEvidenceSourceType.DOCUMENT &&
+            String(r.object_key).includes('weblink'),
+        ),
+      ).toBe(false);
     });
   });
 
