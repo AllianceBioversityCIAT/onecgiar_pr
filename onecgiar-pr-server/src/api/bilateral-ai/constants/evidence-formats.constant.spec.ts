@@ -1,5 +1,6 @@
 import {
   QUALIFYING_EVIDENCE_EXTENSIONS,
+  canBeFormalEvidence,
   isQualifyingEvidenceDocument,
 } from './evidence-formats.constant';
 import { DraftEvidenceSourceType } from '../entities/draft-evidence.entity';
@@ -90,5 +91,17 @@ describe('isQualifyingEvidenceDocument', () => {
         file_name: null,
       }),
     ).toBe(false);
+  });
+});
+
+// AWL-DD-6 — one shared predicate for both formal-evidence guards.
+describe('canBeFormalEvidence', () => {
+  it.each([
+    [DraftEvidenceSourceType.DOCUMENT, true],
+    [DraftEvidenceSourceType.WEB_LINK, true],
+    [DraftEvidenceSourceType.VOICE_NOTE, false],
+    [DraftEvidenceSourceType.TEXT_CONTEXT, false],
+  ])('%s -> %s', (sourceType, expected) => {
+    expect(canBeFormalEvidence(sourceType)).toBe(expected);
   });
 });

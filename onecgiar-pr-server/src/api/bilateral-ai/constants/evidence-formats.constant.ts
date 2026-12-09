@@ -60,3 +60,16 @@ export function isQualifyingEvidenceDocument(
 
   return QUALIFYING_EVIDENCE_EXTENSIONS.includes(extension);
 }
+
+/**
+ * AWL-DD-6 — the one predicate both formal-evidence guards share (`setFormalEvidence` and
+ * `promoteDraft`), so they cannot drift apart. `VOICE_NOTE` and `TEXT_CONTEXT` stay refused.
+ */
+export function canBeFormalEvidence(
+  sourceType: DraftEvidenceSourceType,
+): boolean {
+  return (
+    sourceType === DraftEvidenceSourceType.DOCUMENT ||
+    sourceType === DraftEvidenceSourceType.WEB_LINK
+  );
+}
