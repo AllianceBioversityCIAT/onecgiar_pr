@@ -55,7 +55,10 @@ import {
   BilateralAiExpectationsMix,
   BilateralAiExpectationsResponseDto,
 } from '../dto/bilateral-ai-expectations.dto';
-import { isQualifyingEvidenceDocument } from '../constants/evidence-formats.constant';
+import {
+  canBeFormalEvidence,
+  isQualifyingEvidenceDocument,
+} from '../constants/evidence-formats.constant';
 
 /**
  * The complete server `stage` vocabulary (`design.md` §3.1, `requirements.md` §2 Glossary).
@@ -815,9 +818,9 @@ export class BilateralAiService {
       where: { id: evidenceId, draft_id: draft.id, is_active: true },
     });
     if (!evidence) throw new NotFoundException('Draft evidence not found.');
-    if (formal && evidence.source_type !== DraftEvidenceSourceType.DOCUMENT) {
+    if (formal && !canBeFormalEvidence(evidence.source_type)) {
       throw new BadRequestException(
-        'Only document sources can become formal evidence.',
+        'Only document or web link sources can become formal evidence.',
       );
     }
     evidence.is_formal_evidence = formal;
@@ -832,13 +835,9 @@ export class BilateralAiService {
       order: { created_date: 'ASC' },
     });
     const formalEvidence = evidence.filter((item) => item.is_formal_evidence);
-    if (
-      formalEvidence.some(
-        (item) => item.source_type !== DraftEvidenceSourceType.DOCUMENT,
-      )
-    ) {
+    if (formalEvidence.some((item) => !canBeFormalEvidence(item.source_type))) {
       throw new BadRequestException(
-        'Only document sources can become formal evidence.',
+        'Only document or web link sources can become formal evidence.',
       );
     }
 
@@ -1377,6 +1376,22 @@ export class BilateralAiService {
           source_type: DraftEvidenceSourceType.DOCUMENT,
           file_name: fileName,
         }),
+        file_management_reference: null,
+        is_active: true,
+      });
+    }
+    // AWL-R-9 / AWL-DD-5: one WEB_LINK row per link carrying the original address. The text
+    // snapshot (`key`) is only the AI's input; it is never written as a DOCUMENT row.
+    for (const link of job.web_links ?? []) {
+      await this.evidenceRepository.save({
+        draft_id: draft.id,
+        source_type: DraftEvidenceSourceType.WEB_LINK,
+        object_key: link.key,
+        file_name: null,
+        mime_type: link.kind === 'pdf' ? 'application/pdf' : 'text/plain',
+        file_size: null,
+        source_url: link.url,
+        is_formal_evidence: true,
         file_management_reference: null,
         is_active: true,
       });

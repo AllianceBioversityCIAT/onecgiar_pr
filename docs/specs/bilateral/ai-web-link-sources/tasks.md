@@ -165,7 +165,7 @@
   - [ ] **I-3:** the full request path is listed in `execution.md` with the time budget per step, and the measurement handed to T-9.
   - [ ] Existing bilateral-ai specs green. Type-check + lint green.
 
-### `AWL-T-5` — `WEB_LINK` draft evidence, both formal guards, link evidence on promotion
+### `AWL-T-5` — `WEB_LINK` draft evidence, both formal guards, link evidence on promotion `[x]`
 
 - **Type:** server
 - **Description:**
@@ -192,9 +192,9 @@
   - **Disqualifier:** if the link pass needs to change ADE's document-transfer selection or checkpoint semantics, stop. DD-6 assumed a separate pass.
   - **Consumers:** P-7/P-17: `setFormalEvidence` (`:818-822`), `promoteDraft` (`:834-843`), `transferForDraft` (`bilateral-ai-evidence-transfer.service.ts:55-80`), `isQualifyingEvidenceDocument` (unchanged for documents). Client `PATCH_bilateralAiEvidence` (`bilateral-api.service.ts:326`, no caller component). Tests: `bilateral-ai.service.spec.ts`, `bilateral-ai-evidence-transfer.service.spec.ts`, `evidence-formats.constant.spec.ts`. The Implementer greps `Only document sources` over `onecgiar-pr-server/src` and `onecgiar-pr-client/src` (incl. `*.cy.ts`) and lists every hit.
 - **Definition of done:**
-  - [ ] Falsifiers (1)-(5) observed.
-  - [ ] **I-5:** `is_public` value decided, written and tested. Rationale in `execution.md`.
-  - [ ] Type-check + lint green.
+  - [x] Falsifiers (1)-(5) observed.
+  - [x] **I-5:** `is_public` value decided, written and tested. Rationale in `execution.md`.
+  - [x] Type-check + lint green.
 
 ### `AWL-T-6` — Response projections (no snapshot key to the client)
 
