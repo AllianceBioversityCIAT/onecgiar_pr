@@ -84,7 +84,7 @@
   - [ ] No file under `docs/specs/changes/innovation-use-2026-total-and-new-users/` staged
 - **Skills:** `nestjs`, `nestjs-testing`, `tdd`
 
-### [ ] LEV-T-2 — Contract doc and code comments
+### [x] LEV-T-2 — Contract doc and code comments
 
 - **Type:** docs + comments
 - **Description:**
