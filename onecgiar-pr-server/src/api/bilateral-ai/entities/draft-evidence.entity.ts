@@ -13,6 +13,7 @@ export enum DraftEvidenceSourceType {
   DOCUMENT = 'DOCUMENT',
   VOICE_NOTE = 'VOICE_NOTE',
   TEXT_CONTEXT = 'TEXT_CONTEXT',
+  WEB_LINK = 'WEB_LINK',
 }
 
 @Entity('bilateral_ai_draft_evidence')
@@ -41,6 +42,9 @@ export class DraftEvidence {
 
   @Column({ name: 'file_size', type: 'bigint', nullable: true })
   file_size: number | null;
+
+  @Column({ name: 'source_url', type: 'varchar', length: 2048, nullable: true })
+  source_url: string | null;
 
   @Column({ name: 'is_formal_evidence', type: 'boolean', default: false })
   is_formal_evidence: boolean;
