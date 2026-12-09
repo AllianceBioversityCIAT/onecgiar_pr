@@ -112,11 +112,11 @@ const DB: FixtureDb = {
       readinees_evidence_link: 'https://cimmyt.org/blogs/c',
       use_evidence_link: 'https://new/e2',
     }),
-    // 2450: the core row of the 28866 case
+    // 2450: a synthetic core row (the core row of the 28866 case is rbip 2448 in PROD)
     element(2450, 1, {
-      use_evidence_link: '  https://sp.example/b_parupalli/x  ',
+      use_evidence_link: '  https://sp.example/owner/x  ',
       use_details_of_evidence: 'p. 4',
-      readinees_evidence_link: 'https://sp.example/b_parupalli/r',
+      readinees_evidence_link: 'https://sp.example/owner/r',
       readiness_details_of_evidence: '   ',
     }),
     // 2512: INACTIVE complementary element with a legacy link
@@ -232,11 +232,11 @@ describe('QaResultsService.details: IPSR step 3 legacy evidence (ITSM-1833)', ()
 
     const r1 = valuesOf(res, R1);
     expect(r1[CORE_USE]).toEqual([
-      legacyItem('https://sp.example/b_parupalli/x', 'p. 4'),
+      legacyItem('https://sp.example/owner/x', 'p. 4'),
     ]);
     // whitespace-only details: description null
     expect(r1[CORE_READINESS]).toEqual([
-      legacyItem('https://sp.example/b_parupalli/r', null),
+      legacyItem('https://sp.example/owner/r', null),
     ]);
   });
 

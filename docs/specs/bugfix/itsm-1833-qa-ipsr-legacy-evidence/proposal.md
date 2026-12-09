@@ -47,7 +47,7 @@ For every innovation-package element, the core (role 1) and each complementary e
 
 - One post-read step in `QaResultsService.readValues()` (`qa-results.service.ts:220-239`), after `resolveLookups`. It only runs when one of the four evidence fields is in `toRead`.
 - One small reader for the four legacy columns of the batch's elements (one statement per batch, independent of the number of results).
-- Unit tests for cases (a) to (e) from the brief, plus a fixture test built from the real 28866 rows (rbip 2450, 2509-2517).
+- Unit tests for cases (a) to (e) from the brief, plus a fixture test built from the real 28866 rows (rbip 2450, 2509-2517). *(Corrected 2026-12-09 by the PROD query: core rbip 2448, 9 complementary elements 2509–2517; the core link is a personal SharePoint share link.)*
 - Update the comments in `ipsr-step-3.ts:39-44` and `pending-catalog.ts:28` to say the columns are now used as a fallback for the value, though still not catalogued as fields.
 - A validation report checked against the CSV for 7949, 28849, 28859, 28866, 28871, 28886, 28889 and 28904 (TEST DB or fixture).
 
@@ -83,7 +83,7 @@ For every innovation-package element, the core (role 1) and each complementary e
 ### Reproduction Steps
 
 1. On TEST (or a PROD copy), call `POST /api/qa/results/details` with `{ phase_year: 2026, result_ids: [<id of 28866>] }`.
-2. Expected: core readiness/use = the `b_parupalli` SharePoint link; complementary #2..#9 = cimmyt.org/blogs links.
+2. Expected: core readiness/use = the core's SharePoint link; complementary #2..#9 = cimmyt.org/blogs links. *(Corrected 2026-12-09 by the PROD query: core rbip 2448, 9 complementary elements 2509–2517; the core link is a personal SharePoint share link.)*
 3. Actual: every `*_evidences` is `[]`. The levels are filled.
 
 ### Root Cause (confirmed)
@@ -141,7 +141,7 @@ There is no kaizen log (`docs/specs/kaizen-log.md` is absent). Two related kaize
 ## 12. Success Criteria
 
 - Unit tests: (a) legacy column only → 1 item with link and description; (b) new rows present → output identical to today; (c) neither → `[]`; (d) core and complementary; (e) readiness and use independent (one filled, the other not).
-- Fixture or TEST check of 28866: core readiness and use = the `b_parupalli` SharePoint link; complementary #2..#9 = the cimmyt.org/blogs links from `readinees_evidence_link` / `use_evidence_link` of rbip 2450 and 2509-2517.
+- Fixture or TEST check of 28866: core readiness and use = the core's SharePoint link; complementary #2..#9 = the cimmyt.org/blogs links from `readinees_evidence_link` / `use_evidence_link` of rbip 2450 and 2509-2517. *(Corrected 2026-12-09 by the PROD query: core rbip 2448, 9 complementary elements 2509–2517; the core link is a personal SharePoint share link.)*
 - CSV cross-check for the 8 packages, written up in `validation-report.md`.
 - Snapshot test green with **no** `catalog_version` change; the rest of the qa-catalog suite green; `npm run migration:check:ci` reports no pending migrations; lint clean.
 
