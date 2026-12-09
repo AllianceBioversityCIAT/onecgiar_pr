@@ -2191,6 +2191,149 @@ describe('BilateralAiService (unit)', () => {
     });
   });
 
+  // AWL-T-6 / AWL-DD-7 / P-16 / AWL-R-14: the snapshot storage key of a web link never reaches
+  // the client. The user sees the URL they gave and the kind, nothing else.
+  describe('web link response projections (AWL-T-6)', () => {
+    const SNAPSHOT_KEY = 'prms/bilateral-ai/J/u-weblink-1.txt';
+    const LEAK = 'weblink-1.txt';
+    const webLinkJob = (extra: Record<string, unknown> = {}) => ({
+      job_id: 'J',
+      user_id: 42,
+      center_id: 7,
+      program_code: 'SP01',
+      status: BilateralAiJobStatus.COMPLETED,
+      document_keys: [],
+      audio_keys: [],
+      web_links: [
+        { url: 'https://example.org/a', key: SNAPSHOT_KEY, kind: 'text' },
+      ],
+      ...extra,
+    });
+    const webLinkEvidence = () => ({
+      id: 11,
+      draft_id: 5,
+      source_type: DraftEvidenceSourceType.WEB_LINK,
+      object_key: SNAPSHOT_KEY,
+      is_active: true,
+    });
+
+    it('getJob projects web_links to [{url, kind}] and never contains the snapshot key', async () => {
+      const { service, stubs } = makeService();
+      stubs.jobRepository.findOne.mockResolvedValue(webLinkJob());
+
+      const result = await service.getJob('J', 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      expect(result.response.web_links).toEqual([
+        { url: 'https://example.org/a', kind: 'text' },
+      ]);
+    });
+
+    it('listDrafts never contains the snapshot key and still exposes job.user', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.find.mockResolvedValue([
+        { id: 5, job: webLinkJob() },
+      ]);
+      stubs.userRepository.find.mockResolvedValue([
+        { id: 42, first_name: 'Ana', last_name: 'Diaz', email: 'a@cgiar.org' },
+      ]);
+
+      const result = await service.listDrafts(42, 7);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      expect((result[0] as any).job.user).toEqual({
+        id: 42,
+        first_name: 'Ana',
+        last_name: 'Diaz',
+        email: 'a@cgiar.org',
+      });
+      expect((result[0] as any).job.web_links).toEqual([
+        { url: 'https://example.org/a', kind: 'text' },
+      ]);
+    });
+
+    it('getDraft never contains the snapshot key in the job relation or the evidence list', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: webLinkJob(),
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([
+        webLinkEvidence(),
+        {
+          id: 12,
+          source_type: DraftEvidenceSourceType.DOCUMENT,
+          object_key: 'prms/bilateral-ai/J/u-doc.pdf',
+        },
+      ]);
+
+      const result = await service.getDraft(5, 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      const evidence = result.response.evidence as any[];
+      expect(evidence[0].object_key).toBeNull();
+      // other source types are left unchanged
+      expect(evidence[1].object_key).toBe('prms/bilateral-ai/J/u-doc.pdf');
+    });
+
+    it('getDraft never contains the snapshot key in the job relation when the evidence list is empty (job site isolated)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: webLinkJob(),
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([]);
+
+      const result = await service.getDraft(5, 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+    });
+
+    it('setFormalEvidence response never contains the snapshot key', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: webLinkJob(),
+      });
+      stubs.evidenceRepository.findOne.mockResolvedValue(webLinkEvidence());
+
+      const result = await service.setFormalEvidence(5, 11, true, 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      expect((result.response as any).is_formal_evidence).toBe(true);
+      // the persisted row keeps the key (only the response is projected)
+      expect(stubs.evidenceRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ object_key: SNAPSHOT_KEY }),
+      );
+    });
+
+    it('an old job (web_links null) projects to web_links null with every other field unchanged (AWL-AC-9)', async () => {
+      const { service, stubs } = makeService();
+      stubs.jobRepository.findOne.mockResolvedValue(
+        webLinkJob({ web_links: null }),
+      );
+
+      const result = await service.getJob('J', 42);
+
+      expect(result.response.web_links).toBeNull();
+      expect(result.response.center_id).toBe(7);
+      expect(result.response.document_keys).toEqual([]);
+    });
+
+    it('getSignedUrl refuses a snapshot key with 404 (allowlist stays files + audio)', async () => {
+      const { service, stubs } = makeService();
+      stubs.jobRepository.findOne.mockResolvedValue(webLinkJob());
+
+      await expect(service.getSignedUrl(SNAPSHOT_KEY, user)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(stubs.storage.getSignedUrl).not.toHaveBeenCalled();
+    });
+  });
+
   describe('promoteDraft', () => {
     it('should update result status to Editing', async () => {
       const { service, stubs } = makeService();

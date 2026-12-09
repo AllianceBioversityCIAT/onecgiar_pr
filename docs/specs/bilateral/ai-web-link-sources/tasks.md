@@ -196,7 +196,7 @@
   - [x] **I-5:** `is_public` value decided, written and tested. Rationale in `execution.md`.
   - [x] Type-check + lint green.
 
-### `AWL-T-6` — Response projections (no snapshot key to the client)
+### `AWL-T-6` — Response projections (no snapshot key to the client) `[x]`
 
 - **Type:** server
 - **Description:** Add `toClientJob(job)`, which maps `web_links` to `[{url, kind}]` and keeps every other field including the `job.user` attached at `:770-774`. Add `toClientEvidence(row)`, which returns a `WEB_LINK` row with `object_key: null`. Apply them at all five P-16 sites: `getJob` (`:312-316`), `listDrafts` (`:752`), the draft relation used by `getDraft` (`:787`), `getDraft` evidence (`:796-801`), and the `setFormalEvidence` response (`:824-825`). The signed-url allowlist (`:693`) stays files + audio.
@@ -214,8 +214,8 @@
   - **Disqualifier:** if a client consumer turns out to read `object_key` of a `WEB_LINK` row, stop and re-specify the client contract. None is expected (P-6).
   - **Consumers:** P-16 sites. Client readers of the job and draft: `bilateral-ai.interfaces.ts`, `bilateral-ai-job.model.ts`, `draft-evidence-list.component.ts`, `ai-job-card.component.ts`. Tests: `bilateral-ai.service.spec.ts`, `bilateral-ai.controller.spec.ts`.
 - **Definition of done:**
-  - [ ] The leak test passes at all four responses, with each mutation observed red.
-  - [ ] Type-check + lint green.
+  - [x] The leak test passes at all four responses, with each mutation observed red.
+  - [x] Type-check + lint green.
 
 ### `AWL-T-7` — Client: web links on the upload screen
 
