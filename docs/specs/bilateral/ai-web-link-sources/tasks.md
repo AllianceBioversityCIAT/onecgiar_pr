@@ -87,7 +87,7 @@
   - [x] **P-19 settled:** both `lookup` callback forms tested. Outcome recorded in `execution.md` and the P-19 row.
   - [x] Type-check + lint green.
 
-### `AWL-T-3` — Web link fetcher and extractor service
+### `AWL-T-3` — Web link fetcher and extractor service `[x]`
 
 - **Type:** server
 - **Description:** Create `BilateralAiWebLinkService` (`services/bilateral-ai-web-link.service.ts`). `fetchAll(urls)` does the following:
@@ -121,10 +121,10 @@
   - **Disqualifier:** if the slow-drip test's elapsed time varies across three runs by more than 2 s, it is not evidence. Report the spread and fix the harness clock (fake timers or a deterministic server) before claiming `AWL-R-4`. If `html-to-text` adds a cold-start-heavy dependency (more than ~1 MB unpacked), stop and record it for the Leader. DD-3 assumed pure-JS and small.
   - **Consumers:** `bilateral.module.ts` providers list (new provider only). `HttpExceptionFilter` (`shared/handlers/error.exception.ts`) logs the stack of anything thrown, which is why raw errors must never escape (I-4).
 - **Definition of done:**
-  - [ ] All falsifiers above observed red under their mutation and green after, quoted in `execution.md`.
-  - [ ] **I-4:** no raw axios/DNS error crosses the service boundary (test).
-  - [ ] **I-16:** every refusal path destroys the stream (test using a stream spy).
-  - [ ] Type-check + lint green. `npm ls html-to-text` shows a direct dependency.
+  - [x] All falsifiers above observed red under their mutation and green after, quoted in `execution.md`.
+  - [x] **I-4:** no raw axios/DNS error crosses the service boundary (test).
+  - [x] **I-16:** every refusal path destroys the stream (test using a stream spy).
+  - [x] Type-check + lint green. `npm ls html-to-text` shows a direct dependency.
 
 ### `AWL-T-4` — `createJob` integration, mining keys, retry, counts, rate limit
 
