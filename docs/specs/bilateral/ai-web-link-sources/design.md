@@ -187,7 +187,7 @@ None.
 
 - Added latency on create = the slowest link, capped at 20 s, under Lambda `timeout: 30` (`serverless.yaml:36`) and API Gateway's 29 s.
 - Memory: the fetcher buffers at most the size cap per link: 5 MB for HTML or text, 25 MB for a PDF. The streaming counter destroys the stream past the cap, so bigger bodies are never held. Worst case is 6 × 25 MB = 150 MB when all six links are PDFs. That equals today's worst case for six uploaded 25 MB files, which multer already holds in memory (`bilateral-ai-file-storage.service.ts:28-29`). The two cannot stack, because links and files share the cap of 6 sources.
-- Bundle: `html-to-text` (+ its `htmlparser2`, `deepmerge`, `selderee` deps, all pure JS) and `ipaddr.js` (no deps). Cold-start impact is noted, not measured: no QAS-4 regression is expected from these sizes.
+- Bundle: `html-to-text` ^9.0.5 (+ 12 pure-JS deps: `htmlparser2` 8, `entities`, `deepmerge` 4, `selderee`, `domutils`, `leac`, `parseley`, `peberminta`, …) and `ipaddr.js` (no deps). **Engines floor:** `html-to-text` 9.0.5 declares `node >=14`. No other package in the tree declares a higher floor, and the runtime CJS files use no API newer than Node 12, so P-12 holds on `nodejs14.x`. **Corrected 2026-12-09 (AWL-T-3, re-measured after the v9 pin):** the tree is 13 packages, 1.38 MB unpacked, over the ~1 MB the task assumed. Most of it is dual ESM/CJS builds, `.d.ts` and maps. The CJS runtime code Node loads is ~0.37 MB. `serverless.yaml` has no bundler, so `node_modules` ships as-is. The user approved the size on 2026-12-09. The version was pinned to v9 for Node 14 (P-12) after the AWL-T-3 review: `html-to-text` 10.x requires Node >=20.19 and its `deepmerge-ts` 8 uses `Object.hasOwn` and `Array.prototype.at`. Cold-start impact is noted, not measured.
 
 ## 9. Observability
 
@@ -229,7 +229,7 @@ Per-link outcome lines (§5). Refusals are `warn`, success is `log`. No new metr
 - **Context:** regex stripping misses entities, scripts and layout. No parser is installed (P-13).
 - **Decision:** add `html-to-text` as a direct dependency.
 - **Alternatives:** `cheerio` (heavier, DOM API not needed), `node-html-parser` (needs our own block/whitespace logic), regex (rejected).
-- **Consequences:** one pure-JS dependency tree. Output is plain text with paragraph breaks.
+- **Consequences:** one pure-JS dependency tree: 13 packages, 1.38 MB unpacked, ~0.37 MB of runtime JS (measured in AWL-T-3, 2026-12-09; size approved by the user, see §8). Pinned to `^9.0.5` (engines `node >=14`, `deepmerge` 4, `htmlparser2` 8) so it runs on the Node 14 runtime (P-12); v10 needs Node >=20.19 and was rejected after the AWL-T-3 review. Output is plain text with paragraph breaks.
 
 ### `AWL-DD-4`: Snapshots go to the AI as ordinary `keys`
 
