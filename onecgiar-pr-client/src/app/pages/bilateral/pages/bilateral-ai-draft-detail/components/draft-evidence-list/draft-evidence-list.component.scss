@@ -109,6 +109,11 @@
   min-width: 0;
 }
 
+a.del-item-name {
+  display: block;
+  text-decoration: underline;
+}
+
 .del-item-name {
   font-size: 12px;
   font-weight: 500;
