@@ -56,7 +56,7 @@
   - [x] Server type-check green.
   - [x] Entities map the new columns as nullable. Old rows read as `null`.
 
-### `AWL-T-2` — URL validation and SSRF guard module
+### `AWL-T-2` — URL validation and SSRF guard module `[x]`
 
 - **Type:** server
 - **Description:** Create `api/bilateral-ai/services/web-link/web-link-guard.ts`, a pure module with no Nest dependencies. It contains:
@@ -81,11 +81,11 @@
   - **Disqualifier:** if Node on CI or local refuses to call a custom `lookup` for the https agent (it would connect without the check), stop. That refutes DD-2 → Pivot Protocol, never a workaround. If the `{all:true}` form cannot be tested independently of the runtime Node version, report it as a gap and do not claim P-19 settled.
   - **Consumers:** none (new module). `ipaddr.js` 1.9.1 stays as a transitive dependency of `proxy-addr`. Verify `npm ls ipaddr.js` shows both and that our import resolves ^2.
 - **Definition of done:**
-  - [ ] Every `AWL-AC-3`/`AWL-AC-4` row green. Each named mutation observed red and quoted in `execution.md`.
-  - [ ] **I-1:** the redirect-hop check re-applies protocol, port and userinfo rules, with tests.
-  - [ ] **I-2:** `ipaddr.js` pinned ^2 as a direct dependency. `198.18.0.0/15` and `::/96` blocked, with tests.
-  - [ ] **P-19 settled:** both `lookup` callback forms tested. Outcome recorded in `execution.md` and the P-19 row.
-  - [ ] Type-check + lint green.
+  - [x] Every `AWL-AC-3`/`AWL-AC-4` row green. Each named mutation observed red and quoted in `execution.md`.
+  - [x] **I-1:** the redirect-hop check re-applies protocol, port and userinfo rules, with tests.
+  - [x] **I-2:** `ipaddr.js` pinned ^2 as a direct dependency. `198.18.0.0/15` and `::/96` blocked, with tests.
+  - [x] **P-19 settled:** both `lookup` callback forms tested. Outcome recorded in `execution.md` and the P-19 row.
+  - [x] Type-check + lint green.
 
 ### `AWL-T-3` — Web link fetcher and extractor service
 
