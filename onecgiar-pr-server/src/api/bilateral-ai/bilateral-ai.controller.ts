@@ -14,7 +14,13 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
-import { ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { ResponseInterceptor } from '../../shared/Interceptors/Return-data.interceptor';
 import { UserToken } from '../../shared/decorators/user-token.decorator';
 import { TokenDto } from '../../shared/globalInterfaces/token.dto';
@@ -31,6 +37,14 @@ export class BilateralAiController {
 
   @Post('jobs')
   @HttpCode(202)
+  @ApiOperation({
+    summary:
+      'Create an AI screening job from files, free text and/or web links (`web_links`, repeated field, 0..6)',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Source cap exceeded, or `{ code: "WEB_LINKS_REFUSED", message, links: [{ url, reason }] }` when a web link is invalid or cannot be read. A user with 5 or more web-link jobs in the last 10 minutes gets 429.',
+  })
   @UseInterceptors(
     FileFieldsInterceptor([
       { name: 'documents', maxCount: 6 },

@@ -219,13 +219,15 @@ export class BilateralAiNotificationsService {
   }
 
   private describeSourceMix(
-    job: Pick<BilateralAiJob, 'document_keys' | 'audio_keys'>,
+    job: Pick<BilateralAiJob, 'document_keys' | 'audio_keys' | 'web_links'>,
   ): string {
     const docs = job.document_keys?.length ?? 0;
     const audio = job.audio_keys?.length ?? 0;
+    const links = job.web_links?.length ?? 0;
     const parts: string[] = [];
     if (docs > 0) parts.push(`${docs} document${docs === 1 ? '' : 's'}`);
     if (audio > 0) parts.push(`${audio} audio file${audio === 1 ? '' : 's'}`);
+    if (links > 0) parts.push(`${links} web link${links === 1 ? '' : 's'}`);
     return parts.length ? parts.join(' · ') : 'no sources';
   }
 
@@ -319,7 +321,9 @@ export class BilateralAiNotificationsService {
 
     const compiled = handlebars.compile(templateRow.template);
     const sourceCount =
-      (job.document_keys?.length ?? 0) + (job.audio_keys?.length ?? 0);
+      (job.document_keys?.length ?? 0) +
+      (job.audio_keys?.length ?? 0) +
+      (job.web_links?.length ?? 0);
     const userName = user.first_name || 'there';
 
     let variables: Record<string, unknown>;

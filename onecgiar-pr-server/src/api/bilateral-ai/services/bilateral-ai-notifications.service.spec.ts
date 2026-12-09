@@ -480,4 +480,76 @@ describe('BilateralAiNotificationsService (unit)', () => {
       expect(templateRepository.findOne).not.toHaveBeenCalled();
     });
   });
+
+  // `AWL-T-4` (spec `bilateral/ai-web-link-sources`): web links in the source mix and count.
+  describe('web links (AWL-T-4)', () => {
+    const link = (n: number) => ({
+      url: `https://a.org/${n}`,
+      key: `k${n}`,
+      kind: 'text' as const,
+    });
+
+    it('describeSourceMix adds the web link count after documents and audio, with plural', () => {
+      const { service } = makeService();
+      const mix = (job: Partial<BilateralAiJob>) =>
+        (service as any).describeSourceMix(baseJob(job));
+
+      expect(mix({ document_keys: ['d1'], web_links: [link(1)] })).toBe(
+        '1 document · 1 web link',
+      );
+      expect(
+        mix({
+          document_keys: ['d1', 'd2'],
+          audio_keys: ['a1'],
+          web_links: [link(1), link(2)],
+        }),
+      ).toBe('2 documents · 1 audio file · 2 web links');
+      expect(mix({ document_keys: [], web_links: [link(1)] })).toBe(
+        '1 web link',
+      );
+    });
+
+    it('(5) describeSourceMix is identical with web_links null or absent', () => {
+      const { service } = makeService();
+      const describe = (job: Partial<BilateralAiJob>) =>
+        (service as any).describeSourceMix(baseJob(job));
+      expect(describe({ web_links: null })).toBe('2 documents');
+      expect(describe({})).toBe('2 documents');
+      expect(describe({ document_keys: [], web_links: null })).toBe(
+        'no sources',
+      );
+    });
+
+    it('the email source count includes links: 1 link alone is singular, 1 document + 1 link is plural', async () => {
+      const { service, stubs } = makeService();
+      stubs.templateRepository.findOne.mockResolvedValue({
+        template: '{{source_plural}}|{{source_mix}}',
+      });
+      const ctx = {
+        centerAcronym: 'AfricaRice',
+        link: 'https://reporting.cgiar.org/x',
+        durationMinutes: 6,
+        resultCount: 0,
+        late: false,
+        mix: 'x',
+      };
+      const body = () =>
+        stubs.emailService.sendEmail.mock.calls.at(-1)[0].emailBody.message
+          .socketFile;
+
+      await (service as any).sendTerminalMail(
+        baseJob({ document_keys: [], web_links: [link(1)] }),
+        'no_candidates',
+        ctx,
+      );
+      expect(body()).toBe('|x');
+
+      await (service as any).sendTerminalMail(
+        baseJob({ document_keys: ['d1'], web_links: [link(1)] }),
+        'no_candidates',
+        ctx,
+      );
+      expect(body()).toBe('s|x');
+    });
+  });
 });
