@@ -8,6 +8,23 @@ import { ApiProperty } from '@nestjs/swagger';
  * client tasks to read against. Additive only — every field below existed before this task except
  * `stage`, `stage_updated_date`, `queue_position`, `max_attempts`, and `retrying`.
  */
+export class BilateralAiJobWebLinkDto {
+  @ApiProperty({ description: 'Web link address supplied at upload' })
+  url: string;
+
+  @ApiProperty({
+    description: 'How the link content was classified',
+    enum: ['text', 'pdf'],
+  })
+  kind: 'text' | 'pdf';
+}
+
+/** Item of `GET jobs` (list). Additive: `web_link_count` (AWL-R-8). */
+export class BilateralAiJobListItemWebLinkCountDto {
+  @ApiProperty({ description: 'Number of web links on the job (0 when none)' })
+  web_link_count: number;
+}
+
 export class BilateralAiJobResponseDto {
   @ApiProperty({ description: 'Job id (UUID)', example: 'a1b2c3d4-...' })
   job_id: string;
@@ -40,6 +57,14 @@ export class BilateralAiJobResponseDto {
     nullable: true,
   })
   audio_keys: string[] | null;
+
+  @ApiProperty({
+    description:
+      'Web links supplied at upload (AWL-R-8). The snapshot key is never returned.',
+    type: [BilateralAiJobWebLinkDto],
+    nullable: true,
+  })
+  web_links: BilateralAiJobWebLinkDto[] | null;
 
   @ApiProperty({
     description: 'Free-text context supplied at upload',
