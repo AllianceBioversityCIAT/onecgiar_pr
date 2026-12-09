@@ -23,6 +23,7 @@ import {
   QaCatalogSource,
 } from './qa-catalog.service';
 import { QaResultsRepository } from './qa-results.repository';
+import { applyIpsrLegacyEvidence } from './values/ipsr-legacy-evidence';
 import { LabelPairs, collectLabels } from './values/label-collector';
 import { ResolvedLabels, resolveLabels } from './values/label.resolver';
 import { normalize } from './values/normalizers';
@@ -235,6 +236,8 @@ export class QaResultsService {
     base.deferred.push(...paths.deferred);
     await resolveElementPaths(fields, base, { run, keys });
     await resolveLookups(fields, base, { run, phaseYear, env: deps.env });
+    // ITSM-1833: IPSR step 3 evidence a package keeps only in the legacy columns (after the lists and lookups are final).
+    await applyIpsrLegacyEvidence(fields, ids, base.values, { run, keys });
     return base.values;
   }
 
