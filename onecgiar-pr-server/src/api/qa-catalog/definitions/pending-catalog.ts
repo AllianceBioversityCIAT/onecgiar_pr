@@ -26,7 +26,7 @@ import { PendingCatalogEntry } from './types';
  * QAC-T-30 (2026.29): the IPSR step 3 evidence lists (`result_ip_step_three_evidence`, now an entity in scope), the current use of the core
  * innovation and the evidence-based levels of both element roles are catalogued; their entries were removed. The four legacy evidence columns of
  * `result_by_innovation_package` (`readinees_evidence_link`, `use_evidence_link`, `readiness_details_of_evidence`, `use_details_of_evidence`) stay
- * PENDING (leader decision): packages without link rows hold their only step 3 evidence there.
+ * PENDING as fields (leader decision), and used as a value fallback (ITSM-1833, `values/ipsr-legacy-evidence.ts`): packages without link rows hold their only step 3 evidence there.
  * QAC-T-29: the step 2.1 modal fields and the step 2.2 enabler types (`ipsr_step_2_1.complementary_innovations.*`, `ipsr_step_2_2.enabler_elements.*`) are catalogued; no step 2 column is pending.
  */
 /** Exported so the step 3 spec asserts the reason verbatim. */
