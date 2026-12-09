@@ -243,7 +243,7 @@
   - [x] a11y: label, `aria-describedby` on errors, keyboard add/remove, live-region announcement (design §6.3).
   - [x] Design route evidence: one sentence in `execution.md` naming the reused tokens and icons (`material-icons-round` `link`, `close`; brand tokens).
 
-### `AWL-T-8` — Client: web links in job and draft views
+### `AWL-T-8` — Client: web links in job and draft views `[x]`
 
 - **Type:** client
 - **Description:**
@@ -267,8 +267,8 @@
   - **Disqualifier:** if any fixture-driven E2E (`*.cy.ts`) pins the evidence-list DOM and breaks, update it in this task and list it. Never skip it.
   - **Consumers:** P-6 client readers: `bilateral-ai.interfaces.ts:18`, `bilateral-ai-job.model.ts:31,82,140,168,182,212,244,315,363`, `ai-job-card.component.ts:45,72`, `ai-job-card.component.html:34`, `draft-evidence-list.component.ts:35,76`. Fixtures `bilateral-ai-job.fixtures.ts`, `bilateral-overview.fixtures.ts`. The Implementer greps `document_keys\|audio_keys\|documentCount\|mixClass` over `onecgiar-pr-client/src` including `*.cy.ts` and lists every hit.
 - **Definition of done:**
-  - [ ] Falsifiers observed. Client Jest green. `ng build` + lint green.
-  - [ ] Folder `CLAUDE.md` updated in the same commit (I-15).
+  - [x] Falsifiers observed. Client Jest green. `ng build` + lint green.
+  - [x] Folder `CLAUDE.md` updated in the same commit (I-15).
 
 ### `AWL-T-9` — HITL on dev/test: egress, extraction quality, latency, runtime
 
