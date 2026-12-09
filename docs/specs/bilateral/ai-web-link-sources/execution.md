@@ -115,3 +115,12 @@
 | Forward pointers → AWL-T-4 | (1) Put refusals `[{url, reason}]` only in the 400 response **body**, never in the exception message string: `HttpExceptionFilter` logs `exception.stack \|\| message` (`shared/handlers/error.exception.ts:31`), and a refusal `url` may carry `?token=…` (AWL-R-12 / AC-10). (2) `fetchAll(urls)` never rejects: `{ok:true, snapshots:[{url, kind:'text', text, bytes} \| {url, kind:'pdf', data: Buffer, bytes}]}` or `{ok:false, refusals:[{url, reason}]}`, in input order, `url` = as submitted. (3) Validation short-circuits: any invalid link means no fetch. (4) Memory: `Buffer.concat` transiently ~2× per PDF (≈ 6 × 50 MB worst case), note against Lambda memory in I-3's budget listing. (5) `html-to-text` runs synchronously after the body clock; include extraction time in the I-3 per-step budget |
 | Requirements covered | `AWL-R-4`, `AWL-R-5`, `AWL-R-6` (categories), `AWL-R-12`, `AWL-R-20`, `AWL-AC-5` (fetch half), `AWL-AC-10`, I-4, I-16 |
 | Running totals | 4 of 9 tasks closed (T-1, T-2, T-3, T-5) · **773 prod LOC measured** (`git diff --stat 570a90c5b HEAD -- "onecgiar-pr-server/src/**/*.ts" ":!*.spec.ts"`: 10 files, +773 / −10), against a budget of ~720 for the whole spec (server ~500, client ~220) · 8 review verdicts (budget ~11). **BUDGET TRIPWIRE FIRED at the AWL-T-3 gate:** prod LOC already exceeds the whole-spec budget, with T-4, T-6 (server) and T-7, T-8 (client) still open. Cause: T-3 alone is 372 lines (design assumed the server total ~500 incl. T-4/T-6) and T-2 is 182 lines (guard with both lookup forms + explicit blocks). Escalated to the user; not logged auto-approved |
+
+## Budget rebaseline (2026-12-09)
+
+| Field | Value |
+|---|---|
+| Trigger | Budget tripwire at the AWL-T-3 gate: 773 prod LOC measured against ~720 for the whole spec, with T-4, T-6, T-7, T-8 open |
+| User decision | "Continue, rebaseline" (2026-12-09). Not auto-approved |
+| New budget | ~1,300 prod LOC · ~15 review rounds · 9 tasks (unchanged). `design.md` §14 carries the rebaseline row |
+| Cause | Estimate undersized: T-2 182 lines, T-3 372 lines (wall clocks, streaming caps, error mapping required by judgment items). No scope added |
