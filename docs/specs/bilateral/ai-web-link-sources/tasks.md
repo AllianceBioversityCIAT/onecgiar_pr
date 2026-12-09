@@ -217,7 +217,7 @@
   - [x] The leak test passes at all four responses, with each mutation observed red.
   - [x] Type-check + lint green.
 
-### `AWL-T-7` — Client: web links on the upload screen
+### `AWL-T-7` — Client: web links on the upload screen `[x]`
 
 - **Type:** client
 - **Description:** In `bilateral-ai-upload`, add a "Web links" block: URL input + Add (Enter adds), a list with remove buttons. Links count in `sourceCount`/`canAddMore`/`tooManySources`. Client checks (`AWL-R-15`): URL parse, http/https, ≤ 2,048, no duplicates, cap of 6. Append each link with `FormData.append('web_links', url)`. On `400 WEB_LINKS_REFUSED`, read the body **as wrapped by the server filter** (`error.response.response.links`, judgment I-13) and show a per-link message mapped from `reason`, including the "save as PDF" guidance. Keep the user's inputs. On `429`, show a neutral "try again in a few minutes". All copy goes through i18n.
@@ -239,9 +239,9 @@
   - **Disqualifier:** if the screen needs a layout change beyond one block (for example the panel overflows at `md`), stop for a visual check at the HITL pause instead of improvising.
   - **Consumers:** `bilateral-ai-upload.component.ts:111` (`sourceCount`), `.html:237`. Spec `bilateral-ai-upload.component.spec.ts`. The Implementer greps `sourceCount\|MAX_SOURCES` over `onecgiar-pr-client/src` including `*.cy.ts`.
 - **Definition of done:**
-  - [ ] Falsifiers observed. Client Jest green. `ng build` + lint green.
-  - [ ] a11y: label, `aria-describedby` on errors, keyboard add/remove, live-region announcement (design §6.3).
-  - [ ] Design route evidence: one sentence in `execution.md` naming the reused tokens and icons (`material-icons-round` `link`, `close`; brand tokens).
+  - [x] Falsifiers observed. Client Jest green. `ng build` + lint green.
+  - [x] a11y: label, `aria-describedby` on errors, keyboard add/remove, live-region announcement (design §6.3).
+  - [x] Design route evidence: one sentence in `execution.md` naming the reused tokens and icons (`material-icons-round` `link`, `close`; brand tokens).
 
 ### `AWL-T-8` — Client: web links in job and draft views
 

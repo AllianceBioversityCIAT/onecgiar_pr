@@ -1,6 +1,6 @@
 # bilateral-ai-upload
 
-**Verified:** 2026-10-29 · branch qa-development-2026-mc · AQC-T-1
+**Verified:** 2026-12-09 · branch feature/itsm-1831-ai-web-link-sources · AWL-T-7
 
 ## Qué es
 Paso "AI" del creador de resultados bilaterales: el usuario sube documentos,
@@ -49,6 +49,16 @@ sustituye.** El job pasa a vivir en la lista de `BilateralAiService`
   (2026-10-27):** ese toast de queued ahora usa `severity: 'info'` (azul),
   no `'success'` — **`AQC-T-1` (2026-10-29):** la tarjeta de confirmación de arriba
   también es info/azul (`--pr-color-blue-*`, ícono `info`; sin `--pr-status-approved-*`).
+- **Web links (`AWL-T-7`, ITSM-1831):** bloque "Web links" bajo la dropzone (`webLinks`
+  signal; entran en `sourceCount`/`canAddMore`/`tooManySources`, tope 6 junto con ficheros y
+  texto). Validación cliente `AWL-R-15` en `addWebLink()`: `new URL`, http/https, ≤ 2048,
+  sin duplicados (compara `URL.href`), tope. Se envían con `FormData.append('web_links', url)`.
+  Un `400 WEB_LINKS_REFUSED` llega **envuelto por el filtro** (`error.exception.ts`, juicio
+  I-13): el cuerpo HTTP es `{ response: { code, message, links: [{url, reason}] }, statusCode }`,
+  así que se lee en `err.error.response` (NO `err.error.links`). Cada `reason` se pinta bajo su
+  enlace (`webLinks.reasons` en el copy) y no se borra nada; un `429` muestra un aviso neutro
+  "try again in a few minutes". Una entrada con `url: ''` (no-string) no casa con ningún
+  enlace: sólo se ve el resumen.
 - **Si el envío falla:** el formulario conserva ficheros y texto
   (`handleUploadError`, sin cambios) y no se añade ningún job.
 - **`?job=`** (deep link del email de fallo, P-23, productor en
