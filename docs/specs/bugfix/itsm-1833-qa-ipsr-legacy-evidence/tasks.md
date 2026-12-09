@@ -111,7 +111,7 @@
   - [ ] `git diff origin/staging -- src/api/qa-catalog/definitions/versions.ts` empty
 - **Skills:** `cognitive-doc-design`
 
-### [ ] LEV-T-3 — Real-data check (HITL) and CSV cross-check
+### [x] LEV-T-3 — Real-data check (HITL) and CSV cross-check
 
 - **Type:** verification (read only)
 - **Description:**
