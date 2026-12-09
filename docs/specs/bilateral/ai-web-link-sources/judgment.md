@@ -69,3 +69,9 @@ None. The judges agree on every overlapping item.
 Target `design.md` + `requirements.md` @ `174e21fa1` · 2 rounds · confirmed severe 6 (all resolved) · suspect 1 (S-1, open) · INFO 18 · contradictions 0 · judges A (opus) and B (sonnet).
 
 **JUDGMENT: APPROVED ✅**
+
+## Known limitation accepted during execution (2026-12-09)
+
+| ID | Source | Finding | Decision |
+|---|---|---|---|
+| S-1a | AWL-T-4 Reviewer (advisory) | S-1 as built counts only **created** jobs carrying web links. A request whose links are fetched and then refused (`unreachable`, `too_large`, `not_enough_text`) creates no row, so repeated refused requests are not rate-limited, each causing up to 6 outbound fetches of ≤ 20 s. Count-then-create is also not atomic | **User, 2026-12-09: accept as specified, record as a follow-up.** Closing it needs attempt counting (a small table or cache), which belongs in a later spec |
