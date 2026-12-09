@@ -161,7 +161,7 @@ No `## Constitution Impact` blocks: no module created or reshaped, no public sur
 
 ## 13. Re-validation (2026-12-09, after remediation)
 
-**Verdict: WARN — archive-ready once the PR's CI is green.** Remediation reviewed by an independent Reviewer (PASS) and re-run by the Leader (VERIFIED).
+**Verdict: WARN — archive-ready.** Dev CI green on `performance-refactor` (2026-12-09); the only WARN left is R-7, accepted (no migrations). Remediation reviewed by an independent Reviewer (PASS) and re-run by the Leader (VERIFIED).
 
 | Finding | State | Evidence |
 |---|---|---|
@@ -172,9 +172,9 @@ No `## Constitution Impact` blocks: no module created or reshaped, no public sur
 | R-5 tasks status + DoD boxes | closed | `tasks.md` §1, 0 unchecked boxes |
 | File tree (28866 spec not in §4) | closed | design §4 row added |
 | Personal identifier (4R RISK advisory) | closed in code and spec prose | `git grep b_parupalli -- src/api/qa-catalog` 0; remains only in the verbatim historical red output in `execution.md` and the §7 advisory text of this report |
-| R-6 intermittent qa-catalog jest failure | **open (WARN)** | 1 failure in 5 full runs before remediation, 0 in the 2 runs since; watch the PR's CI |
-| R-7 `migration:check:ci` not run locally | **open (WARN)** | script connects to the `.env` database; 0 migration files on the branch; CI runs it on the PR |
+| R-6 intermittent qa-catalog jest failure | closed | Cherry-picked to `performance-refactor` (`d56fcb89e`): `reporting-tool-dev-cicd` run 48362489005 green — backend `Test Suites: 430 passed, 430 total`, `Tests: 6 todo, 8249 passed, 8255 total`; frontend, image publish and the dev deploy also green. The local worktree runs also hit the known CRLF red of `qa-catalog.snapshot.spec.ts` (fresh Windows checkout; snapshot JSON had 468 CR bytes) — environmental, file untouched by this spec |
+| R-7 `migration:check:ci` not run | accepted (WARN) | No GitHub workflow runs it (`grep migration:check .github/workflows` → 0) and the script needs a live DB from `.env`; the branch adds 0 migration files, so there is nothing for it to flag |
 
 Build integrity after remediation: `Test Suites: 61 passed, 61 total` / `Tests: 1371 passed, 1371 total`; tsc exit 0; eslint exit 0; definitions comment-only; `versions.ts` untouched.
 
-**Archive readiness:** ready after the PR's CI confirms R-6 and R-7 → `/akili-archive bugfix/itsm-1833-qa-ipsr-legacy-evidence`.
+**Archive readiness:** ready → `/akili-archive bugfix/itsm-1833-qa-ipsr-legacy-evidence`.
