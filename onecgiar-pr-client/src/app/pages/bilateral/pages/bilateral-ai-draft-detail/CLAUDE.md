@@ -1,6 +1,6 @@
 # bilateral-ai-draft-detail
 
-**Verified:** 2026-12-09 · branch feature/itsm-1831-ai-web-link-sources · working tree (AWL-T-8)
+**Verified:** 2026-12-09 · branch feature/itsm-1831-ai-web-link-sources · working tree (AWL-T-8) + akili-test (R-14 sanitization)
 
 ## Qué es
 Ficha de un borrador generado por IA: muestra lo que el modelo extrajo

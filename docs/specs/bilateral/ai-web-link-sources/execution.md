@@ -211,3 +211,16 @@
 | spawns | implementer 46 calls, ~175,462 tokens, ended complete · reviewer 11 calls, 77,865 tokens, ended fail · implementer (attempt 2) 3 calls, 68,189 tokens, ended complete · reviewer (resumed) not reported by host, ended complete |
 | Requirements covered | `AWL-R-14`, `AWL-AC-9` (client) |
 | Running totals | 8 of 9 tasks closed (T-1..T-8) · ~1,150 prod LOC (rebaselined budget ~1,300) · 14 review verdicts (budget ~15) |
+
+### Post-test rework — PB-1 on `AWL-T-5` (2026-12-09)
+
+| Field | Value |
+|---|---|
+| Trigger | `/akili-test` backend Tester: `STATUS: PRODUCT_BUG` PB-1. The link-pass warn logged the raw driver message, which can quote the URL path and query (`AWL-AC-7`, `R-12`, `AC-10`). This is the same risk the T-5 reviewer had recorded as an advisory |
+| User decision | "Arreglarlo ahora" (2026-12-09) |
+| Files changed | `onecgiar-pr-server/src/api/bilateral-ai/services/bilateral-ai-evidence-transfer.service.ts`: the warn now logs `error=${code ?? name ?? 'unknown'}` instead of `message`. No test edited |
+| Implementer verification | jest `src/api/bilateral-ai` 16 suites / 547 passed (the Tester's PB-1 test is now green) · tsc 0 · eslint 0. Mutation: restoring `: ${message}` → `Expected substring: not "token=abc"` red |
+| Evidence re-run (Leader inline) | **VERIFIED**: 16 suites / 547 passed · tsc 0 · eslint 0 |
+| Reviewer (`opus`) | **PASS**. `code` / `name` are symbolic. The `bilateral-ai.service.ts:1035` catch cannot be reached from the link path. `outcomes[].errorMessage` is never read |
+| spawns | implementer 13 calls, 115,758 tokens, ended complete · reviewer 8 calls, 55,412 tokens, ended complete |
+| Also in this commit | `/akili-test` output: 42 server tests (`bilateral-ai-web-link-sources.tester.spec.ts`), 18 client tests, `test-report.md`, and the client folder `CLAUDE.md` `Verified:` re-stamps (Leader inline, doc-only, client §10) |
