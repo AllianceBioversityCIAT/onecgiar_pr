@@ -117,3 +117,33 @@ Leader adjudication: assumptions only, no owed item, no blocker → no continuat
 - **Delta:** LOC ≈ 1156 vs ~380 for the whole spec (≈ 3×). Code 196 vs ≈100 (~2×); tests 960 vs ≈250 (~3.8×, though ≈250 already included the LEV-T-3 28866 spec). Tasks and review rounds are on budget.
 - **Cause (Leader read):** tests dominate. The task's falsifier list (8 readings + query shape + 2 failure paths + labels) and six mutations are each pinned at both unit and e2e level; the e2e uses the real catalog with a 9-row fixture plus a 50-package statement-count case and a race test added to make mutation (b) diverge. The code is ~2× from the typed 12-key item, the per-level column map and explicit narrowing; reviewers found no excess scope.
 - **Status:** stopped for the user. Not auto-approved.
+- **User decision (2026-12-09):** "continua" — accept the LEV-T-1 size as is and continue with LEV-T-2; no test trimming.
+
+### LEV-T-2 — Contract doc and code comments
+
+- **Final status:** PASS
+- **Date:** 2026-12-09
+- **Implementer attempts:** 1
+- **Skills:** `cognitive-doc-design` (as listed). Effort `medium`.
+- **Review mode:** lens checklist (single Reviewer).
+
+#### Attempt 1
+
+- **Files changed:** `onecgiar-pr-server/docs/qa-catalog.en.md` (Step 3 note at `:242` + change-log row v1.41), `onecgiar-pr-server/src/api/qa-catalog/definitions/sections/ipsr-step-3.ts` (header comment `:39-44`), `onecgiar-pr-server/src/api/qa-catalog/definitions/pending-catalog.ts` (comment `:28`).
+- **runtime events:** session end ×2 → first: rung 1 tree probe (partial edits in the 3 files) + rung 3 resume-by-message; second (resumed worker died, tree unchanged — no progress): rung 4 fresh worker audited the partial diff and continued. No attempt consumed.
+- **Grep baselines (Leader, at HEAD):** `evidence lists are empty while the function passes` = 1; `ITSM-1833` = 1.
+- **Implementer verification (rung-4 worker):** kept the partial edits unchanged after checking them against `values/ipsr-legacy-evidence.ts`. Old sentence 0 hits; `ITSM-1833` 2; `git diff -U0 definitions/` comment lines only (3 −/3 +); jest qa-catalog `60 passed` suites / `1369 passed` tests (Node 20); `versions.ts` diff empty. Phrase sweep: `:858` "stay pending" still true (PENDING as fields); other "legacy" hits (201, 209, 279, 814, 844, 855) unrelated.
+- **Evidence re-run (Leader-inline, non-author):** VERIFIED — old sentence 0, `ITSM-1833` 2, `versions.ts` diff 0 lines, definitions `-U0` diff shows only `//` / ` *` comment lines, `Test Suites: 60 passed, 60 total` / `Tests: 1369 passed, 1369 total`.
+- **Reviewer:** PASS — every claim in the doc note checked against the shipped module; change-log row has "NOT bumped" + reason (stays 2026.40, definitions/hash unchanged, unlike 2026.38), effective for loads after deploy; v1.41 follows v1.40; corrected cite `innovation-pathway-step-three.service.ts:1072-1091` verified to hold the legacy `list.push` block; REASON string untouched.
+- **spawns:** implementer (original) not reported by host, ended died; implementer (resumed) not reported by host, ended died; implementer (rung-4 fresh) 7 calls, 95278 tokens, ended complete; reviewer not reported by host yet at write time, ended complete.
+
+#### ADVISORY (recorded only)
+
+- `[advisory-grade]` JD-3 sentence present in the note.
+- READABILITY: design §7 "Legacy item" says the doc note mentions that `file_url` is hidden by `visible_when` upload either way (JD-14); the note does not. Not in the task work order → not a FAIL. Candidate for `/akili-validate` to flag as a design-vs-doc gap.
+
+- **Requirements covered:** LEV-R-4.
+- **Decisions made:** none; no execute-time spec edits.
+- **Issues encountered:** two session ends in one attempt (above).
+- **Final verification:** VERIFIED re-run as above.
+- **Running totals vs budget:** tasks 2 of 3; LOC ≈ 1162 (+6 this task) vs ~380 (tripwire already raised at LEV-T-1 and accepted by the user); review rounds 3 vs 3 budgeted for T-1 + T-2.
