@@ -34,7 +34,7 @@
 
 ## 3. Task list
 
-### `AWL-T-1` — Schema, entities, enum and response DTO fields
+### `AWL-T-1` — Schema, entities, enum and response DTO fields `[x]`
 
 - **Type:** db
 - **Description:** Add one migration with `bilateral_ai_jobs.web_links JSON NULL` and `bilateral_ai_draft_evidence.source_url VARCHAR(2048) NULL`, with a working `down`. Map both columns on `BilateralAiJob` and `DraftEvidence`. Add `WEB_LINK` to `DraftEvidenceSourceType`. Add `web_links` (`[{url, kind}]`, no `key`) to the job response DTO's Swagger shape, and `web_link_count` to the list item.
@@ -52,9 +52,9 @@
   - **Disqualifier:** `migration:check` reports another pending migration on the branch base → stop and rebase before writing, never bundle.
   - **Consumers:** `BilateralAiJob` is read by every P-5 reader, `DraftEvidence` by every P-7 sibling. Nothing reads the new fields until T-4/T-5. `bilateral-ai-job-response.dto.ts` is Swagger-only (P-5).
 - **Definition of done:**
-  - [ ] `npm run migration:check` green after running the migration locally. `migration:revert` drops both columns.
-  - [ ] Server type-check green.
-  - [ ] Entities map the new columns as nullable. Old rows read as `null`.
+  - [x] `npm run migration:check` green after running the migration locally. `migration:revert` drops both columns. (2026-12-09, user decision: no DB run. Up/down reviewed by reading. The real up → revert → up run is deferred to CI `migration:check:ci` and AWL-T-9.)
+  - [x] Server type-check green.
+  - [x] Entities map the new columns as nullable. Old rows read as `null`.
 
 ### `AWL-T-2` — URL validation and SSRF guard module
 
