@@ -41,6 +41,41 @@ export const BILATERAL_AI_PROCESSES_COPY = {
     detail: "We'll notify you when it finishes. You can keep working in the meantime.",
     viewAction: 'View',
   },
+  // @akili-spec bilateral/ai-web-link-sources (AWL-T-7, AWL-R-1, AWL-R-6, AWL-R-15)
+  /** `bilateral-ai-upload` "Web links" block. `reasons` is keyed by the server's refusal category
+   * (`AWL-R-6`); the client never invents a reason, it only renders the one the server sent. */
+  webLinks: {
+    heading: 'Web links',
+    hint: (max: number): string => `Each link counts as one of your ${max} sources. Only public pages with readable text can be used.`,
+    inputLabel: 'Add a web link',
+    inputPlaceholder: 'https://example.org/report',
+    addButton: 'Add',
+    listLabel: 'Added web links',
+    removeLabel: (url: string): string => `Remove link ${url}`,
+    added: (url: string): string => `Link added: ${url}`,
+    removed: (url: string): string => `Link removed: ${url}`,
+    errors: {
+      empty: 'Enter a web address.',
+      tooLong: (max: number): string => `The address is too long. The limit is ${max.toLocaleString('en-US')} characters.`,
+      invalid: 'Enter a valid address that starts with http:// or https://.',
+      duplicate: 'You already added this link.',
+      limit: (max: number): string => `A maximum of ${max} sources is allowed. Remove a file, a link or the additional context to add this link.`,
+    },
+    /** `400 WEB_LINKS_REFUSED`: the summary above the list, then one message per failing link. */
+    refusedSummary: 'Some links could not be used, so nothing was sent. Fix or remove them and try again.',
+    saveAsPdf: 'You can also open the page, save it as a PDF and upload it as a file.',
+    reasons: {
+      invalid_address: 'This is not a valid public web address.',
+      blocked_address: 'This address points to a private or restricted network and cannot be used.',
+      unreachable: 'We could not open this page. It may need a login or be temporarily unavailable.',
+      too_large: 'This page is too large to read.',
+      unsupported_content: 'This link is not a readable web page or text document.',
+      not_enough_text: 'This page has too little readable text. Pages that load their text with scripts are not supported.',
+    } as Record<string, string>,
+    reasonFallback: 'This link could not be used.',
+    rateLimited: 'Too many link checks in a short time. Please try again in a few minutes.',
+    rateLimitedTitle: 'Please try again later',
+  },
   /** `ai-processes-drawer` (`AIQ-R-9`, `AIQ-R-12`). */
   drawer: {
     title: 'AI processes',

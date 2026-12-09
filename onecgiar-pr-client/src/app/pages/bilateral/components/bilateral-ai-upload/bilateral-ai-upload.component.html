@@ -227,6 +227,103 @@
       </div>
     }
 
+    <!-- Web links (AWL-R-1): URL + Add, a removable list, per-link refusal reasons (AWL-R-6) -->
+    <section class="mb-[22px]" aria-labelledby="aiu-web-links-heading" data-testid="aiu-web-links">
+      <div class="mb-[8px] flex items-center justify-between">
+        <h4 id="aiu-web-links-heading" class="m-0 flex items-center gap-[6px] text-[13px] font-semibold text-[var(--pr-text-heading)]">
+          <i class="material-icons-round text-[16px] text-[var(--pr-color-primary-300)]" aria-hidden="true">link</i>
+          {{ copy.webLinks.heading }}
+        </h4>
+        <span class="font-mono text-[11.5px] tabular-nums text-[var(--pr-text-muted)]">{{ webLinks().length }}</span>
+      </div>
+
+      <div class="flex items-start gap-[8px]">
+        <div class="min-w-0 flex-1">
+          <label for="aiu-web-link-input" class="sr-only">{{ copy.webLinks.inputLabel }}</label>
+          <input
+            id="aiu-web-link-input"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            class="box-border w-full rounded-[10px] border bg-white px-[14px] py-[10px] text-[13px] text-[var(--pr-text-heading)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--pr-text-subtle)] focus-visible:border-[var(--pr-color-primary-300)] focus-visible:shadow-[var(--pr-focus-ring)]"
+            [ngClass]="webLinkError() ? 'border-[var(--pr-danger)]' : 'border-[var(--pr-border-divider)]'"
+            [placeholder]="copy.webLinks.inputPlaceholder"
+            [ngModel]="webLinkInput()"
+            (ngModelChange)="onWebLinkInput($event)"
+            (keydown.enter)="$event.preventDefault(); addWebLink()"
+            [attr.aria-invalid]="webLinkError() ? 'true' : null"
+            [attr.aria-describedby]="webLinkError() ? 'aiu-web-link-error' : 'aiu-web-link-hint'" />
+        </div>
+        <button
+          type="button"
+          class="inline-flex flex-none items-center gap-[6px] rounded-[10px] border-0 bg-[var(--pr-color-primary-300)] px-[16px] py-[10px] text-[12.5px] font-semibold text-white transition-colors hover:bg-[var(--pr-color-primary-400)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pr-color-primary-300)]"
+          data-testid="aiu-web-link-add"
+          (click)="addWebLink()">
+          {{ copy.webLinks.addButton }}
+        </button>
+      </div>
+
+      @if (webLinkError()) {
+        <p id="aiu-web-link-error" class="m-0 mt-[6px] flex items-center gap-[6px] text-[12px] text-[var(--pr-danger)]" role="alert" data-testid="aiu-web-link-error">
+          <i class="material-icons-round text-[15px]" aria-hidden="true">error_outline</i>
+          {{ webLinkError() }}
+        </p>
+      } @else {
+        <p id="aiu-web-link-hint" class="m-0 mt-[6px] text-[11.5px] text-[var(--pr-text-muted)]">{{ copy.webLinks.hint(MAX_SOURCES) }}</p>
+      }
+
+      @if (webLinksRefused()) {
+        <div
+          class="mt-[10px] flex items-start gap-[8px] rounded-[10px] border border-[var(--pr-danger-soft)] bg-[var(--pr-danger-bg)] px-[12px] py-[10px] text-[12.5px] text-[var(--pr-danger)]"
+          role="alert"
+          data-testid="aiu-web-links-refused">
+          <i class="material-icons-round text-[16px]" aria-hidden="true">error_outline</i>
+          <div>
+            <p class="m-0 font-semibold">{{ copy.webLinks.refusedSummary }}</p>
+            <p class="m-0 mt-[2px]">{{ copy.webLinks.saveAsPdf }}</p>
+          </div>
+        </div>
+      }
+
+      @if (webLinkRateLimited()) {
+        <p class="m-0 mt-[10px] flex items-center gap-[6px] text-[12.5px] text-[var(--pr-text-secondary)]" role="status" data-testid="aiu-web-links-rate-limited">
+          <i class="material-icons-round text-[16px]" aria-hidden="true">schedule</i>
+          {{ copy.webLinks.rateLimited }}
+        </p>
+      }
+
+      @if (webLinks().length > 0) {
+        <ul class="m-0 mt-[10px] flex list-none flex-col gap-[6px] p-0" [attr.aria-label]="copy.webLinks.listLabel">
+          @for (url of webLinks(); track url; let i = $index) {
+            <li
+              class="rounded-[10px] border bg-white px-[12px] py-[8px]"
+              [ngClass]="webLinkReasonMessage(url) ? 'border-[var(--pr-danger-soft)]' : 'border-[var(--pr-border-divider)]'"
+              data-testid="aiu-web-link-item">
+              <div class="flex items-center gap-[8px]">
+                <i class="material-icons-round flex-none text-[16px] text-[var(--pr-text-muted)]" aria-hidden="true">link</i>
+                <span class="min-w-0 flex-1 break-all text-[12.5px] text-[var(--pr-text-heading)]">{{ url }}</span>
+                <button
+                  type="button"
+                  class="inline-flex size-[28px] flex-none items-center justify-center rounded-[8px] border-0 bg-transparent text-[var(--pr-text-muted)] transition-colors hover:bg-[var(--pr-surface-subtle-hover)] hover:text-[var(--pr-danger)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pr-color-primary-300)]"
+                  data-testid="aiu-web-link-remove"
+                  [attr.aria-label]="copy.webLinks.removeLabel(url)"
+                  [attr.aria-describedby]="webLinkReasonMessage(url) ? 'aiu-web-link-reason-' + i : null"
+                  (click)="removeWebLink(url)">
+                  <i class="material-icons-round text-[16px]" aria-hidden="true">close</i>
+                </button>
+              </div>
+              @if (webLinkReasonMessage(url); as reasonMessage) {
+                <p [id]="'aiu-web-link-reason-' + i" class="m-0 mt-[4px] pl-[24px] text-[12px] text-[var(--pr-danger)]" data-testid="aiu-web-link-reason">{{ reasonMessage }}</p>
+              }
+            </li>
+          }
+        </ul>
+      }
+
+      <p class="sr-only" role="status" aria-live="polite" data-testid="aiu-web-links-live">{{ webLinkAnnouncement() }}</p>
+    </section>
+
     <!-- Selected Files Section -->
     @if (fileList().length > 0) {
       <div class="aiu-file-list">
@@ -326,8 +423,8 @@
       <div class="aiu-limit-warning" role="alert">
         <i class="material-icons-round">error_outline</i>
         <span>
-          You have {{ sourceCount() }} sources and only {{ MAX_SOURCES }} are allowed. Remove a file
-          or clear the additional context before submitting.
+          You have {{ sourceCount() }} sources and only {{ MAX_SOURCES }} are allowed. Remove a file,
+          a link or clear the additional context before submitting.
         </span>
       </div>
     }

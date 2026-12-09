@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { PrToastService } from '../../../../shared/components/pr-toast/pr-toast.service';
@@ -644,6 +645,190 @@ describe('BilateralAiUploadComponent', () => {
       expect(component.isRecording()).toBe(false);
       expect(component.fileList().length).toBe(0);
       expect(mockTrack.stop).toHaveBeenCalled();
+    });
+  });
+
+  // ── AWL-T-7: web links (AWL-R-1, AWL-R-15, AWL-R-6, AWL-AC-2 client half) ───────
+  describe('AWL-T-7: web links', () => {
+    const selectProjectAndSp = () => {
+      const creationService = TestBed.inject(BilateralCreationService);
+      creationService.selectProject({
+        id: 1,
+        shortName: 'P2',
+        fullName: 'Project Two',
+        summary: null,
+        description: null,
+        leadCenter: { id: 66, name: 'ILRI', acronym: 'ILRI' },
+        sciencePrograms: [],
+      } as never);
+      creationService.selectPrimarySp({ programId: 1, programCode: 'SP-01', allocation: '100' });
+    };
+
+    const typeAndAdd = (url: string) => {
+      component.onWebLinkInput(url);
+      component.addWebLink();
+      fixture.detectChanges();
+    };
+
+    const q = (selector: string): HTMLElement | null => fixture.nativeElement.querySelector(selector);
+    const qa = (selector: string): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll(selector));
+
+    it('AWL-AC-2: with 5 sources, the first link is added and the second is blocked with the cap message', () => {
+      for (let i = 0; i < 4; i += 1) addFile(`doc${i}.pdf`, 1000, 'document');
+      component.contextText.set('some context');
+      expect(component.sourceCount()).toBe(5);
+
+      typeAndAdd('https://example.org/one');
+      expect(component.webLinks()).toEqual(['https://example.org/one']);
+      expect(component.sourceCount()).toBe(6);
+      expect(component.canAddMore()).toBe(false);
+
+      typeAndAdd('https://example.org/two');
+      expect(component.webLinks().length).toBe(1);
+      expect(q('[data-testid="aiu-web-link-error"]')?.textContent).toContain('A maximum of 6 sources is allowed');
+      expect(component.tooManySources()).toBe(false);
+    });
+
+    it('links count towards tooManySources and canSubmit', () => {
+      for (let i = 0; i < 6; i += 1) addFile(`doc${i}.pdf`, 1000, 'document');
+      component.webLinks.set(['https://example.org/one']);
+      expect(component.sourceCount()).toBe(7);
+      expect(component.tooManySources()).toBe(true);
+      expect(component.canSubmit()).toBe(false);
+    });
+
+    it('a link alone is a valid source and Enter adds it', () => {
+      const input = q('#aiu-web-link-input') as HTMLInputElement;
+      input.value = 'https://example.org/report';
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+
+      expect(component.webLinks()).toEqual(['https://example.org/report']);
+      expect(component.canSubmit()).toBe(true);
+      expect(qa('[data-testid="aiu-web-link-item"]').length).toBe(1);
+      expect(q('[data-testid="aiu-web-links-live"]')?.textContent).toContain('Link added');
+    });
+
+    it('AWL-R-15: a malformed address, a non-http scheme, an over-long address and a duplicate show an inline error and add nothing', () => {
+      const cases: [string, string][] = [
+        ['not a url', 'valid address'],
+        ['ftp://example.org/file', 'valid address'],
+        ['https://example.org/' + 'a'.repeat(2048), 'too long'],
+        ['', 'Enter a web address'],
+      ];
+      for (const [value, message] of cases) {
+        typeAndAdd(value);
+        expect(component.webLinks().length).toBe(0);
+        expect(q('[data-testid="aiu-web-link-error"]')?.textContent).toContain(message);
+      }
+
+      typeAndAdd('https://example.org/page');
+      typeAndAdd('https://example.org/page');
+      expect(component.webLinks().length).toBe(1);
+      expect(q('[data-testid="aiu-web-link-error"]')?.textContent).toContain('already added');
+      expect(q('#aiu-web-link-input')?.getAttribute('aria-describedby')).toBe('aiu-web-link-error');
+      expect(q('#aiu-web-link-input')?.getAttribute('aria-invalid')).toBe('true');
+    });
+
+    it('invalid and duplicate links never reach the API', () => {
+      selectProjectAndSp();
+      typeAndAdd('not a url');
+      typeAndAdd('https://example.org/a');
+      typeAndAdd('https://example.org/a');
+      expect(bilateralApi.POST_bilateralAiJob).not.toHaveBeenCalled();
+    });
+
+    it('remove deletes the link and announces it', () => {
+      typeAndAdd('https://example.org/a');
+      (q('[data-testid="aiu-web-link-remove"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.webLinks()).toEqual([]);
+      expect(q('[data-testid="aiu-web-links-live"]')?.textContent).toContain('Link removed');
+    });
+
+    it('AWL-R-1: the FormData sent carries one web_links entry per link', () => {
+      selectProjectAndSp();
+      typeAndAdd('https://example.org/a');
+      typeAndAdd('https://example.org/b');
+
+      component.onSubmit();
+
+      const sent: FormData = bilateralApi.POST_bilateralAiJob.mock.calls[0][0];
+      expect(sent.getAll('web_links')).toEqual(['https://example.org/a', 'https://example.org/b']);
+    });
+
+    it('AWL-R-6: a wrapped 400 WEB_LINKS_REFUSED shows the reason under the right link and keeps every input', () => {
+      selectProjectAndSp();
+      addFile('doc.pdf', 1000, 'document');
+      component.contextText.set('some context');
+      typeAndAdd('https://example.org/a');
+      typeAndAdd('http://127.0.0.1/admin');
+      bilateralApi.POST_bilateralAiJob.mockReturnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: {
+                response: {
+                  code: 'WEB_LINKS_REFUSED',
+                  message: 'save as PDF',
+                  links: [{ url: 'http://127.0.0.1/admin', reason: 'blocked_address' }],
+                },
+                statusCode: 400,
+              },
+            }),
+        ),
+      );
+
+      component.onSubmit();
+      fixture.detectChanges();
+
+      const items = qa('[data-testid="aiu-web-link-item"]');
+      expect(items.length).toBe(2);
+      expect(items[0].querySelector('[data-testid="aiu-web-link-reason"]')).toBeNull();
+      expect(items[1].querySelector('[data-testid="aiu-web-link-reason"]')?.textContent).toContain('private or restricted network');
+      expect(q('[data-testid="aiu-web-links-refused"]')?.textContent).toContain('save it as a PDF');
+      expect(component.webLinks().length).toBe(2);
+      expect(component.fileList().length).toBe(1);
+      expect(component.contextText()).toBe('some context');
+      expect(component.justSubmittedProjectName()).toBeNull();
+    });
+
+    it('removing a refused link clears its reason; an unknown reason falls back to a generic message', () => {
+      selectProjectAndSp();
+      typeAndAdd('https://example.org/a');
+      component.webLinkRefusals.set({ 'https://example.org/a': 'something_new' });
+      expect(component.webLinkReasonMessage('https://example.org/a')).toBe('This link could not be used.');
+      component.removeWebLink('https://example.org/a');
+      expect(component.webLinkRefusals()).toEqual({});
+    });
+
+    it('429 shows a neutral try-again message and keeps the inputs', () => {
+      selectProjectAndSp();
+      typeAndAdd('https://example.org/a');
+      const toastSpy = jest.spyOn(TestBed.inject(PrToastService), 'add');
+      bilateralApi.POST_bilateralAiJob.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 429, error: { response: { code: 'WEB_LINKS_RATE_LIMITED' } } })),
+      );
+
+      component.onSubmit();
+      fixture.detectChanges();
+
+      expect(q('[data-testid="aiu-web-links-rate-limited"]')?.textContent).toContain('try again in a few minutes');
+      expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ severity: 'info' }));
+      expect(component.webLinks().length).toBe(1);
+    });
+
+    it('a 202 and Reset All clear the links', () => {
+      selectProjectAndSp();
+      typeAndAdd('https://example.org/a');
+      component.onSubmit();
+      expect(component.webLinks()).toEqual([]);
+
+      typeAndAdd('https://example.org/b');
+      component.onReset();
+      expect(component.webLinks()).toEqual([]);
     });
   });
 });
