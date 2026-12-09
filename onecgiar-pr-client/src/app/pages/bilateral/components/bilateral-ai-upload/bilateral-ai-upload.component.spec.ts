@@ -830,5 +830,167 @@ describe('BilateralAiUploadComponent', () => {
       component.onReset();
       expect(component.webLinks()).toEqual([]);
     });
+
+    // ── AWL tester suite (frontend unit), values copied from requirements.md / design.md §6.3 at bf8fdf3d5 ──
+
+    it('AWL §8 a11y: the link input has an associated label and, without an error, is described by the hint', () => {
+      const input = q('#aiu-web-link-input') as HTMLInputElement;
+      const label = q('label[for="aiu-web-link-input"]');
+      expect(label?.textContent?.trim()).toBe('Add a web link');
+      expect(input.getAttribute('aria-invalid')).toBeNull();
+      const describedBy = input.getAttribute('aria-describedby') as string;
+      expect(fixture.nativeElement.querySelector(`#${describedBy}`)?.textContent).toContain('Each link counts as one of your 6 sources');
+    });
+
+    it('AWL §8 a11y: an error sets aria-invalid and aria-describedby resolves to the element that shows the error text', () => {
+      typeAndAdd('not a url');
+      const input = q('#aiu-web-link-input') as HTMLInputElement;
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const describedBy = input.getAttribute('aria-describedby') as string;
+      const target = fixture.nativeElement.querySelector(`#${describedBy}`) as HTMLElement;
+      expect(target).toBeTruthy();
+      expect(target.textContent).toContain('Enter a valid address that starts with http:// or https://.');
+
+      // Typing clears the error, and the description falls back to the hint.
+      component.onWebLinkInput('https://example.org/x');
+      fixture.detectChanges();
+      expect(input.getAttribute('aria-invalid')).toBeNull();
+      expect(input.getAttribute('aria-describedby')).toBe('aiu-web-link-hint');
+    });
+
+    it('AWL §8 a11y: each remove button is named by its URL and the live region announces add then remove', () => {
+      typeAndAdd('https://example.org/a');
+      typeAndAdd('https://example.org/b');
+      const live = q('[data-testid="aiu-web-links-live"]') as HTMLElement;
+      expect(live.getAttribute('aria-live')).toBe('polite');
+      expect(live.textContent?.trim()).toBe('Link added: https://example.org/b');
+
+      const removes = qa('[data-testid="aiu-web-link-remove"]');
+      expect(removes.map(b => b.getAttribute('aria-label'))).toEqual(['Remove link https://example.org/a', 'Remove link https://example.org/b']);
+
+      (removes[0] as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.webLinks()).toEqual(['https://example.org/b']);
+      expect(live.textContent?.trim()).toBe('Link removed: https://example.org/a');
+    });
+
+    it('AWL §8 keyboard: Enter adds the link, prevents the default action and does not submit the job', () => {
+      selectProjectAndSp();
+      addFile('doc.pdf', 1000, 'document');
+      const input = q('#aiu-web-link-input') as HTMLInputElement;
+      input.value = 'https://example.org/report';
+      input.dispatchEvent(new Event('input'));
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      input.dispatchEvent(enter);
+      fixture.detectChanges();
+
+      expect(component.webLinks()).toEqual(['https://example.org/report']);
+      expect(enter.defaultPrevented).toBe(true);
+      expect(bilateralApi.POST_bilateralAiJob).not.toHaveBeenCalled();
+      expect(component.justSubmittedProjectName()).toBeNull();
+    });
+
+    it.each([
+      ['invalid_address', 'This is not a valid public web address.'],
+      ['blocked_address', 'This address points to a private or restricted network and cannot be used.'],
+      ['unreachable', 'We could not open this page. It may need a login or be temporarily unavailable.'],
+      ['too_large', 'This page is too large to read.'],
+      ['unsupported_content', 'This link is not a readable web page or text document.'],
+      ['not_enough_text', 'This page has too little readable text. Pages that load their text with scripts are not supported.'],
+    ])('AWL-R-6: reason %s renders its own copy under the link, with the save-as-PDF guidance', (reason, expected) => {
+      selectProjectAndSp();
+      typeAndAdd('https://example.org/page');
+      bilateralApi.POST_bilateralAiJob.mockReturnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { response: { code: 'WEB_LINKS_REFUSED', message: 'x', links: [{ url: 'https://example.org/page', reason }] }, statusCode: 400 },
+            }),
+        ),
+      );
+
+      component.onSubmit();
+      fixture.detectChanges();
+
+      const reasonEl = q('[data-testid="aiu-web-link-reason"]') as HTMLElement;
+      expect(reasonEl.textContent?.trim()).toBe(expected);
+      expect(reasonEl.textContent?.trim()).not.toBe('This link could not be used.');
+      expect(q('[data-testid="aiu-web-links-refused"]')?.textContent).toContain(
+        'You can also open the page, save it as a PDF and upload it as a file.',
+      );
+      // The remove button points at the reason for screen readers.
+      expect(q('[data-testid="aiu-web-link-remove"]')?.getAttribute('aria-describedby')).toBe(reasonEl.id);
+      expect(component.webLinks()).toEqual(['https://example.org/page']);
+    });
+
+    it('AWL-AC-2 (client): 4 files + text + 2 links blocks the 7th source and sends no request; a forced 7-source state does not submit', () => {
+      selectProjectAndSp();
+      for (let i = 0; i < 4; i += 1) addFile(`doc${i}.pdf`, 1000, 'document');
+      component.contextText.set('some context');
+      typeAndAdd('https://example.org/one');
+      typeAndAdd('https://example.org/two');
+
+      expect(component.webLinks()).toEqual(['https://example.org/one']);
+      expect(component.sourceCount()).toBe(6);
+      expect(bilateralApi.POST_bilateralAiJob).not.toHaveBeenCalled();
+
+      // Even if the state is pushed past the cap (e.g. a link set programmatically), submit is a no-op.
+      component.webLinks.set(['https://example.org/one', 'https://example.org/two']);
+      expect(component.sourceCount()).toBe(7);
+      component.onSubmit();
+      expect(bilateralApi.POST_bilateralAiJob).not.toHaveBeenCalled();
+    });
+
+    it('AWL-R-15 / AWL-AC-4 boundary: exactly 2,048 characters is accepted and 2,049 is refused', () => {
+      const prefix = 'https://example.org/';
+      const at2048 = prefix + 'a'.repeat(2048 - prefix.length);
+      const at2049 = prefix + 'b'.repeat(2049 - prefix.length);
+      expect(at2048.length).toBe(2048);
+      expect(at2049.length).toBe(2049);
+
+      typeAndAdd(at2049);
+      expect(component.webLinks()).toEqual([]);
+      expect(q('[data-testid="aiu-web-link-error"]')?.textContent).toContain('The address is too long. The limit is 2,048 characters.');
+
+      typeAndAdd(at2048);
+      expect(component.webLinks()).toEqual([at2048]);
+      expect(q('[data-testid="aiu-web-link-error"]')).toBeNull();
+    });
+
+    it.each(['ftp://example.org/file', 'javascript:alert(1)', 'file:///etc/passwd'])(
+      'AWL-R-15 / AWL-AC-4: %s is refused inline as an invalid address and never sent',
+      value => {
+        selectProjectAndSp();
+        typeAndAdd(value);
+        expect(component.webLinks()).toEqual([]);
+        expect(q('[data-testid="aiu-web-link-error"]')?.textContent).toContain('Enter a valid address that starts with http:// or https://.');
+        component.onSubmit();
+        expect(bilateralApi.POST_bilateralAiJob).not.toHaveBeenCalled();
+      },
+    );
+
+    it('AWL-R-15: a duplicate that differs only in URL normalisation (host case) is refused', () => {
+      typeAndAdd('https://example.org/page');
+      typeAndAdd('https://EXAMPLE.org/page');
+      expect(component.webLinks()).toEqual(['https://example.org/page']);
+      expect(q('[data-testid="aiu-web-link-error"]')?.textContent).toContain('You already added this link.');
+    });
+
+    it('DOCUMENTED LIMITATION (advisory, T-7 review): a 429 without WEB_LINKS_RATE_LIMITED still shows the link-check wording', () => {
+      // The spec only requires a neutral message on 429. Today every 429 (e.g. a global throttler on a
+      // job with no links) shows the link-check copy. This test pins the current behaviour; it is not a bug.
+      selectProjectAndSp();
+      addFile('doc.pdf', 1000, 'document');
+      bilateralApi.POST_bilateralAiJob.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 429, error: { message: 'ThrottlerException' } })));
+
+      component.onSubmit();
+      fixture.detectChanges();
+
+      expect(q('[data-testid="aiu-web-links-rate-limited"]')?.textContent).toContain(
+        'Too many link checks in a short time. Please try again in a few minutes.',
+      );
+      expect(component.fileList().length).toBe(1);
+    });
   });
 });

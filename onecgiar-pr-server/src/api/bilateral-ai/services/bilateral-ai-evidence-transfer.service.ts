@@ -134,9 +134,15 @@ export class BilateralAiEvidenceTransferService {
           outcome: 'failed',
           errorMessage: message,
         });
-        // AWL-R-12 / .cursorrules — host only: never the path, query or the full address.
+        // AWL-R-12 / AWL-AC-7 / .cursorrules — host and a non-content error identifier only.
+        // Never the path, query or full address, and never `error.message`: a driver error
+        // (e.g. MySQL "Incorrect string value") quotes the value that failed to insert.
+        const errorCode =
+          (error as { code?: unknown })?.code ??
+          (error as { name?: unknown })?.name ??
+          'unknown';
         this.logger.warn(
-          `AI link evidence failed (draftId=${draftId}, resultId=${resultId}, draftEvidenceId=${row.id}, host=${this.hostOf(row.source_url)}): ${message}`,
+          `AI link evidence failed (draftId=${draftId}, resultId=${resultId}, draftEvidenceId=${row.id}, host=${this.hostOf(row.source_url)}, error=${String(errorCode)}).`,
         );
       }
     }
