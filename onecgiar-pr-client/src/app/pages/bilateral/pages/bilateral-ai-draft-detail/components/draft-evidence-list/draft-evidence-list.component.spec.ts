@@ -69,6 +69,16 @@ describe('DraftEvidenceListComponent', () => {
     expect(el.textContent).not.toContain('Loading...');
   });
 
+  it('AWL-R-14 security: a javascript: URL injected into job.web_links is sanitized, never a live href', () => {
+    const el = mount(job({ web_links: [{ url: 'javascript:alert(1)', kind: 'html' }] }));
+
+    const anchor = el.querySelector('a[data-testid="del-web-link"]') as HTMLAnchorElement;
+    expect(anchor).toBeTruthy();
+    expect(anchor.getAttribute('href')).toBe('unsafe:javascript:alert(1)');
+    expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(signedUrl).not.toHaveBeenCalled();
+  });
+
   it('AWL-AC-9: web_links null renders exactly as before: documents group, no web links group', () => {
     const el = mount(job({ document_keys: ['docs/uuid-report.pdf'], web_links: null }));
 

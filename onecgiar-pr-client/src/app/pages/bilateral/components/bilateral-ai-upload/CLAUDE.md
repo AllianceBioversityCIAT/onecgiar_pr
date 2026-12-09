@@ -1,6 +1,6 @@
 # bilateral-ai-upload
 
-**Verified:** 2026-12-09 · branch feature/itsm-1831-ai-web-link-sources · AWL-T-7
+**Verified:** 2026-12-09 · branch feature/itsm-1831-ai-web-link-sources · AWL-T-7 + akili-test (a11y, reasons, boundaries)
 
 ## Qué es
 Paso "AI" del creador de resultados bilaterales: el usuario sube documentos,
