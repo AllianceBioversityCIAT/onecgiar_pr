@@ -126,7 +126,7 @@
   - [x] **I-16:** every refusal path destroys the stream (test using a stream spy).
   - [x] Type-check + lint green. `npm ls html-to-text` shows a direct dependency.
 
-### `AWL-T-4` — `createJob` integration, mining keys, retry, counts, rate limit
+### `AWL-T-4` — `createJob` integration, mining keys, retry, counts, rate limit `[x]`
 
 - **Type:** server
 - **Description:** Wire links into the job lifecycle:
@@ -160,10 +160,10 @@
   - **Disqualifier:** if T-9 later measures a total create time with links above 25 s on dev/test (I-3), lower the batch budget and re-measure. Do not ship over the API Gateway's 29 s. If the existing specs need broad rewrites to accept `web_links: null`, `AWL-AC-9` is being broken. Stop.
   - **Consumers:** P-5 server readers: `bilateral-ai.service.ts:174-175, 431-432, 507-508, 610, 659-661, 693, 1085-1088, 1168-1173`, `bilateral-ai-notifications.service.ts:222-225, 322`, `bilateral-ai-text-mining.service.ts:13` (contract unchanged), `bilateral-ai-job-response.dto.ts:35,42`. P-14 route. Test files pinning them: `bilateral-ai.service.spec.ts`, `bilateral-ai-notifications.service.spec.ts`, `bilateral-ai-text-mining.service.spec.ts`, `bilateral-ai.controller.spec.ts`, `bilateral-ai-file-storage.service.spec.ts`, plus the Implementer's own grep for `document_keys|audio_keys|validateSources` over `onecgiar-pr-server/src/**/*.spec.ts`, pasted in `execution.md`.
 - **Definition of done:**
-  - [ ] Falsifiers (1)-(7) observed red under mutation and green after.
-  - [ ] **S-1** rate limit in place with tests.
-  - [ ] **I-3:** the full request path is listed in `execution.md` with the time budget per step, and the measurement handed to T-9.
-  - [ ] Existing bilateral-ai specs green. Type-check + lint green.
+  - [x] Falsifiers (1)-(7) observed red under mutation and green after.
+  - [x] **S-1** rate limit in place with tests.
+  - [x] **I-3:** the full request path is listed in `execution.md` with the time budget per step, and the measurement handed to T-9.
+  - [x] Existing bilateral-ai specs green. Type-check + lint green.
 
 ### `AWL-T-5` — `WEB_LINK` draft evidence, both formal guards, link evidence on promotion `[x]`
 

@@ -29,6 +29,11 @@ import { BilateralAiProcessingQueuePublisherService } from '../../../shared/micr
 import { BilateralAiFileStorageService } from './bilateral-ai-file-storage.service';
 import { BilateralAiTextMiningService } from './bilateral-ai-text-mining.service';
 import {
+  BilateralAiWebLinkService,
+  WebLinkRefusal,
+  WebLinkSnapshot,
+} from './bilateral-ai-web-link.service';
+import {
   BilateralAiJob,
   BilateralAiJobStatus,
 } from '../entities/bilateral-ai-job.entity';
@@ -142,7 +147,88 @@ export class BilateralAiService {
     // resolution for two providers in the same module depending on each other.
     @Inject(forwardRef(() => BilateralAiDispatchService))
     private readonly dispatchService: BilateralAiDispatchService,
+    // `AWL-T-4`: fetches and snapshots web links at job creation (`AWL-DD-1`).
+    private readonly webLinkService: BilateralAiWebLinkService,
   ) {}
+
+  /** `AWL-R-6`: the guidance every refused-link response carries (and nothing else: no URL). */
+  private static readonly WEB_LINKS_REFUSED_MESSAGE =
+    'Some web links could not be read. Save the page as a PDF and upload it as a document instead.';
+
+  /** `S-1`: at most this many jobs carrying web links per user inside the window. */
+  private static readonly WEB_LINK_JOBS_PER_WINDOW = 5;
+  private static readonly WEB_LINK_JOBS_WINDOW_SECONDS = 600;
+
+  /**
+   * `AWL-T-4`, design §5 Parsing, judgment I-6: `web_links` arrives as `string`, `string[]` or
+   * absent (multer text fields; no `ValidationPipe` runs here, P-2). Entries are trimmed and empty
+   * ones dropped. Any non-string entry (an object from `web_links[x]`, a nested array, a number) is
+   * refused as `invalid_address` with an empty `url`, because echoing an arbitrary object would
+   * leak it into the response.
+   */
+  private parseWebLinks(raw: unknown): {
+    links: string[];
+    refusals: WebLinkRefusal[];
+  } {
+    if (raw === undefined || raw === null) return { links: [], refusals: [] };
+    const entries = Array.isArray(raw) ? raw : [raw];
+    const links: string[] = [];
+    const refusals: WebLinkRefusal[] = [];
+    for (const entry of entries) {
+      if (typeof entry !== 'string') {
+        refusals.push({ url: '', reason: 'invalid_address' });
+        continue;
+      }
+      const trimmed = entry.trim();
+      if (trimmed) links.push(trimmed);
+    }
+    return { links, refusals };
+  }
+
+  /**
+   * `AWL-R-6` / judgment I-13: the refusals live ONLY in the response body. They must never reach
+   * the exception message, because `HttpExceptionFilter` logs `exception.stack || message` and a
+   * refused address may carry `?token=…` (`AWL-R-12`, `AWL-AC-10`). The filter wraps this body as
+   * `{ response: { code, message, links }, statusCode, … }`.
+   */
+  private webLinksRefused(links: WebLinkRefusal[]): HttpException {
+    return new HttpException(
+      {
+        code: 'WEB_LINKS_REFUSED',
+        message: BilateralAiService.WEB_LINKS_REFUSED_MESSAGE,
+        links,
+      },
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+
+  /**
+   * `S-1` (judgment): `/api/bilateral*` skips the global throttler and job creation had no
+   * per-user cap, while one request can trigger up to 6 outbound fetches. Count this user's jobs
+   * that carry web links in the last 10 minutes, in DB time like the other windows in this module.
+   * The window is a static number, interpolated as a SQL literal (see `getExpectations`).
+   * Neutral message: it names no address and no count.
+   */
+  private async assertWebLinkRateLimit(userId: number): Promise<void> {
+    const recent = await this.jobRepository
+      .createQueryBuilder('job')
+      .where('job.user_id = :userId', { userId })
+      .andWhere('job.web_links IS NOT NULL')
+      .andWhere(
+        `job.created_date > DATE_SUB(NOW(), INTERVAL ${BilateralAiService.WEB_LINK_JOBS_WINDOW_SECONDS} SECOND)`,
+      )
+      .getCount();
+    if (recent >= BilateralAiService.WEB_LINK_JOBS_PER_WINDOW) {
+      throw new HttpException(
+        {
+          code: 'WEB_LINKS_RATE_LIMITED',
+          message:
+            'Too many requests with web links. Please wait a few minutes and try again.',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
 
   async createJob(
     dto: CreateBilateralAiJobDto,
@@ -156,7 +242,20 @@ export class BilateralAiService {
       );
     }
     const text = dto.text?.trim() || undefined;
-    this.storage.validateSources(documents, audio, text);
+    const { links, refusals: malformed } = this.parseWebLinks(dto.web_links);
+    if (malformed.length) throw this.webLinksRefused(malformed);
+    this.storage.validateSources(documents, audio, text, links.length);
+
+    // `AWL-DD-1`: fetch before ANY upload, save or publish, so a refused link leaves nothing
+    // behind (`AWL-R-6`, `AWL-AC-5`). `fetchAll` never rejects.
+    let snapshots: WebLinkSnapshot[] = [];
+    if (links.length > 0) {
+      await this.assertWebLinkRateLimit(user.id);
+      const fetched = await this.webLinkService.fetchAll(links);
+      if (fetched.ok === false) throw this.webLinksRefused(fetched.refusals);
+      snapshots = fetched.snapshots;
+    }
+
     const jobId = randomUUID();
     const uploaded = await this.storage.uploadFiles(jobId, [
       ...documents,
@@ -166,6 +265,9 @@ export class BilateralAiService {
       .slice(0, documents.length)
       .map((file) => file.key);
     const audioKeys = uploaded.slice(documents.length).map((file) => file.key);
+    const webLinks = snapshots.length
+      ? await this.storage.uploadSnapshots(jobId, snapshots)
+      : null;
     const job = await this.jobRepository.save(
       this.jobRepository.create({
         job_id: jobId,
@@ -176,6 +278,7 @@ export class BilateralAiService {
         bucket_name: this.storage.getBucketName(),
         document_keys: documentKeys,
         audio_keys: audioKeys,
+        web_links: webLinks,
         text_context: text ?? null,
         status: BilateralAiJobStatus.PENDING,
         attempts: 0,
@@ -433,6 +536,7 @@ export class BilateralAiService {
           center_acronym: centerAcronymById.get(Number(job.center_id)) ?? null,
           document_count: job.document_keys?.length ?? 0,
           audio_count: job.audio_keys?.length ?? 0,
+          web_link_count: job.web_links?.length ?? 0,
           has_text: Boolean(
             job.text_context && job.text_context.trim().length > 0,
           ),
@@ -509,6 +613,9 @@ export class BilateralAiService {
     const storedKeys = [
       ...(job.document_keys ?? []),
       ...(job.audio_keys ?? []),
+      // `AWL-R-11`: the stored snapshots are reused, never fetched again; a missing one is the
+      // same `SOURCES_GONE` as a missing file.
+      ...(job.web_links ?? []).map((link) => link.key),
     ];
     for (const key of storedKeys) {
       const exists = await this.storage.keyExists(key);
@@ -1081,9 +1188,11 @@ export class BilateralAiService {
    * (text-context-only jobs skip straight from `uploading` to `extracting`).
    */
   private intermediateStage(
-    job: Pick<BilateralAiJob, 'document_keys' | 'audio_keys'>,
+    job: Pick<BilateralAiJob, 'document_keys' | 'audio_keys' | 'web_links'>,
   ): string | null {
-    const hasDocs = (job.document_keys?.length ?? 0) > 0;
+    // `AWL-T-4`: a web link is read like a document (its snapshot is an ordinary document key).
+    const hasDocs =
+      (job.document_keys?.length ?? 0) + (job.web_links?.length ?? 0) > 0;
     const hasAudio = (job.audio_keys?.length ?? 0) > 0;
     if (hasDocs && hasAudio) return BilateralAiJobStage.READING_TRANSCRIBING;
     if (hasDocs) return BilateralAiJobStage.READING;
@@ -1164,11 +1273,16 @@ export class BilateralAiService {
       await this.setStage(jobId, BilateralAiJobStage.EXTRACTING);
 
       this.logger.log(
-        `Sending job ${jobId} to bilateral AI text mining (bucket: ${job.bucket_name}, documents: ${job.document_keys?.length ?? 0}, audio: ${job.audio_keys?.length ?? 0}).`,
+        `Sending job ${jobId} to bilateral AI text mining (bucket: ${job.bucket_name}, documents: ${(job.document_keys?.length ?? 0) + (job.web_links?.length ?? 0)}, audio: ${job.audio_keys?.length ?? 0}).`,
       );
       const response = await this.textMining.extract({
         bucketName: job.bucket_name,
-        keys: job.document_keys ?? [],
+        // `AWL-DD-4`: snapshots go to the AI as ordinary keys; the contract is unchanged and the
+        // address is never sent.
+        keys: [
+          ...(job.document_keys ?? []),
+          ...(job.web_links ?? []).map((link) => link.key),
+        ],
         audio_keys: job.audio_keys ?? [],
         ...(job.text_context ? { text: job.text_context } : {}),
         user_id: user.email,
