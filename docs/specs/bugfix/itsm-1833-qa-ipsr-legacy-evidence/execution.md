@@ -161,7 +161,7 @@ Source: owner export `_SELECT_r_result_code_r_id_AS_result_id_r_version_id_rbip_
 | 7949 → 8535 v2, 17649 v5, 26892 v7, 32143 v9 | 1 / 9 per version | 0 / 0 on every element | core: both levels; compl.: v2 (rbip 200–208) 5 with links, 4 blank (202, 203, 207, 208); v5, v7, v9 6 with links, 3 blank (v9, the cross-checked version: 2368, 2372, 2373) — blank → `[]` |
 | 28849 → 32205 v9 | 1 / 1 | 0 / 0 | all |
 | 28859 → 32215 v9 | 1 / 4 | 0 / 0 | all |
-| 28866 → 32222 v9 | 1 (rbip **2448**) / 9 (rbip 2509–2517) | 0 / 0 | all: core = b_parupalli SharePoint (both levels); compl. readiness = the same cimmyt.org/blogs URL on all 9; compl. use = tbsnews on 2509, the cimmyt blog on 2510–2517 |
+| 28866 → 32222 v9 | 1 (rbip **2448**) / 9 (rbip 2509–2517) | 0 / 0 | all: core = a personal SharePoint share link (both levels); compl. readiness = the same cimmyt.org/blogs URL on all 9; compl. use = tbsnews on 2509, the cimmyt blog on 2510–2517 |
 | 28871 → 32227 v9 | 1 / 5 | 0 / 0 | all; core `use_details_of_evidence` multi-line (6 URLs); 2476 readiness details non-blank |
 | 28886 → 32242 v9 | 1 / 1 | 0 / 0 | all |
 | 28889 → 32245 v9 | 1 / 2 | 0 / 0 | all; core `use_details_of_evidence` = `""` (→ `null`) |
@@ -215,3 +215,13 @@ Inputs: owner's expected-evidence file `IPSR-2026-Step3-evidence-December-batch.
 ## 4. Summary
 
 All three tasks PASS (2026-12-09). `POST /api/qa/results/details` now exports the IPSR step 3 legacy evidence link when an element's list has no active evidence rows (LEV-R-1/R-2), with the shape, catalog and `catalog_version` unchanged (LEV-R-3), documented in `qa-catalog.en.md` v1.41 (LEV-R-4). PROD data (8 December-batch packages) confirms the cause and matches the expected-evidence CSV (84/84 same documents). Budget: LOC ≈ 3.6× (tests, accepted by the owner), review rounds 5 vs 4. Commits: `0ac6f41a5` (T-1), `ea82c4ac9` (T-2), T-3 below. Next: `/akili-validate bugfix/itsm-1833-qa-ipsr-legacy-evidence`, then PR (not pushed yet), ITSM-1833 reply after deploy.
+
+## 5. Validation remediation (2026-12-09)
+
+`/akili-validate` returned FAIL (S-1: real PROD SharePoint share link with token in the 28866 spec) + 9 WARN. User: "arregla todo".
+- **Implementer:** 28866 spec links → token-free placeholders (same distinctness), `PROD_ROWS` → `SHAPED_ROWS`; e2e comment `:115`; synthetic fixture strings `sp.example/b_parupalli/…` → `sp.example/owner/…` in both LEV-T-1 specs (the verbatim red output quoted in §2 LEV-T-1 keeps the old string as a historical record); doc note `file_url` sentence (shared `link` column; hidden by `visible_when` upload, JD-14). Runs: 28866 green 2/2; red with the fallback call disabled (core `Array []`, complementary 9× `Array []`), restored; 2509↔2517 swap red, reverted.
+- **Leader (spec edits, record PROD facts only):** requirements §4 `:40` verified, LEV-R-1 `:61/:73`; design §4 table (+28866 spec) and §11 P-9 claim; tasks §1 status, checkboxes, LEV-T-3 step 2, LEV-T-1 strings `:34/:44`; proposal `:50/:86/:144` dated correction notes; execution `:164`.
+- **Evidence re-run (Leader):** VERIFIED — 61 suites / 1371 tests, tsc 0, eslint 0, `git grep -E "b_parupalli|cgiar-my\.sharepoint|\?e=" -- src/api/qa-catalog` 0 hits.
+- **Reviewer:** PASS — S-1, F-1..F-4, D-1, D-2, R-5, file-tree WARN closed; spec edits change no requirement meaning; one WARN (tasks.md LEV-T-1 strings) applied by the Leader afterwards.
+- **History:** commit `54b94bc7a` amended so the token never reaches a pushed commit (branch never pushed).
+- **spawns:** implementer 15 calls, 101190 tokens, ended complete; reviewer 9 calls, 78398 tokens, ended complete.

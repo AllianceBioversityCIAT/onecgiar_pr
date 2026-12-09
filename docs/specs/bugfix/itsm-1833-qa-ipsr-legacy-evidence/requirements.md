@@ -37,7 +37,7 @@ Current behavior:
 - The four evidence lists read only the new rows (`definitions/sections/ipsr-step-3.ts:389-404`, `:436-451`, `:756-768`, `:792-804`, path steps `evidenceSteps`, `:175-191`).
 - The legacy columns are PENDING_CATALOG and never read by the feed (`definitions/pending-catalog.ts:189-192`).
 - The form shows the legacy link as the first item when the list is empty (`api/ipsr/innovation-pathway/innovation-pathway-step-three.service.ts:1072-1091`, tags false, `is_sharepoint: false`, `description = details ?? null`).
-- PROD, 2026-12-09: all elements of 28859, 28866, 28886 and 28904 have 0 active new rows and hold their links in the legacy columns. `UNVERIFIED — confirm at source before relying on it` (user-stated; settled only by a read-only TEST/PROD query at the LEV-T-3 HITL pause — a fixture exercises the logic, it does not settle the data).
+- PROD, 2026-12-09: all elements of 28859, 28866, 28886 and 28904 have 0 active new rows and hold their links in the legacy columns. **Verified 2026-12-09** on PROD at the LEV-T-3 HITL (`lev-t3-query.sql` Q1; all 8 CSV packages, see `execution.md` LEV-T-3). Was user-stated.
 - The contract doc says those lists are empty for such packages (`onecgiar-pr-server/docs/qa-catalog.en.md:242`, last sentence).
 
 In scope: `onecgiar-pr-server/src/api/qa-catalog/**` (feed reader + tests), `onecgiar-pr-server/docs/qa-catalog.en.md` (IPSR note + change log row).
@@ -58,7 +58,7 @@ Out of scope: stored data (no backfill), the form, `/api/bilateral/*`, the IPSR 
 For each element and each level separately, the details feed SHALL return one legacy item when the element has no new rows for that level and its legacy link is non-blank.
 
 #### Scenario: Legacy only (the ITSM-1833 case)
-- GIVEN a package whose core element has 0 new rows for `use` and `use_evidence_link = ' https://…sharepoint…/b_parupalli/… '`, `use_details_of_evidence = 'p. 4'`
+- GIVEN a package whose core element has 0 new rows for `use` and `use_evidence_link = ' https://…sharepoint…/<personal OneDrive path>/… '`, `use_details_of_evidence = 'p. 4'`
 - WHEN `POST /api/qa/results/details` returns that result
 - THEN `ipsr_step_3.core.use_evidences` has exactly 1 item
 - AND that item is the legacy item with `link` = the trimmed URL and `description = 'p. 4'`
@@ -70,7 +70,7 @@ For each element and each level separately, the details feed SHALL return one le
 - AND a non-blank details value is exported unchanged (not trimmed), as the form stores it
 
 #### Scenario: Complementary elements, each matched to its own row
-- GIVEN a package with complementary elements #2..#9 (rbip 2450, 2509-2517 for 28866), each with 0 new rows and its own legacy links
+- GIVEN a package with nine complementary elements (rbip 2509–2517 for 28866; its core row is rbip 2448 — corrected 2026-12-09 from "#2..#9, rbip 2450" by the PROD query), each with 0 new rows and its own legacy links
 - WHEN the details are returned
 - THEN each `complementary_components` item carries in `readiness_evidences` / `use_evidences` the legacy link of ITS OWN row
 - BUT it must NOT carry the link of another element, or of the core
