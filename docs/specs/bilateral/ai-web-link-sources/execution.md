@@ -147,3 +147,22 @@
 | spawns | implementer 42 calls, 237,580 tokens, ended complete (died once, resumed) · reviewer not reported by host, ended complete |
 | Requirements covered | `AWL-R-1` (server), `R-6`, `R-7`, `R-8`, `R-11`, `R-13`, `AC-1`, `AC-2`, `AC-5`, `AC-8`, `AC-9` (server), S-1 (as specified), I-3 (listing) |
 | Running totals | 5 of 9 tasks closed · ~950 prod LOC (rebaselined budget ~1,300) · 9 review verdicts (budget ~15). Within the rebaseline |
+
+### `AWL-T-6` — Response projections (no snapshot key to the client) — **PASS** (2026-12-09)
+
+| Field | Value |
+|---|---|
+| Attempts | 1 (parallel with AWL-T-7, server vs client, disjoint trees; user choice 2026-12-09) |
+| Skills | `nestjs` (installed equivalent of `nestjs-expert`), `tdd`, `api-design-principles` |
+| Files changed | `onecgiar-pr-server/src/api/bilateral-ai/services/bilateral-ai.service.ts` (private `toClientJob`, `toClientEvidence`, applied at `getJob` :420, `listDrafts` :887, `getDraft` job :939 + evidence :940, `setFormalEvidence` :966) · `bilateral-ai.service.spec.ts` (new `describe('web link response projections (AWL-T-6)')`, 7 cases) |
+| Implementer verification | jest `src/api/bilateral-ai`: 15 suites, 505 passed · tsc clean · eslint clean |
+| Red run | 5 of 7 new cases red before the projections existed, each `Expected substring: not "weblink-1.txt"`, with the received JSON containing `"key":"prms/bilateral-ai/J/u-weblink-1.txt"` / `"object_key":…` (getJob, listDrafts, getDraft ×2, setFormalEvidence). The null-`web_links` and signed-url cases held by construction |
+| Mutations observed red | Each site skipped turns its own case red (getJob, listDrafts, getDraft job, getDraft evidence, setFormalEvidence). Rebuilding the job without the extra field turns the `listDrafts` `job.user` assertion red. File byte-identical after revert |
+| Disqualifier | Client `object_key` grep over `onecgiar-pr-client/src`: 0 hits → not fired |
+| Existing-test edits | none (147 pre-existing cases green unchanged) |
+| Not Done / Assumptions (no owed item) | Projection applied in `getDraft`, not `getDraftRaw` (the `'act'` callers `promoteDraft` / `discardDraft` / `setFormalEvidence` need the raw key). `listDrafts` returns shallow copies |
+| Evidence re-run (Leader inline) | **VERIFIED**: jest `src/api/bilateral-ai` 15 suites / 505 passed · tsc 0 · eslint 0 |
+| Reviewer (attempt 1, `opus`, lens checklist) | **PASS**. All five P-16 sites projected. Every controller route was checked: none returns `getDraftRaw` output or a job/evidence entity unprojected (`getJobRaw`'s only other caller is the internal consumer). Allowlist still files + audio, snapshot key → 404 pinned. AC-9 pinned |
+| ADVISORY (recorded) | RISK: `getJob` still spreads `response_snapshot` (the raw mining response, `service.ts:1367`). If the external text-mining service echoes the input `keys` (which since T-4 include snapshot keys), a key would reach the client. The response contract is not in the repo (`bilateral-ai-text-mining.service.ts` types only the request): `UNVERIFIED — confirm at source before relying on it`. **Forward pointer → AWL-T-9**: inspect a real `response_snapshot` of a link job on dev/test for any `weblink-` key. READABILITY: `toClientJob<T>` return type hides the `web_links` shape change. RELIABILITY: a null element in a corrupt `web_links` JSON would throw (low likelihood) |
+| spawns | implementer 27 calls, 158,790 tokens, ended complete · reviewer 16 calls, 79,728 tokens, ended complete |
+| Requirements covered | `AWL-R-14` (data side), DD-7, P-16, `AWL-AC-9` (responses) |

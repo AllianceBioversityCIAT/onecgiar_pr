@@ -417,7 +417,7 @@ export class BilateralAiService {
 
     return {
       response: {
-        ...job,
+        ...this.toClientJob(job),
         program_name: programNames.get(job.program_code) ?? null,
         queue_position: jobs_ahead,
         jobs_ahead,
@@ -884,7 +884,33 @@ export class BilateralAiService {
       }
     }
 
-    return drafts;
+    return drafts.map((d) => ({ ...d, job: this.toClientJob(d.job) }));
+  }
+
+  /**
+   * `AWL-DD-7` / P-16: the job as the client sees it. `web_links` loses the snapshot storage `key`
+   * and keeps `{url, kind}`; every other field (including the `user` `listDrafts` attaches) is
+   * kept. A job without web links (`null`, or absent) is returned unchanged (`AWL-AC-9`).
+   */
+  private toClientJob<T extends { web_links?: unknown } | null | undefined>(
+    job: T,
+  ): T {
+    if (!job || !Array.isArray(job.web_links)) return job;
+    return {
+      ...job,
+      web_links: job.web_links.map(({ url, kind }) => ({ url, kind })),
+    };
+  }
+
+  /**
+   * `AWL-DD-7` / P-16: a `WEB_LINK` evidence row never carries its snapshot key to the client.
+   * Other source types are returned unchanged.
+   */
+  private toClientEvidence<
+    T extends { source_type?: DraftEvidenceSourceType | string },
+  >(row: T): T {
+    if (row?.source_type !== DraftEvidenceSourceType.WEB_LINK) return row;
+    return { ...row, object_key: null };
   }
 
   private async getDraftRaw(
@@ -908,7 +934,11 @@ export class BilateralAiService {
       order: { created_date: 'ASC' },
     });
     return {
-      response: { ...draft, evidence },
+      response: {
+        ...draft,
+        job: this.toClientJob(draft.job),
+        evidence: evidence.map((row) => this.toClientEvidence(row)),
+      },
       message: 'AI draft found',
       status: 200,
     };
@@ -932,7 +962,11 @@ export class BilateralAiService {
     }
     evidence.is_formal_evidence = formal;
     const saved = await this.evidenceRepository.save(evidence);
-    return { response: saved, message: 'Evidence updated', status: 200 };
+    return {
+      response: this.toClientEvidence(saved),
+      message: 'Evidence updated',
+      status: 200,
+    };
   }
 
   async promoteDraft(draftId: number, userId: number) {
