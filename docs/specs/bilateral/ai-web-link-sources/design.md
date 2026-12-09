@@ -283,6 +283,7 @@ Per-link outcome lines (§5). Refusals are `warn`, success is `log`. No new metr
 | LOC (prod) | ~720 (server ~500 after judgment round 1: streaming limits, response projection, second guard; client ~220) |
 | LOC (tests) | ~900 |
 | Review rounds | ~11 (1 per task + 1 extra for the guard task AWL-T-2 and for the create integration AWL-T-3, + 1 margin) |
+| **Rebaseline (2026-12-09, user-approved after the tripwire at the AWL-T-3 gate)** | LOC (prod) **~1,300** (measured 773 after T-1/T-2/T-3/T-5; the original ~720 under-sized T-2 at 182 and T-3 at 372 lines) · review rounds **~15** (8 used, including one T-3 rework). Tasks unchanged (9). No scope added |
 
 ## Required cross-references
 
