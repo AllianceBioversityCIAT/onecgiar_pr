@@ -151,9 +151,11 @@
         <label for="bmcf-title-input" class="bmcf-label m-0">
           {{ copy.form.resultTitleLabel }} <span class="text-[var(--pr-color-red-300)]">*</span>
         </label>
-        <span class="text-[12px]" [class]="titleWordCountClass()" data-testid="title-word-gauge">
-          {{ copy.form.wordGauge(titleWordCount()) }}
-        </span>
+        @if (!titleReadOnly()) {
+          <span class="text-[12px]" [class]="titleWordCountClass()" data-testid="title-word-gauge">
+            {{ copy.form.wordGauge(titleWordCount()) }}
+          </span>
+        }
       </div>
       <textarea
         #titleInput
@@ -163,7 +165,7 @@
         class="bmcf-textarea bmcf-textarea--title"
         [class.bmcf-textarea--invalid]="
           showValidationErrors() &&
-          (titleWordCount() > 30 || !title().trim() || blockingExactTitleFound() || titleCheckFailed())
+          (titleExceedsCap() || !title().trim() || blockingExactTitleFound() || titleCheckFailed())
         "
         [class.bmcf-textarea--readonly]="titleReadOnly()"
         [readonly]="titleReadOnly()"
@@ -171,7 +173,7 @@
         [value]="title()"
         (input)="onTitleInput($any($event.target).value)"
         [attr.aria-invalid]="
-          showValidationErrors() && (!title().trim() || titleWordCount() > 30 || blockingExactTitleFound())
+          showValidationErrors() && (!title().trim() || titleExceedsCap() || blockingExactTitleFound())
             ? 'true'
             : null
         "></textarea>
