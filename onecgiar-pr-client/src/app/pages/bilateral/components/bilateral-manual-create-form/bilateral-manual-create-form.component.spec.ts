@@ -318,6 +318,67 @@ describe('BilateralManualCreateFormComponent', () => {
       expect(component.titleReadOnly()).toBe(true);
     }));
 
+    describe('synced KP title over the word cap (KTW-R-1, KTW-R-2)', () => {
+      const longTitle = Array.from({ length: 33 }, (_, i) => `word${i}`).join(' ');
+
+      function syncKpWithLongTitle() {
+        api.resultsSE.GET_mqapValidation.mockReturnValue(
+          of({ response: { title: longTitle, metadata: [{ source: 'CGSpace' }] } })
+        );
+        component.onLevelSelected(4);
+        component.onTypeSelected(6);
+        component.onCgspaceItemSelected({
+          uuid: 'u1',
+          handle: '20.500.12348/123',
+          handleUrl: 'https://hdl.handle.net/20.500.12348/123',
+          itemUrl: 'https://hdl.handle.net/20.500.12348/123',
+          title: 'Browse title',
+          type: 'Article',
+          year: 2025,
+          authors: [],
+          affiliations: [],
+          countries: [],
+          doi: null,
+          uri: '',
+          repository: 'cgspace'
+        });
+        tick(500);
+        fixture.detectChanges();
+      }
+
+      it('does not list titleTooLong for a read-only synced title (KTW-S-2)', fakeAsync(() => {
+        syncKpWithLongTitle();
+        expect(component.titleReadOnly()).toBe(true);
+        expect(component.title()).toBe(longTitle);
+        expect(component.missingFields()).not.toContain(MISSING.titleTooLong);
+      }));
+
+      it('paints no invalid state and no gauge on a read-only synced title (KTW-S-2)', fakeAsync(() => {
+        syncKpWithLongTitle();
+        component.showValidationErrors.set(true);
+        fixture.detectChanges();
+        const textarea: HTMLElement = fixture.nativeElement.querySelector('#bmcf-title-input');
+        expect(textarea.classList.contains('bmcf-textarea--invalid')).toBe(false);
+        expect(textarea.hasAttribute('aria-invalid')).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="title-word-gauge"]')).toBeNull();
+      }));
+
+      it('keeps the other title rules for a read-only synced title (KTW-S-2)', fakeAsync(() => {
+        syncKpWithLongTitle();
+        component.blockingExactTitleFound.set(true);
+        expect(component.missingFields()).toContain(MISSING.titleExists);
+        expect(component.missingFields()).not.toContain(MISSING.titleTooLong);
+      }));
+
+      it('enforces the cap again after the handle is edited post-sync (KTW-S-3)', fakeAsync(() => {
+        syncKpWithLongTitle();
+        component.onKpHandleInput('x');
+        expect(component.titleReadOnly()).toBe(false);
+        component.onTitleInput(longTitle);
+        expect(component.missingFields()).toContain(MISSING.titleTooLong);
+      }));
+    });
+
     it('surfaces validator error for invalid manual handle', () => {
       component.onLevelSelected(4);
       component.onTypeSelected(6);

@@ -142,6 +142,9 @@ export class BilateralManualCreateFormComponent implements OnInit, OnDestroy {
 
   readonly titleReadOnly = computed(() => this.isKnowledgeProductType() && this.kpHandleSynced());
 
+  /** KTW-DD-1: the 30-word cap applies only to an editable title (a synced KP title is read-only). */
+  readonly titleExceedsCap = computed(() => !this.titleReadOnly() && this.titleWordCount() > 30);
+
   readonly missingFields = computed<string[]>(() => {
     const labels = this.copy.missingFieldLabels;
     const missing: string[] = [];
@@ -152,7 +155,7 @@ export class BilateralManualCreateFormComponent implements OnInit, OnDestroy {
     }
     if (this.resultTypeId()) {
       if (!this.title().trim()) missing.push(labels.resultTitle);
-      else if (this.titleWordCount() > 30) missing.push(labels.titleTooLong);
+      else if (this.titleExceedsCap()) missing.push(labels.titleTooLong);
       else if (this.titleCheckFailed()) missing.push(labels.titleCheckFailed);
       else if (this.blockingExactTitleFound()) missing.push(labels.titleExists);
     }
