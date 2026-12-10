@@ -310,3 +310,13 @@ Recorded 2026-12-10 (validation remediation #4). Nothing here edits a shared fil
 | Reading | The WAF hypothesis (403 to AWS) is **refuted**. The failures are below HTTP: connection or network. Two shapes: fast (Wikipedia 0.5 s, ReliefWeb 0.9 s, both with AAAA records) and 10 s timeouts (cgiar.org, ifpri.org, no AAAA). The Imperva challenge on ifpri.org is still true locally, but this run never reached it |
 | P-12 update | PRtest runs the **container** image `node:20.13.1-alpine`, `CMD node dist/main.js` (`onecgiar-pr-server/Dockerfile:2,43,54`), not the `nodejs14.x` Lambda of `serverless.yaml` |
 | Open question | Infra egress (IPv6/NAT/security group) vs the guarded agent itself (custom `lookup` + Node 20 `autoSelectFamily`). Discriminator: the same URL from inside the container with a plain `https.get`, then with `buildGuardedAgents()` (owner: Cristian) |
+
+### AWL-T-9 — in-container check (2026-12-10 11:34, Cristian Gamboa, PRtest container `/app`)
+
+| Field | Value |
+|---|---|
+| `node -v` | **v22.23.4**. This corrects the P-12 row above: the running image is Node 22, not the `node:20.13.1-alpine` the Dockerfile pins (the deployed image is built from another base) |
+| DNS | `en.wikipedia.org` resolves via 192.168.20.45 (VPC resolver): A `208.80.154.224`, AAAA `2620:0:861:ed1a::1`. DNS is fine |
+| `wget -T 12 https://en.wikipedia.org/wiki/Food_security` | `download timed out` → **FAIL**. BusyBox wget, no PRMS code involved |
+| Reading | Plain egress from the container fails. **The cause is infra egress (NAT, security group, firewall or routing), not the guarded agent.** The open question above is answered; AWL-T-2/T-3 need no rework. fao.org succeeding while wikipedia fails points to a destination-level rule (allow-list or proxy) rather than no internet at all |
+| Next (infra, Cristian) | Same `wget` against `https://www.fao.org` (expected OK) to confirm the contrast, then review the outbound rules of the PRtest subnet/NAT. The Pivot stays on alternative A (infra opens general HTTPS egress) vs C (accept the limitation) |
