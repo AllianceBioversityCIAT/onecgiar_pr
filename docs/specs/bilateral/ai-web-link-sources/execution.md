@@ -320,3 +320,14 @@ Recorded 2026-12-10 (validation remediation #4). Nothing here edits a shared fil
 | `wget -T 12 https://en.wikipedia.org/wiki/Food_security` | `download timed out` → **FAIL**. BusyBox wget, no PRMS code involved |
 | Reading | Plain egress from the container fails. **The cause is infra egress (NAT, security group, firewall or routing), not the guarded agent.** The open question above is answered; AWL-T-2/T-3 need no rework. fao.org succeeding while wikipedia fails points to a destination-level rule (allow-list or proxy) rather than no internet at all |
 | Next (infra, Cristian) | Same `wget` against `https://www.fao.org` (expected OK) to confirm the contrast, then review the outbound rules of the PRtest subnet/NAT. The Pivot stays on alternative A (infra opens general HTTPS egress) vs C (accept the limitation) |
+
+### AWL-T-9 — PROD check (2026-12-10, reporting.cgiar.org, Claude in Chrome on the user's session)
+
+| Field | Value |
+|---|---|
+| Where | PROD, IFPRI, project N-300053, AI-Assisted, links only (no files, no context) |
+| Batch | example.com · en.wikipedia.org/wiki/Food_security · www.cgiar.org/news · reliefweb.int · www.fao.org · the ITSM-1831 ifpri.org blog URL |
+| Response | `400 WEB_LINKS_REFUSED`, *"Some links could not be used, so nothing was sent"* → **no job, no draft, no S3 upload, no rate-limit count** |
+| Per link | example.com → `not_enough_text` (expected) · **wikipedia, cgiar.org, reliefweb, fao.org → no refusal (fetched and readable)** · ifpri.org blog → `not_enough_text` (the server reached it; Imperva serves its JS challenge page) |
+| Reading | **PROD egress works.** The TEST failures are specific to the PRtest container network. The feature works in PROD for ordinary public pages. ifpri.org is the known Imperva case (P-11): the user saves it as PDF and uploads it |
+| Pivot outcome | Alternative A is satisfied in PROD with no infra change. TEST egress is an infra follow-up for Cristian, not a release blocker. AWL-T-9 can close |
