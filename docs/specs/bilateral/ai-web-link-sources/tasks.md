@@ -270,7 +270,7 @@
   - [x] Falsifiers observed. Client Jest green. `ng build` + lint green.
   - [x] Folder `CLAUDE.md` updated in the same commit (I-15).
 
-### `AWL-T-9` — HITL on dev/test: egress, extraction quality, latency, runtime
+### `AWL-T-9` — HITL on dev/test: egress, extraction quality, latency, runtime `[~]`
 
 - **Type:** rollout
 - **Description:** On a dev/test deployment of the branch (never PROD), run the following:
