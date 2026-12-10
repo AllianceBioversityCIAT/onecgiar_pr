@@ -118,3 +118,8 @@
 - The PR description must state that the `/api/bilateral/*` payload is unchanged (AGENTS.md §6).
 - Follow-up P-12: General information paints long KP titles red (cosmetic).
 - After deploy: reply on ITSM-2132, signed.
+
+## User decisions at the closing gate (2026-12-10)
+
+- **Budget tripwire:** accepted by Santiago ("si"). The actual change is 177 LOC against about 60 budgeted. Production code was close to budget; test LOC was underestimated about 3× for forms that need a full fixture. Kaizen candidate: budget test LOC per task from the fixture cost, not from the production diff.
+- **Folder guides:** Santiago approved updating them now. Done in `5770ed7c0`: both `bilateral-manual-create-form/CLAUDE.md` and `lab-report-form/CLAUDE.md` describe `titleExceedsCap` and are re-stamped (`onecgiar-pr-client/CLAUDE.md:496`). This closes the folder-guide pending item above. It was a Leader-inline documentation edit with no code.
