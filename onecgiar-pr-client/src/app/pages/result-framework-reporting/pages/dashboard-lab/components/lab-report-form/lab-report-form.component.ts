@@ -226,7 +226,7 @@ export class LabReportFormComponent {
       target?.focus();
       return;
     }
-    if (!this.createResultBody().result_name?.trim() || this.titleWordCount() > 30) {
+    if (!this.createResultBody().result_name?.trim() || this.titleExceedsCap()) {
       this.titleInput()?.nativeElement?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       this.titleInput()?.nativeElement?.focus();
       return;
@@ -249,6 +249,14 @@ export class LabReportFormComponent {
   }
 
   readonly titleWordCount = computed(() => this.wordCounterSE.counter(this.createResultBody().result_name || ''));
+
+  /**
+   * KTW-DD-1 (bugfix/kp-repo-title-word-limit): the 30-word cap applies to typed titles only. A
+   * knowledge product's title is read from the repository and is not editable, so it is exempt.
+   * Used by the non-impact `missingFields()` branch and the focus helper; impact mode and the
+   * word-gauge template bindings keep reading the raw `titleWordCount()`.
+   */
+  readonly titleExceedsCap = computed(() => !this.currentResultIsKnowledgeProduct() && this.titleWordCount() > 30);
 
   readonly titleWordCountClass = computed<string>(() => {
     const count = this.titleWordCount();
@@ -1305,7 +1313,7 @@ export class LabReportFormComponent {
     }
     if (this.needsCategoryChoice() && !body.result_type_id) missing.push('Indicator category');
     if (!body.result_name?.trim()) missing.push('Result title');
-    else if (this.titleWordCount() > 30) missing.push('Result title exceeds 30 words');
+    else if (this.titleExceedsCap()) missing.push('Result title exceeds 30 words');
     if (this.currentResultIsKnowledgeProduct() && !this.mqapJson()) missing.push('Repository link/handle');
     if (!this.isEmerging() && (body.contribution_to_indicator_target == null || `${body.contribution_to_indicator_target}`.trim() === ''))
       missing.push('Contribution to indicator target');

@@ -13,7 +13,7 @@
 
 ### KTW-T-1 — Report drawer: exempt KP titles from the cap + regression tests
 
-- **Status:** pending · **Size:** S · **Depends on:** P-10 settled
+- **Status:** [x] done (PASS 2026-12-10) · **Size:** S · **Depends on:** P-10 settled
 - **Implements:** KTW-R-1 (KTW-S-1, incl. AND IT MUST no message, AND auto-create), KTW-R-2 (KTW-S-3 non-KP clause, BUT empty-title unchanged)
 - **Design:** DD-1, DD-3, P-1..P-5, P-11
 - **Scope:** `lab-report-form.component.ts` only — one computed "title exceeds cap" (`!isImpact` branch: not KP and count > 30); use it at `:1308` and in the focus helper `:229` (cap clause only; the empty-title clause stays as is, focus no-op for KP unchanged). Leave impact `:1303` and template `:52/:58/:612/:621` raw. Tests in `lab-report-form.component.spec.ts`.
