@@ -292,3 +292,11 @@ Recorded 2026-12-10 (validation remediation #4). Nothing here edits a shared fil
 | ADR impact | None (no TRD ADR overturned) |
 | Spec documents | Not amended yet; the amendment depends on the chosen alternative |
 | Status (2026-12-10) | User: Cristian Gamboa is reviewing (CloudWatch `web link` lines, egress path). AWL-T-9 paused at `[~]`; no alternative chosen yet. Resume with `/akili-resume bilateral/ai-web-link-sources` once the cause is known |
+
+## Release note: merged to `staging` with AWL-T-9 open (2026-12-10)
+
+| Field | Value |
+|---|---|
+| Decision | User, 2026-12-10: "Sí, subir a staging", with infra review still pending. The 15 spec commits (the only patches in `performance-refactor` missing from `staging`, per `git cherry`) plus the T-9 doc commits are cherry-picked onto `origin/staging` |
+| Consequence | The feature rides the next `staging → master` release PR while the AWL-T-9 Pivot is undecided. Safe by construction: unreadable pages are refused with the save-as-PDF guidance, nothing partial is stored. Limitation: many public sites are unreadable from AWS, including the ITSM-1831 example (Imperva) |
+| Migration | `1794100000000-AWL-BilateralAiWebLinks` (additive, reversible) runs on the staging DB at deploy |
