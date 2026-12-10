@@ -201,6 +201,8 @@ const mockClarisaCenterRepository = {
 
 const mockClarisaProjectsRepository = {
   getPortfolioProjectFacts: jest.fn(),
+  getPortfolioProjectNames: jest.fn(),
+  getPortfolioProjectW1w2Results: jest.fn(),
   findApprovedProjectsByProgramCode: jest.fn(),
 };
 
@@ -2148,6 +2150,227 @@ describe('ResultsFrameworkReportingService', () => {
       );
       const result = (await service.getPortfolioBilateralProjects()) as any;
 
+      expect(result.status).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+      expect(JSON.stringify(result)).not.toContain('clarisa_projects');
+    });
+  });
+
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail (WCP-T-1)
+  describe('getPortfolioBilateralProjectList (WCP-T-1)', () => {
+    const fact = (o: any) => ({
+      id: 0,
+      organizationCode: null,
+      sourceCenterAcronym: null,
+      approvedProgramCodes: [],
+      namedProgramCodes: [],
+      hasBilateral: false,
+      hasW1w2: false,
+      ...o,
+    });
+    // 5 rows: 3 mapped (1, 4, 9) and 2 unmapped (2 has flags, 11 is whitespace-only).
+    const rows = () => [
+      fact({
+        id: 9,
+        sourceCenterAcronym: 'XYZ',
+        approvedProgramCodes: ['SP02'],
+      }),
+      fact({
+        id: 1,
+        organizationCode: 103,
+        approvedProgramCodes: ['sp04', ' SP01 '],
+        hasBilateral: true,
+        hasW1w2: true,
+      }),
+      fact({
+        id: 4,
+        sourceCenterAcronym: 'CIAT',
+        approvedProgramCodes: ['SP01'],
+        hasW1w2: true,
+      }),
+      fact({
+        id: 2,
+        approvedProgramCodes: [],
+        hasBilateral: true,
+        hasW1w2: true,
+      }),
+      fact({ id: 11, approvedProgramCodes: ['  '], hasW1w2: true }),
+    ];
+    const names = () => [
+      { id: 9, shortName: 'B-9', fullName: 'Nine' },
+      { id: 1, shortName: 'B-1', fullName: 'One' },
+      { id: 4, shortName: 'B-4', fullName: null },
+    ];
+    const results = () => [
+      {
+        projectId: 1,
+        resultCode: 101,
+        title: 'R101',
+        leadProgramCode: 'SP01',
+        statusName: 'Submitted',
+      },
+      {
+        projectId: 1,
+        resultCode: 101,
+        title: 'R101',
+        leadProgramCode: 'SP01',
+        statusName: 'Submitted',
+      },
+      {
+        projectId: 1,
+        resultCode: 102,
+        title: 'R102',
+        leadProgramCode: null,
+        statusName: null,
+      },
+    ];
+    const openVersion = {
+      id: '42',
+      phase_name: 'Reporting 2026',
+      phase_year: 2026,
+      status: true,
+    };
+    const repo = () => mockClarisaProjectsRepository as any;
+
+    beforeEach(() => {
+      mockVersionRepository.findOne.mockReset();
+      mockVersionRepository.findOne.mockResolvedValue(openVersion);
+      mockClarisaInitiativesRepository.find.mockReset();
+      mockClarisaInitiativesRepository.find.mockResolvedValue([]);
+      mockClarisaCenterRepository.find.mockReset();
+      mockClarisaCenterRepository.find.mockResolvedValue([
+        {
+          code: 'CENTER-03',
+          institutionId: 103,
+          clarisa_institution: {
+            acronym: 'CIAT',
+            name: 'Alliance Bioversity-CIAT',
+          },
+        },
+      ]);
+      repo().getPortfolioProjectFacts.mockReset();
+      repo().getPortfolioProjectFacts.mockResolvedValue(rows());
+      repo().getPortfolioProjectNames.mockReset();
+      repo().getPortfolioProjectNames.mockResolvedValue(names());
+      repo().getPortfolioProjectW1w2Results.mockReset();
+      repo().getPortfolioProjectW1w2Results.mockResolvedValue(results());
+    });
+
+    it('lists exactly the KPI sets: same N as totals (mapped, W3, W1/W2) on one fixture', async () => {
+      const totals = ((await service.getPortfolioBilateralProjects()) as any)
+        .response.totals;
+      const list = (await service.getPortfolioBilateralProjectList()) as any;
+      const projects = list.response.projects;
+
+      expect(list.status).toBe(HttpStatus.OK);
+      expect(totals).toEqual({
+        mapped: 3,
+        withBilateralResults: 1,
+        w1w2Contributors: 2,
+      });
+      expect(projects).toHaveLength(totals.mapped);
+      expect(projects.filter((p: any) => p.hasBilateral)).toHaveLength(
+        totals.withBilateralResults,
+      );
+      expect(projects.filter((p: any) => p.hasW1w2)).toHaveLength(
+        totals.w1w2Contributors,
+      );
+    });
+
+    it('a whitespace-only mapping code is unmapped: absent from totals and list', async () => {
+      const totals = ((await service.getPortfolioBilateralProjects()) as any)
+        .response.totals;
+      const ids = (
+        (await service.getPortfolioBilateralProjectList()) as any
+      ).response.projects.map((p: any) => p.id);
+      expect(ids).not.toContain(11);
+      expect(ids).not.toContain(2);
+      expect(totals.mapped).toBe(3);
+    });
+
+    it('orders by project code and builds each item from names, owner Center and sorted codes', async () => {
+      const response = (
+        (await service.getPortfolioBilateralProjectList()) as any
+      ).response;
+      expect(response.versionId).toBe(42);
+      expect(response.phaseYear).toBe(2026);
+      expect(response.projects.map((p: any) => p.code)).toEqual([
+        'B-1',
+        'B-4',
+        'B-9',
+      ]);
+      expect(response.projects[0]).toMatchObject({
+        id: 1,
+        name: 'One',
+        programCodes: ['SP01', 'SP04'],
+        ownerCenter: { code: 'CENTER-03', acronym: 'CIAT' },
+        hasBilateral: true,
+        hasW1w2: true,
+      });
+      expect(response.projects[1].ownerCenter).toEqual({
+        code: 'CENTER-03',
+        acronym: 'CIAT',
+      });
+      expect(response.projects[1].name).toBeNull();
+      expect(response.projects[2].ownerCenter).toBeNull();
+    });
+
+    it('reads names for the mapped ids and results only for mapped hasW1w2 ids at the resolved version', async () => {
+      await service.getPortfolioBilateralProjectList();
+      expect(
+        [...repo().getPortfolioProjectNames.mock.calls[0][0]].sort(),
+      ).toEqual([1, 4, 9]);
+      expect(
+        [...repo().getPortfolioProjectW1w2Results.mock.calls[0][0]].sort(),
+      ).toEqual([1, 4]);
+      expect(repo().getPortfolioProjectW1w2Results.mock.calls[0][1]).toBe(42);
+    });
+
+    it('collapses duplicate (project, result) rows and keeps a null lead and status', async () => {
+      const first = ((await service.getPortfolioBilateralProjectList()) as any)
+        .response.projects[0];
+      expect(first.w1w2Results).toHaveLength(2);
+      expect(first.w1w2Results).toEqual([
+        {
+          resultCode: 101,
+          title: 'R101',
+          leadProgramCode: 'SP01',
+          statusName: 'Submitted',
+        },
+        {
+          resultCode: 102,
+          title: 'R102',
+          leadProgramCode: null,
+          statusName: null,
+        },
+      ]);
+    });
+
+    it('a hasW1w2 project with no result rows stays listed with an empty results list', async () => {
+      const projects = (
+        (await service.getPortfolioBilateralProjectList()) as any
+      ).response.projects;
+      const four = projects.find((p: any) => p.id === 4);
+      expect(four.hasW1w2).toBe(true);
+      expect(four.w1w2Results).toEqual([]);
+      expect(projects.find((p: any) => p.id === 9).w1w2Results).toEqual([]);
+    });
+
+    it('404 passes through when no Reporting version resolves', async () => {
+      mockVersionRepository.findOne.mockResolvedValue(null);
+      const result = (await service.getPortfolioBilateralProjectList(
+        99,
+      )) as any;
+      expect(result.status).toBe(HttpStatus.NOT_FOUND);
+      expect(repo().getPortfolioProjectFacts).not.toHaveBeenCalled();
+    });
+
+    it('turns a repository failure into a generic 500 without SQL', async () => {
+      repo().getPortfolioProjectNames.mockRejectedValue(
+        Object.assign(new Error('select * from clarisa_projects boom'), {
+          code: 'ER_X',
+        }),
+      );
+      const result = (await service.getPortfolioBilateralProjectList()) as any;
       expect(result.status).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
       expect(JSON.stringify(result)).not.toContain('clarisa_projects');
     });

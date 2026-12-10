@@ -18,7 +18,7 @@ export class BilateralProjectCountsDto {
 
   @ApiProperty({
     description:
-      'Mapped projects linked to at least one active W1/W2 result of the requested version (no status filter). Never greater than mapped.',
+      'Mapped projects linked to at least one active W1/W2 result of the requested version, any status except Discontinued. Never greater than mapped.',
   })
   w1w2Contributors: number;
 }
