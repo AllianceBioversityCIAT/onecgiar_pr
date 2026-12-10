@@ -1,6 +1,6 @@
 // @akili-spec changes/portfolio-overview-feedback-round/contribution-requests-by-pa (CRP-T-3)
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HlmButtonImports } from '@spartan/button';
 import { HlmTableImports } from '@spartan/table';
@@ -12,8 +12,10 @@ import {
   PortfolioContributionRequests
 } from '../../../../../../shared/interfaces/portfolio-contribution-requests.interface';
 import { ResultsApiService } from '../../../../../../shared/services/api/results-api.service';
+import { ExportTablesService } from '../../../../../../shared/services/export-tables.service';
 import { FilterDimension } from '../../services/portfolio-filters';
 import { resultUrl } from '../results-detail/results-detail.rows';
+import { contributionsExportFileName, toPendingSheet, toProgramSheet } from './contribution-requests.export';
 import { daysWaiting, filterByPrograms, formatRequestedDate, pendingFor, pendingForPrograms, sortRows } from './contribution-requests.format';
 
 type LoadStatus = 'loading' | 'error' | 'ready';
@@ -31,7 +33,7 @@ const EMPTY_TOTALS = { pending: 0, accepted: 0, declined: 0 };
 /**
  * Contribution requests by Program/Accelerator (spec changes/portfolio-overview-feedback-round/contribution-requests-by-pa).
  * Owns its data path: ONE request per `versionId` and per Retry click, switch-latest. The Program filter narrows rows
- * and the pending list client-side and never refetches (CRP-DD-4). Read-only: no reminder button, no export (CRP-DD-6).
+ * and the pending list client-side and never refetches (CRP-DD-4). Read-only: no reminder button. The Excel export (spec itsm-2153 contribution-requests-export, CRX-DD-6) reverts the old "no export" rule (CRP-DD-6); it only downloads what the screen shows.
  */
 @Component({
   selector: 'app-portfolio-contribution-requests-block',
@@ -41,6 +43,8 @@ const EMPTY_TOTALS = { pending: 0, accepted: 0, declined: 0 };
 })
 export class PortfolioContributionRequestsBlockComponent {
   private readonly api = inject(ResultsApiService);
+  // Not a field inject(ExportTablesService): it is resolved on first export so mounting the block never builds the service chain (CRX-DD-7).
+  private readonly injector = inject(Injector);
   private readonly origin = globalThis.location?.origin ?? '';
 
   /** Version (phase) of the page rows. `null` leaves the choice to the server (the open phase). */
@@ -60,6 +64,7 @@ export class PortfolioContributionRequestsBlockComponent {
   private readonly loadedAt = signal(new Date());
   private readonly expanded = signal<ReadonlySet<string>>(new Set<string>());
   readonly allOpen = signal(false);
+  readonly exporting = signal(false);
 
   readonly year = computed(() => this.data()?.phaseYear ?? '');
   /** Portfolio totals, never narrowed by the Program filter (CRP-R-4). */
@@ -72,7 +77,11 @@ export class PortfolioContributionRequestsBlockComponent {
     return t.pending + t.accepted + t.declined === 0;
   });
   readonly rows = computed<ContributionRequestsByProgram[]>(() => sortRows(filterByPrograms(this.data()?.byProgram ?? [], this.programs())));
-  readonly allPending = computed<PendingViewItem[]>(() => this.toView(pendingForPrograms(this.data()?.pending ?? [], this.programs())));
+  /** The pending list narrowed by the Program filter, oldest first: what "All pending" shows and what sheet 2 exports. */
+  private readonly filteredPending = computed(() => pendingForPrograms(this.data()?.pending ?? [], this.programs()));
+  readonly allPending = computed<PendingViewItem[]>(() => this.toView(this.filteredPending()));
+  /** CRX-R-1: only while the block holds data (not loading, not error, not empty). */
+  readonly exportable = computed(() => this.status() === 'ready' && !this.isEmpty());
   readonly totalsWholePortfolio = computed(() => this.programs().size > 0);
   readonly notAffectedText = computed(() => {
     const list = this.notAffected();
@@ -129,6 +138,26 @@ export class PortfolioContributionRequestsBlockComponent {
 
   toggleAll(): void {
     this.allOpen.update(open => !open);
+  }
+
+  /**
+   * Whole filtered view, never the unfiltered payload, and no refetch (CRX-R-4). The service swallows its own errors, so
+   * busy resets in finally (CRX-S-1.3).
+   */
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export
+  async exportToExcel(): Promise<void> {
+    if (!this.exportable() || this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      const exportTables = this.injector.get(ExportTablesService);
+      const ctx = { versionId: this.data()?.versionId ?? this.versionId(), origin: this.origin, loadedAt: this.loadedAt() };
+      await exportTables.exportExcelSheets(
+        [toProgramSheet(this.rows(), this.copy), toPendingSheet(this.filteredPending(), ctx, this.copy)],
+        contributionsExportFileName(this.year(), new Date(), this.programs().size > 0)
+      );
+    } finally {
+      this.exporting.set(false);
+    }
   }
 
   /** One P/A's pending requests, as requester or approver, oldest first (CRP-R-2). */
