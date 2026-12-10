@@ -30,7 +30,7 @@ The server gets one new admin read, `GET portfolio/bilateral-projects/list?versi
 
 - `onecgiar-pr-server/src/clarisa/clarisa-projects/clarisa-projects.repository.ts` (+ spec): predicate change, bind-order docblock at `:82-84` updated, two new methods. Spec edits owed by T-1 (J-1):
   - the test at `:145-153` "applies no status filter to the W1/W2 probe" is rewritten and retitled (W1/W2 probe excludes Discontinued);
-  - `:147` SQL slice, `:152` `r.status_id` count 4 → 5, `:158` `?` count 12 → 13, the params test at `:85-88` (its title lists the bind order) gains the Discontinued bind after the `Result`/version pair, in both the title and the `toEqual`.
+  - `:147` SQL slice, `:152` `r.status_id` count 4 → 6 (the mirrored condition names `r.status_id` twice; corrected at execute time, WCP-T-1), `:158` `?` count 12 → 13, the params test at `:85-88` (its title lists the bind order) gains the Discontinued bind after the `Result`/version pair, in both the title and the `toEqual`.
   - The mapping `toEqual` at `:182` is unchanged, because the row shape is unchanged (J-6).
 - `onecgiar-pr-server/src/api/results-framework-reporting/`:
   - `results-framework-reporting.controller.ts` (+ `.controller.spec.ts`): new route; the existing route's `@ApiOperation` text at `:359` "(no status filter)" is corrected (J-2); spec asserts `@Roles` and `ValidRoleGuard` metadata on the new route

@@ -7,7 +7,7 @@
 | Feature | Drill-down list and export behind the three W3/Bilateral KPIs, plus the Discontinued rule for "Contributing to W1/W2" |
 | Linked spec | `./requirements.md` (WCP-R-1..R-4, NFR-1..7) · `./design.md` (WCP-DD-1..DD-7, Premise Ledger P-1..P-12) · `./judgment.md` (APPROVED) |
 | Baseline | `docs/prd.md`, `docs/ux-ui/design.md` §7–§8, `docs/trd/trd.md`, `onecgiar-pr-client/CLAUDE.md`, `portfolio-overview/CLAUDE.md`, `onecgiar-pr-server/CLAUDE.md` |
-| Status | not-started |
+| Status | in-progress (T-1 done) |
 | Budget (tripwire) | 3 tasks · ~850 LOC incl. tests · 4 review rounds. Stop and escalate above 5 tasks, ~1,100 LOC or 6 rounds |
 | Bilateral contract | Unchanged (`/api/bilateral/*` not touched): say so in the PR |
 
@@ -20,7 +20,7 @@
 
 ## 3. Task list
 
-### [ ] WCP-T-1 — Server: Discontinued rule, two reads and the list endpoint
+### [x] WCP-T-1 — Server: Discontinued rule, two reads and the list endpoint
 
 - **Type:** server
 - **Description:**
@@ -43,7 +43,7 @@
 - **Backend route:** `lead: nestjs-data · stack: TypeORM raw query (project convention), nestjs-testing · test-first: yes`
 - **Verification:**
   - **Falsifier:**
-    1. Leave `has_w1w2` without the Discontinued condition. The rewritten test "excludes Discontinued from the W1/W2 probe" (old `:145-153`) must assert that the W1/W2 slice contains `status_id`, that `r.status_id` count is 5 and `?` count is 13, and that params hold Discontinued right after `Result`, version. The unmutated old SQL fails all of them.
+    1. Leave `has_w1w2` without the Discontinued condition. The rewritten test "excludes Discontinued from the W1/W2 probe" (old `:145-153`) must assert that the W1/W2 slice contains `status_id`, that `r.status_id` count is 6 (corrected at execute time: the mirrored condition names it twice) and `?` count is 13, and that params hold Discontinued right after `Result`, version. The unmutated old SQL fails all of them.
     2. The service mapped helper treats whitespace-only codes as mapped. A fixture row with `approvedProgramCodes: ['  ']` must be absent from both the totals and the list.
     3. The list builds its set from all facts rows instead of the shared helper. On one fixture of 5 rows (2 unmapped, 1 `hasW1w2` among the unmapped), the same-fixture test asserts list length = `totals.mapped`, `hasBilateral` count = `totals.withBilateralResults` and `hasW1w2` count = `totals.w1w2Contributors`. The mutation makes the list length 5 against 3.
     4. Group results without DISTINCT handling. Repository rows with the same (project, result) twice must collapse to one in the service output, and a result with `leadProgramCode: null` must still appear. Assert the length and the null.
