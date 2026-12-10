@@ -190,7 +190,29 @@ export const PORTFOLIO_OVERVIEW_COPY = {
     phaseLabel: 'Phase',
     error: 'Contribution requests could not be loaded right now.',
     retry: 'Retry',
-    loading: 'Loading contribution requests'
+    loading: 'Loading contribution requests',
+    // Excel export (spec changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export, CRX-R-1..R-3)
+    exportLabel: 'Export to Excel',
+    exporting: 'Exporting…',
+    sheetPrograms: 'By Program-Accelerator',
+    sheetPending: 'Pending requests',
+    headers: {
+      code: 'Program / Accelerator',
+      shortName: 'Short name',
+      receivedPending: 'Received - Pending',
+      receivedAccepted: 'Received - Accepted',
+      receivedDeclined: 'Received - Declined',
+      sentPending: 'Sent - Pending',
+      sentAccepted: 'Sent - Accepted',
+      sentDeclined: 'Sent - Declined',
+      resultCode: 'Result',
+      title: 'Title',
+      requestedBy: 'Requested by',
+      requestedTo: 'Requested to',
+      requestedDate: 'Requested date',
+      daysWaiting: 'Days waiting',
+      link: 'Link'
+    }
   },
   // Selection breakdown (spec changes/portfolio-selection-breakdown, PSB-R-4)
   breakdown: {

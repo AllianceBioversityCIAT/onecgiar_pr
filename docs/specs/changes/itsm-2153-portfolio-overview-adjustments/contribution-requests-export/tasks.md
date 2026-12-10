@@ -7,7 +7,7 @@
 | Feature | Export to Excel on the Portfolio Overview "Contribution requests by Program/Accelerator" block |
 | Linked spec | `./requirements.md` (CRX-R-1..R-4, NFR-1..5) · `./design.md` (CRX-DD-1..DD-8, Premise Ledger P-1..P-10) · `./judgment.md` (APPROVED) |
 | Baseline | `docs/prd.md`, `docs/ux-ui/design.md`, `docs/trd/trd.md`, `onecgiar-pr-client/CLAUDE.md`, `portfolio-overview/CLAUDE.md` |
-| Status | in-progress (T-1 done; tripwire raised, T-2 next) |
+| Status | in-progress (T-1 done; T-2 PASS, waiting HITL) |
 | Budget (tripwire) | 2 tasks · ~300 LOC incl. tests · 3 review rounds. Stop and escalate above 4 tasks, ~700 LOC (raised from ~400 by the owner on 2026-12-10, see design §12) or 5 rounds |
 | Bilateral contract | Unchanged (`/api/bilateral/*` not touched): say so in the PR |
 
@@ -81,7 +81,7 @@
   - [ ] No `console.*` in the new code; lint clean.
   - Skills: `angular-developer`, `tdd`.
 
-### [ ] CRX-T-2 — Export button in the block, copy and docs
+### [~] CRX-T-2 — Export button in the block, copy and docs
 
 - **Type:** client
 - **Description:** Wire the export into `PortfolioContributionRequestsBlockComponent`:

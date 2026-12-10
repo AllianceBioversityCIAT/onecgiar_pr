@@ -7,6 +7,7 @@ import { ResultsApiService } from '../../../../../../shared/services/api/results
 import { PORTFOLIO_OVERVIEW_COPY } from '../../../../../../internationalization/portfolio-overview.copy';
 import { ContributionRequestCounts, PortfolioContributionRequests } from '../../../../../../shared/interfaces/portfolio-contribution-requests.interface';
 import { notAffectedBy, EMPTY_SELECTION } from '../../services/portfolio-filters';
+import { ExportTablesService } from '../../../../../../shared/services/export-tables.service';
 
 const URL_PART = 'portfolio/contribution-requests';
 const counts = (pending = 0, accepted = 0, declined = 0): ContributionRequestCounts => ({ pending, accepted, declined });
@@ -36,8 +37,8 @@ describe('PortfolioContributionRequestsBlockComponent (CRP-T-3)', () => {
   let http: HttpTestingController;
   let spy: jest.SpyInstance;
 
-  function create(versionId: number | null = 36) {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  function create(versionId: number | null = 36, extraProviders: unknown[] = []) {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), ...(extraProviders as never[])] });
     http = TestBed.inject(HttpTestingController);
     spy = jest.spyOn(TestBed.inject(ResultsApiService), 'GET_PortfolioContributionRequests');
     const fixture = TestBed.createComponent(PortfolioContributionRequestsBlockComponent);
@@ -264,6 +265,125 @@ describe('PortfolioContributionRequestsBlockComponent (CRP-T-3)', () => {
       expect(rows[2]).toContain('2003');
       expect(rows[2]).toContain(copy.noDate);
       expect(text(q(f, '[data-testid="contributions-block"]'))).not.toMatch(/%|NaN/);
+    });
+  });
+
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export (CRX-T-2)
+  describe('Excel export (CRX-R-1, CRX-R-4)', () => {
+    const BTN = '[data-testid="contributions-export"]';
+    let exportSpy: jest.Mock;
+    const withExport = (impl?: () => Promise<void>) => {
+      exportSpy = jest.fn(impl ?? (() => Promise.resolve()));
+      return [{ provide: ExportTablesService, useValue: { exportExcelSheets: exportSpy } }];
+    };
+    const sheetsOf = (call = 0) => exportSpy.mock.calls[call][0] as { name: string; rows: Record<string, unknown>[] }[];
+
+    it('no button while loading, on error and when the phase is empty (falsifier 1)', async () => {
+      const loading = create(36, withExport());
+      expect(q(loading, BTN)).toBeNull();
+      pending()[0].flush({ message: 'x' }, { status: 500, statusText: 'err' });
+      loading.detectChanges();
+      expect(q(loading, BTN)).toBeNull();
+      TestBed.resetTestingModule();
+      const empty = create(36, withExport());
+      await answer(empty, pending()[0], payload({ totals: counts(), byProgram: [], pending: [] }));
+      expect(q(empty, BTN)).toBeNull();
+    });
+
+    it('ready: outline button, enabled, copy from the copy file, no brand style', async () => {
+      const f = create(36, withExport());
+      await answer(f, pending()[0]);
+      const b = q(f, BTN) as HTMLButtonElement;
+      expect(text(b)).toBe(copy.exportLabel);
+      expect(b.hasAttribute('disabled')).toBe(false);
+      expect(b.getAttribute('aria-busy')).toBe('false');
+      expect(b.className).toContain('ml-auto');
+      expect(b.className).toContain('focus-visible');
+    });
+
+    it('a second call while the first is pending writes ONE file (falsifier 2, deferred promise)', async () => {
+      let release!: () => void;
+      const f = create(36, withExport(() => new Promise<void>(r => (release = r))));
+      await answer(f, pending()[0]);
+      const first = f.componentRef.instance.exportToExcel();
+      const second = f.componentRef.instance.exportToExcel();
+      f.detectChanges();
+      const b = q(f, BTN) as HTMLButtonElement;
+      expect(text(b)).toBe(copy.exporting);
+      expect(b.getAttribute('aria-busy')).toBe('true');
+      expect(b.hasAttribute('disabled')).toBe(true);
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      release();
+      await Promise.all([first, second]);
+      f.detectChanges();
+      expect(text(q(f, BTN))).toBe(copy.exportLabel);
+    });
+
+    it('a rejected service still resets the label and the button (falsifier 3)', async () => {
+      const f = create(36, withExport(() => Promise.reject(new Error('boom'))));
+      await answer(f, pending()[0]);
+      await expect(f.componentRef.instance.exportToExcel()).rejects.toThrow('boom');
+      f.detectChanges();
+      const b = q(f, BTN) as HTMLButtonElement;
+      expect(text(b)).toBe(copy.exportLabel);
+      expect(b.hasAttribute('disabled')).toBe(false);
+    });
+
+    it('no filter: both sheets full, plain file name', async () => {
+      const f = create(36, withExport());
+      await answer(f, pending()[0]);
+      (q(f, BTN) as HTMLButtonElement).click();
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      const [sheets, fileName] = exportSpy.mock.calls[0];
+      expect(sheets.map((s: { name: string }) => s.name)).toEqual([copy.sheetPrograms, copy.sheetPending]);
+      expect(sheetsOf()[0].rows).toHaveLength(3);
+      expect(sheetsOf()[1].rows.map(r => r['resultCode'])).toEqual([2002, 2001, 2003]);
+      expect(fileName).toMatch(/^PRMS_contribution_requests_2026_\d{4}-\d{2}-\d{2}\.xlsx$/);
+      await f.whenStable();
+    });
+
+    it('Program filter {SP01}: sheet 1 has 1 row, sheet 2 only SP01 requests, _filtered, no refetch (falsifier 4)', async () => {
+      const f = create(36, withExport());
+      await answer(f, pending()[0]);
+      f.componentRef.setInput('programs', new Set(['SP01']));
+      f.detectChanges();
+      await f.componentRef.instance.exportToExcel();
+      expect(sheetsOf()[0].rows).toHaveLength(1);
+      expect(sheetsOf()[0].rows[0]['code']).toBe('SP01');
+      expect(sheetsOf()[1].rows.map(r => r['resultCode'])).toEqual([2001]);
+      expect(exportSpy.mock.calls[0][1]).toMatch(/_filtered\.xlsx$/);
+      expect(pending()).toHaveLength(0);
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('Program filter that matches no P/A: button stays, export runs, sheet 1 empty (falsifier 5)', async () => {
+      const f = create(36, withExport());
+      await answer(f, pending()[0]);
+      f.componentRef.setInput('programs', new Set(['SP99']));
+      f.detectChanges();
+      expect(q(f, BTN)).not.toBeNull();
+      await f.componentRef.instance.exportToExcel();
+      expect(exportSpy).toHaveBeenCalledTimes(1);
+      expect(sheetsOf()[0].rows).toHaveLength(0);
+      expect(sheetsOf()[1].rows).toHaveLength(0);
+    });
+
+    it('an ignored filter dimension does not change the export (CRX-S-4.3)', async () => {
+      const f = create(36, withExport());
+      await answer(f, pending()[0]);
+      await f.componentRef.instance.exportToExcel();
+      f.componentRef.setInput('notAffected', ['funding']);
+      f.detectChanges();
+      await f.componentRef.instance.exportToExcel();
+      const strip = (call: number) => JSON.stringify([exportSpy.mock.calls[call][0], exportSpy.mock.calls[call][1]]);
+      // days waiting is measured against loadedAt (fixed), so both calls are byte-equal
+      expect(strip(1)).toBe(strip(0));
+    });
+
+    it('mounting the block never resolves the export service (CRX-DD-7)', async () => {
+      const f = create(36, withExport());
+      await answer(f, pending()[0]);
+      expect(exportSpy).not.toHaveBeenCalled();
     });
   });
 });

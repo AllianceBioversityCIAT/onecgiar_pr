@@ -79,3 +79,72 @@ Leader adjudication: assumptions only, with no blocker and no owed item. No cont
 **Budget tripwire fired.** LOC is already 448 against a ~400 tripwire, before T-2 (budgeted at ~150 LOC more). Cause: tests are 317 LOC against ~180 planned. Most of the overrun is the separate real-exceljs spec (112 lines, added at re-judgment JR-2 after the budget was set) plus one fixture per falsifier. Production code is at 131 against ~120 planned. Execution stops for the owner before T-2.
 
 **Tripwire decision (owner, in chat, 2026-12-10):** option 1. Accept the overrun, raise the LOC tripwire to ~700 (recorded in design §12 and in the tasks.md Scope table), commit T-1 and continue with T-2. Not auto-approved.
+
+### CRX-T-2 — Export button in the block, copy and docs
+
+| Field | Value |
+|---|---|
+| Final status | **PASS** (attempt 1). Task stays `[~]` until the owner HITL pause, which is a DoD item |
+| Date | 2026-12-10 |
+| Attempts | 1 |
+| Skills | `angular-developer`, `spartan`, `tailwind-design-system`, `impeccable-bridge` (as listed in the task) |
+| Effort | medium |
+| Requirements covered | CRX-R-1 (S-1.1, S-1.2, S-1.3), CRX-R-4 (S-4.2, S-4.3, S-4.4), CRX-NFR-1, CRX-NFR-5 (CI) |
+| Review intensity | Not skip-eligible (`checklist`). Override (b) applies: a new DOM hook `contributions-export` |
+
+**Attempt 1**
+- Files changed (under `onecgiar-pr-client/src/app/`):
+  - `.../contribution-requests-block/contribution-requests-block.component.ts` (+35): `exporting` signal, `exportable` computed, `filteredPending` computed (`allPending` wraps it), `exportToExcel()` with lazy `injector.get(ExportTablesService)`, header comment updated
+  - `.../contribution-requests-block.component.html` (+17): outline button `contributions-export`, header comment updated
+  - `.../contribution-requests-block.component.spec.ts` (+124): "Excel export" describe, 9 tests
+  - `internationalization/portfolio-overview.copy.ts` (+24): `exportLabel`, `exporting`, `sheetPrograms`, `sheetPending`, `headers` (15 keys); `noCode` and `noDate` reused
+  - `.../portfolio-overview/CLAUDE.md` (+4): line 91 documents the export; `Verified:` re-stamped to 2026-12-10
+- Red run, before the implementation existed (Implementer's quote):
+  ```
+  Tests: 7 failed, 18 skipped, 2 passed, 27 total
+  ready: ...  Expected: "Export to Excel"  Received: ""
+  TypeError: f.componentRef.instance.exportToExcel is not a function   (x4)
+  no filter: TypeError: Cannot read properties of null (reading 'click')
+  falsifier 5: expect(q(f, BTN)).not.toBeNull()  Received: null
+  ```
+- Mutations, each reverted afterwards:
+  - F1 (no render condition): the loading/error/empty case finds the button
+  - F2 (no early return, deferred promise): `Expected number of calls: 1 / Received number of calls: 2`
+  - F3 (no `finally`): `Expected: "Export to Excel" / Received: "Exporting…"`
+  - F4 (unfiltered byProgram): `Expected length: 1 / Received length: 3`
+  - F5 (`{SP99}`) and S-4.3 (`notAffected=['funding']`): green in the real code
+- F6, observed once and reverted: eager field injection gives `Test Suites: 1 failed, 1 passed, 2 total; Tests: 5 failed, 106 passed` (red suite `portfolio-overview.component.spec`). This is the justification for CRX-DD-7.
+- Implementer verification: Jest → `Test Suites: 24 passed · Tests: 637 passed`; `ng lint` clean; `npm run build` exit 0.
+- Evidence re-run (Leader, inline, non-author): **VERIFIED**. Same Jest command → `Test Suites: 24 passed, 24 total · Tests: 637 passed, 637 total`. Lint → `All files pass linting.` `npm run build` exit 0, `Application bundle generation complete`; only pre-existing NG8112/NG8113 warnings, in unrelated components. `git diff` of the two page specs → 0 lines.
+- Reviewer (`akili-reviewer`, lens checklist): **STATUS: PASS**. Checked the render condition, S-4.4, the guard and `finally`, the lazy lookup, the filtered sheets with no refetch, the `_filtered` flag, the outline control with token focus ring, aria-busy and `[attr.disabled]`, NFR-1, the three statements and the `Verified:` re-stamp, and that there is no logging.
+- runtime events: none
+- spawns: Implementer 38 calls, 226303 tokens, ended partial (Not Done: HITL is the owner's); Reviewer 7 calls, 60309 tokens, ended complete
+
+**Not Done / Assumptions (Implementer, verbatim)**
+- The HITL checks are not done (they belong to you): real file, 1,070-row timing (P-9), screenshots, keyboard and focus (the J-10 accepted risk).
+- Header labels are my choice, e.g. "Received - Pending" with a plain hyphen. Product can change them in the copy file.
+- The `.ts` and `.html` files use CRLF line endings, and I preserved them.
+- A stray `/tmp/ed.js` from my first edit attempts is outside the repo. I left it alone, along with a `/tmp/ed3.js` that I did not create.
+
+Leader adjudication: the first item names an owed DoD item that only the owner can do (HITL pause). It is not a continuation, because an Implementer cannot do it. The task stays `[~]` until the owner records the HITL result.
+
+**ADVISORY (Reviewer, 4R, non-gating)**
+- The coverage-map row for S-1.1 asks for a `variant=outline` class assert. The "no brand style" test checks only `ml-auto` and `focus-visible`. The template itself is correct.
+- The test "mounting the block never resolves the export service (CRX-DD-7)" passes for both eager and lazy injection. DD-7 is proven by the F6 observation instead. Rename the test or drop it.
+- The handler has `finally` but no `catch`. Safe today because the service resolves on failure.
+- `extraProviders as never[]`: `Provider[]` would read better.
+
+**Running totals vs budget**
+
+| Measure | Actual after T-2 | Budget | Tripwire (amended) |
+|---|---|---|---|
+| Tasks | 2 of 2 | 2 | 4 |
+| LOC (prod + tests + docs) | ~652 (T-1 448 + T-2 204: prod 76, tests 124, docs 4) | ~300 | ~700: within |
+| Review rounds | 2 | 3 | 5 |
+
+**HITL pause (owner Santiago): pending**
+- [ ] Real export from a PROD-size phase: 2 sheets, the link opens the result, numbers match the screen
+- [ ] Timing for about 1,070 pending rows (P-9, target ≈2 s)
+- [ ] Screenshots of the block header at 1280 and 390 px
+- [ ] Export pressed with the keyboard; observe focus (J-10)
+- [ ] Product look at the column header wording
