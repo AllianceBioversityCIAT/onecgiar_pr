@@ -83,6 +83,19 @@ describe('ExportTablesService.exportExcelSheets (real workbook)', () => {
     errorSpy.mockRestore();
   });
 
+  it('reads back a { text, hyperlink } value written in a non-link column as a hyperlink cell (WCP-S-4.1)', async () => {
+    const url = 'https://prms.test/result/result-detail/101/general-information?phase=36';
+    await service.exportExcelSheets(
+      [{ name: 'W1W2', columns: [{ header: 'Result code', key: 'rc', width: 12 }], rows: [{ rc: { text: '101', hyperlink: url } }] }],
+      'x.xlsx'
+    );
+    expect(alert.show).not.toHaveBeenCalled();
+    const cell = (await readBack()).getWorksheet('W1W2').getRow(2).getCell(1);
+    expect(cell.type).toBe(ExcelJS.ValueType.Hyperlink);
+    expect((cell.value as any).hyperlink).toBe(url);
+    expect((cell.value as any).text).toBe('101');
+  });
+
   it('sanitises an invalid sheet name instead of failing (A/B becomes AB)', async () => {
     await service.exportExcelSheets(sheets('A/B'), 'x.xlsx');
     expect(alert.show).not.toHaveBeenCalled();
