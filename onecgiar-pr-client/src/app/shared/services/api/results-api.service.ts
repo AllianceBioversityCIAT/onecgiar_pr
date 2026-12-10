@@ -29,7 +29,7 @@ import { BilateralApiService } from './bilateral-api.service';
 import { BilateralOverviewService } from '../../../pages/bilateral/services/bilateral-overview.service';
 import { toDisplayBasis } from '../../constants/achieved-display-basis';
 import { PortfolioTocCoverage } from '../../interfaces/portfolio-toc-coverage.interface';
-import { PortfolioBilateralProjects } from '../../interfaces/portfolio-bilateral-projects.interface';
+import { PortfolioBilateralProjectList, PortfolioBilateralProjects } from '../../interfaces/portfolio-bilateral-projects.interface';
 import { PortfolioResultDimensions } from '../../interfaces/portfolio-result-dimensions.interface';
 import { PortfolioContributionRequests } from '../../interfaces/portfolio-contribution-requests.interface';
 import { ReportingApiResponse } from '../../interfaces/reporting-api.response';
@@ -1746,6 +1746,16 @@ export class ResultsApiService {
       url += `?versionId=${encodeURIComponent(String(versionId))}`;
     }
     return this.http.get<ReportingApiResponse<PortfolioBilateralProjects>>(url);
+  }
+
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail (WCP-T-2) — the
+  // projects behind the three W3/Bilateral KPIs (every mapped project, with its W1/W2 results). Admin only.
+  GET_PortfolioBilateralProjectList(versionId?: number) {
+    let url = `${environment.apiBaseUrl}api/results-framework-reporting/portfolio/bilateral-projects/list`;
+    if (typeof versionId === 'number' && Number.isFinite(versionId)) {
+      url += `?versionId=${encodeURIComponent(String(versionId))}`;
+    }
+    return this.http.get<ReportingApiResponse<PortfolioBilateralProjectList>>(url);
   }
 
   // @akili-spec changes/portfolio-overview-feedback-round/contribution-requests-by-pa (CRP-T-3) — contribution

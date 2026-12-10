@@ -5885,6 +5885,28 @@ describe('ResultsApiService', () => {
     });
   });
 
+  describe('GET_PortfolioBilateralProjectList', () => {
+    const base = `${environment.apiBaseUrl}api/results-framework-reporting/portfolio/bilateral-projects/list`;
+
+    it('sends versionId as a query parameter and returns the envelope untouched', done => {
+      const envelope = { response: { versionId: 36, phaseYear: 2026, projects: [] }, message: 'ok', status: 200 };
+      service.GET_PortfolioBilateralProjectList(36).subscribe(res => {
+        expect(res).toEqual(envelope);
+        done();
+      });
+      const req = httpMock.expectOne(r => r.url.endsWith('portfolio/bilateral-projects/list?versionId=36'));
+      expect(req.request.method).toBe('GET');
+      req.flush(envelope);
+    });
+
+    it('omits the query string without a versionId or with a non-finite one', () => {
+      service.GET_PortfolioBilateralProjectList().subscribe();
+      httpMock.expectOne(base).flush({});
+      service.GET_PortfolioBilateralProjectList(NaN).subscribe();
+      httpMock.expectOne(base).flush({});
+    });
+  });
+
   describe('GET_PortfolioResultDimensions', () => {
     const base = `${environment.apiBaseUrl}api/results-framework-reporting/portfolio/result-dimensions`;
 

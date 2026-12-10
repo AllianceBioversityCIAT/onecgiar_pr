@@ -92,3 +92,70 @@ Leader adjudication: there is no blocker and no owed item. Item 1 is a factual c
 | Review rounds | 1 | 4 | 6 |
 
 Projection: T-2 and T-3 were budgeted at ~450 LOC, which would put the total near ~1,290, above the tripwire. The owner is told at this gate, before T-2 starts.
+
+**Gate decision (owner, in chat, 2026-12-10):** "Sigue". The Leader read it as option 1: continue with WCP-T-2 and raise the LOC tripwire to ~1,500, recorded in design §12 and in the tasks.md Scope table. Not auto-approved.
+
+### WCP-T-2 — Client: API method, types and pure list/export builders
+
+**Attempt 1: FAIL**
+- Files changed (`onecgiar-pr-client/src/app/`):
+  - `shared/interfaces/portfolio-bilateral-projects.interface.ts` (+36)
+  - `shared/services/api/results-api.service.ts` (+11 / −1) and its spec (+22)
+  - `.../projects-block/projects.list.ts` (NEW, 158 lines) and `.spec.ts` (NEW, 152 lines)
+- Reds against stubs:
+  - F1: `Expected - 0 / + Received + 2`
+  - F2: `Expected: 2  Received: 0`
+  - F3: `Expected: 1  Received: 0`
+  - F4: `Expected: "None"  Received: undefined`
+  - F5: `Expected: "PRMS_w3_projects_mapped_2026_2026-12-10.xlsx"  Received: "x.xlsx"`
+  - F6: `Expected: "https://x/result/result-detail/101/general-information?phase=36"  Received: undefined`
+  - F7 was not observed red. The Reviewer judged it acceptable, because Red run requires F1, F2 and F5.
+- Implementer verification: `Test Suites: 2 passed · Tests: 365 passed`; lint clean.
+- Evidence re-run (Leader, inline, non-author): **VERIFIED**
+  - Same Jest → `2 passed / 365 passed`
+  - `ng lint` exit 0
+  - `npm run build` exit 0. The Leader ran this Consumers gate because the Implementer skipped it.
+- Reviewer: **STATUS: FAIL**. Verbatim issue:
+  > 1. **Discovered Issue:** In the W1/W2 sheet the `resultCode` cell holds a plain number. The hyperlink sits in a separate `link` column (`linkKeys: ['link']`). `ExportTablesService.exportExcelSheets` (`export-tables.service.ts:170-173`) only turns `linkKeys` cells into links, with the URL as the visible text, so the result code cell in the file is never clickable. Child 1 does not set a precedent here: its requirement (`contribution-requests-export/requirements.md:109`) asked for "the Link cell", while this spec names the result code cell. **Violated Rule:** `requirements.md` WCP-S-4.1 line 145: "AND the result code cell is a hyperlink to the same result URL the screen opens". **Remediation:** (a) builder writes `resultCode: { text: String(r.resultCode), hyperlink: r.url }` (exceljs accepts a hyperlink value; the service passes values as given), plus an assertion on the cell's `hyperlink`, ideally a real-exceljs check; or (b) amend S-4.1.
+- Reviewer ADVISORY:
+  - The no-results row is keyed on `results.length === 0` and not on `noLiveResults`.
+  - The mapped and with-W3 branch duplicates `listRowView`.
+  - `headers` is typed as `Record<string,string>`.
+- Leader adjudication: the finding is in scope and is a real spec violation. The remedy is **(a), conform**: the spec text stands and is not amended. Attempt 2 is spawned with this report verbatim, at effort medium → high.
+- spawns: Implementer 29 calls, 172703 tokens, ended partial (assumptions only); Reviewer not reported by host.
+
+**Attempt 2: PASS**
+- Effort raised to high. The brief carried the Reviewer FAIL report verbatim, plus the Attempt History.
+- Files changed:
+  - `projects.list.ts`: the W1/W2 result rows write `resultCode: { text, hyperlink: r.url }`, and the no-results row is keyed on `view.noLiveResults` (an advisory-grade item, which the Implementer took).
+  - `projects.list.spec.ts`: a new hyperlink assertion, and two existing assertions now read `.text`.
+  - `export-tables.service.sheets.spec.ts`: one real-exceljs case appended, no removed lines.
+  - The `link` column is kept.
+- Source check by the Implementer: `exportExcelSheets` passes values to `addRow` unchanged, and `formatWorksheet` only styles.
+- New red against the old builder: `makes the result code cell itself a hyperlink to the screen URL (WCP-S-4.1)`, with `Expected: {"hyperlink": "https://x/result/result-detail/101/general-information?phase=36", "text": "101"}` and `Received: 101`.
+- Implementer verification: `Test Suites: 4 passed · Tests: 432 passed`; lint clean.
+- Evidence re-run (Leader, inline, non-author): **VERIFIED**
+  - The same Jest command gives `4 passed / 432 passed`.
+  - `ng lint` exits 0.
+  - The `export-tables.service.ts` diff is empty, and the sheets spec has 0 removed lines.
+  - `npm run build` exit 0 is carried from attempt 1, on the same interface and API files.
+- Reviewer: **STATUS: PASS**. S-4.1 is met: the code cell is a hyperlink built from the same `resultUrl` inputs as the screen. The real-exceljs read-back asserts `ValueType.Hyperlink`. The shared service is unchanged, the adjusted assertions are equivalent, and everything from attempt 1 still holds.
+- Reviewer ADVISORY:
+  - A comment saying the w1w2 sheet input is pre-filtered.
+  - The `link` column now duplicates the code-cell hyperlink; review this before release.
+  - Type `headers` as a keyed record.
+- runtime events: none
+- spawns:
+  - Implementer: 18 calls, 140473 tokens, ended complete.
+  - Reviewer: not reported by host.
+- Requirements covered: WCP-R-2 row content (S-2.1, S-2.2), WCP-R-4 (S-4.1, S-4.2, S-4.3 file name).
+
+**Forward pointer to WCP-T-3 (copied into its brief):** `ProjectsListLabels` = `{sheetMapped, sheetWithW3, sheetW1w2, unassigned, none, noStatus, noLiveResults, yes, no, headers{projectCode, projectName, ownerCenter, programs, hasBilateral, hasW1w2, resultCode, title, leadProgram, status, link}}`. The exports of `projects.list.ts` are `ProjectsKpi`, `ProjectsListContext`, `ProjectsListLabels`, `ProjectsListRowView`, `projectsForKpi`, `listRowView`, `toProjectsSheet` and `projectsExportFileName`.
+
+**Running totals vs budget**
+
+| Measure | After T-2 | Budget | Tripwire (amended) |
+|---|---|---|---|
+| Tasks | 2 of 3 | 3 | 5 |
+| LOC | ~1,250 (T-1 838 + T-2 ~410) | ~850 | ~1,500: within |
+| Review rounds | 3 (T-1: 1, T-2: 2) | 4 | 6 |

@@ -175,3 +175,5 @@ Blast-radius triggers:
 | Review rounds | 4 (one per task + one margin) |
 
 Above Standard's typical size, but each task stays one focused session. Tripwire: stop and escalate above 5 tasks, ~1,100 LOC or 6 review rounds.
+
+**Tripwire amendment (2026-12-10, owner Santiago Sanchez, in chat: "Sigue"):** after WCP-T-1 measured 838 LOC, the projected total of about 1,290 exceeds the ~1,100 tripwire. The owner chose to continue, and the LOC tripwire is raised to **~1,500**. The task and review-round tripwires are unchanged (5 / 6).
