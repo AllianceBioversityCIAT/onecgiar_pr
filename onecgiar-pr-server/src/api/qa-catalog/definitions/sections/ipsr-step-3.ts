@@ -40,8 +40,9 @@
 //     `readiness_details_of_evidence` / `use_details_of_evidence` of the element row, and VS3 tests THOSE columns (VS3:19-47, 231-264), not
 //     the list. They stay PENDING_CATALOG (not NOT_FOR_QA): packages without link rows (saved before P2-3824, no backfill, migration
 //     1790347604000:25-26; or carried over to a new phase, evidences.repository.ts:23-29) hold their only evidence there, the form shows it
-//     as the first "legacy" item (innovation-pathway-step-three.service.ts:1030-1050, ipsr-step3-evidence-list.component.html:97-101)
-//     and the function validates it, so their list is empty while the function passes.
+//     as the first "legacy" item (innovation-pathway-step-three.service.ts:1072-1091, ipsr-step3-evidence-list.component.html:97-101)
+//     and the function validates it. ITSM-1833: the values step (`values/ipsr-legacy-evidence.ts`) now returns one Link item built from these
+//     columns when the list of an element has no item (per list, lowest-PK core row, `file_url: null`); the definitions are unchanged.
 //
 // Current use of the core innovation (`core.current_use.actors|organizations|measures`): rows of `result_ip_result_actors`,
 // `result_ip_result_institution_types` (role 6) and `result_ip_result_measures`, 2-hop from the result through the core element

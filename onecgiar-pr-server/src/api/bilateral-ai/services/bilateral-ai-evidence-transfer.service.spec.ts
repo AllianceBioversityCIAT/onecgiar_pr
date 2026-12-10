@@ -438,4 +438,146 @@ describe('BilateralAiEvidenceTransferService (unit)', () => {
     expect(line).not.toMatch(/https?:\/\//);
     expect(line).not.toMatch(/token/i);
   });
+
+  // AWL-R-10 / AWL-AC-6 / AWL-AC-7 / AWL-DD-6 — the link pass.
+  describe('link pass (AWL-T-5)', () => {
+    const makeLinkRow = (overrides: Record<string, any> = {}) =>
+      makeRow({
+        id: 7,
+        source_type: DraftEvidenceSourceType.WEB_LINK,
+        object_key: 'prms/bilateral-ai/job-1/uuid-weblink-1.txt',
+        file_name: null,
+        mime_type: 'text/plain',
+        file_size: null,
+        source_url: 'https://example.org/reports/2026?token=abc',
+        ...overrides,
+      });
+
+    // AWL-AC-6 / falsifier (3): exactly one plain link evidence, original URL, not SharePoint.
+    it('creates one plain link evidence with the original URL, then stamps the checkpoint last (AWL-AC-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftEvidenceRepository.find.mockResolvedValue([makeLinkRow()]);
+
+      const outcomes = await service.transferForDraft(5, 100, 42);
+
+      expect(stubs.evidencesRepository.save).toHaveBeenCalledTimes(1);
+      expect(stubs.evidencesRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          result_id: 100,
+          link: 'https://example.org/reports/2026?token=abc',
+          is_sharepoint: 0,
+          evidence_type_id: 1,
+          is_active: 1,
+          is_supplementary: false,
+          created_by: 42,
+          last_updated_by: 42,
+          // I-5: fetched anonymously, so public by construction.
+          is_public: true,
+        }),
+      );
+      expect(stubs.fileStorage.getObjectStream).not.toHaveBeenCalled();
+      expect(stubs.sharePointService.uploadFromStream).not.toHaveBeenCalled();
+      expect(stubs.evidencesService.saveSPData).not.toHaveBeenCalled();
+      expect(stubs.draftEvidenceRepository.update).toHaveBeenCalledWith(7, {
+        file_management_reference: 'evidence:900',
+      });
+      const saveOrder =
+        stubs.evidencesRepository.save.mock.invocationCallOrder[0];
+      const stampOrder =
+        stubs.draftEvidenceRepository.update.mock.invocationCallOrder[0];
+      expect(saveOrder).toBeLessThan(stampOrder);
+      expect(outcomes).toEqual([
+        { draftEvidenceId: 7, fileName: null, outcome: 'transferred' },
+      ]);
+    });
+
+    // AWL-AC-6: a second call adds no second link evidence (stored checkpoint).
+    it('adds no second link evidence once the row is stamped (idempotent)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftEvidenceRepository.find.mockResolvedValue([
+        makeLinkRow({ file_management_reference: 'evidence:900' }),
+      ]);
+
+      const outcomes = await service.transferForDraft(5, 100, 42);
+
+      expect(stubs.evidencesRepository.save).not.toHaveBeenCalled();
+      expect(outcomes).toEqual([]);
+    });
+
+    it('skips a WEB_LINK that is not formal evidence (DD-6 selection)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftEvidenceRepository.find.mockResolvedValue([
+        makeLinkRow({ is_formal_evidence: false }),
+      ]);
+
+      await service.transferForDraft(5, 100, 42);
+
+      expect(stubs.evidencesRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('skips a WEB_LINK row without a source_url', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftEvidenceRepository.find.mockResolvedValue([
+        makeLinkRow({ source_url: null }),
+      ]);
+
+      await service.transferForDraft(5, 100, 42);
+
+      expect(stubs.evidencesRepository.save).not.toHaveBeenCalled();
+    });
+
+    // AWL-AC-7 / falsifier (4): never throws, logs host only.
+    it('does not throw when the evidence insert fails, and logs the host only (AWL-AC-7)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftEvidenceRepository.find.mockResolvedValue([makeLinkRow()]);
+      stubs.evidencesRepository.save.mockRejectedValue(new Error('db down'));
+      const warnSpy = jest.spyOn((service as any).logger, 'warn');
+
+      const outcomes = await service.transferForDraft(5, 100, 42);
+
+      expect(outcomes).toEqual([
+        {
+          draftEvidenceId: 7,
+          fileName: null,
+          outcome: 'failed',
+          errorMessage: 'db down',
+        },
+      ]);
+      expect(stubs.draftEvidenceRepository.update).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const line = warnSpy.mock.calls[0][0] as string;
+      expect(line).toContain('host=example.org');
+      expect(line).not.toContain('reports');
+      expect(line).not.toContain('token=abc');
+      expect(line).not.toMatch(/https?:\/\//);
+    });
+
+    // AWL-DD-6: a separate pass — one link failing neither blocks the document nor the next link.
+    it('keeps going: a failing link does not block a document or another link', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftEvidenceRepository.find.mockResolvedValue([
+        makeRow({ id: 1 }),
+        makeLinkRow({ id: 7 }),
+        makeLinkRow({ id: 8, source_url: 'https://other.example.net/x' }),
+      ]);
+      let calls = 0;
+      stubs.evidencesRepository.save.mockImplementation(async (e: any) => {
+        calls += 1;
+        // 1 = the document's evidence, 2 = first link (fails), 3 = second link.
+        if (calls === 2) throw new Error('boom');
+        return { ...e, id: 900 + calls };
+      });
+
+      const outcomes = await service.transferForDraft(5, 100, 42);
+
+      expect(outcomes.map((o) => [o.draftEvidenceId, o.outcome])).toEqual([
+        [1, 'transferred'],
+        [7, 'failed'],
+        [8, 'transferred'],
+      ]);
+      expect(stubs.draftEvidenceRepository.update).toHaveBeenCalledWith(8, {
+        file_management_reference: 'evidence:903',
+      });
+    });
+  });
 });

@@ -315,4 +315,98 @@ describe('BilateralAiFileStorageService', () => {
       expect(result.size).toBe(0);
     });
   });
+
+  // `AWL-T-4` (spec `bilateral/ai-web-link-sources`): links count toward the cap, snapshots upload.
+  describe('web links (AWL-T-4)', () => {
+    const file = (name: string) => ({
+      buffer: Buffer.from('x'),
+      size: 1,
+      originalname: name,
+    });
+
+    it('(2) counts links toward the cap of 6: 4 files + text + 2 links is refused', () => {
+      const docs = [file('a.pdf'), file('b.pdf'), file('c.pdf'), file('d.pdf')];
+      expect(() => service.validateSources(docs, [], 'text', 2)).toThrow(
+        'A maximum of 6 sources is allowed.',
+      );
+      expect(() => service.validateSources(docs, [], 'text', 1)).not.toThrow();
+    });
+
+    it('a links-only job is a valid source set', () => {
+      expect(() => service.validateSources([], [], undefined, 1)).not.toThrow();
+    });
+
+    it('without linkCount the behaviour is unchanged (zero sources still refused)', () => {
+      expect(() => service.validateSources([], [])).toThrow(
+        'At least one document, audio file, or text source is required.',
+      );
+    });
+
+    describe('uploadSnapshots', () => {
+      const stubS3 = () => {
+        const putObject = jest
+          .fn()
+          .mockReturnValue({ promise: jest.fn().mockResolvedValue({}) });
+        (service as any).s3 = { putObject };
+        return putObject;
+      };
+
+      it('stores text as text/plain utf-8 and pdf as application/pdf under {prefix}/{jobId}/{uuid}-weblink-{n}.ext with no host in the key', async () => {
+        const putObject = stubS3();
+        const pdf = Buffer.from('%PDF-1.4');
+
+        const result = await service.uploadSnapshots('job-1', [
+          {
+            url: 'https://example.org/a?x=1',
+            kind: 'text',
+            text: 'héllo',
+            bytes: 5,
+          },
+          {
+            url: 'https://example.org/b.pdf',
+            kind: 'pdf',
+            data: pdf,
+            bytes: 8,
+          },
+        ]);
+
+        expect(result).toHaveLength(2);
+        expect(result[0]).toEqual({
+          url: 'https://example.org/a?x=1',
+          kind: 'text',
+          key: expect.stringMatching(
+            /^prms\/test\/job-1\/[0-9a-f-]{36}-weblink-1\.txt$/,
+          ),
+        });
+        expect(result[1].key).toMatch(
+          /^prms\/test\/job-1\/[0-9a-f-]{36}-weblink-2\.pdf$/,
+        );
+        expect(result.map((r) => r.key).join()).not.toContain('example');
+        const first = putObject.mock.calls[0][0];
+        expect(first.ContentType).toBe('text/plain; charset=utf-8');
+        expect(Buffer.isBuffer(first.Body)).toBe(true);
+        expect(first.Body.toString('utf8')).toBe('héllo');
+        const second = putObject.mock.calls[1][0];
+        expect(second.ContentType).toBe('application/pdf');
+        expect(second.Body).toBe(pdf);
+        expect(second.Bucket).toBe('test-bucket');
+      });
+
+      it('returns an empty list without touching S3 when there are no snapshots', async () => {
+        const putObject = stubS3();
+        await expect(service.uploadSnapshots('job-1', [])).resolves.toEqual([]);
+        expect(putObject).not.toHaveBeenCalled();
+      });
+
+      it('throws when storage is not configured', async () => {
+        delete process.env.BILATERAL_AI_BUCKET_NAME;
+        const unconfigured = new BilateralAiFileStorageService();
+        await expect(
+          unconfigured.uploadSnapshots('job-1', [
+            { url: 'https://a.org', kind: 'text', text: 'x', bytes: 1 },
+          ]),
+        ).rejects.toThrow(BadRequestException);
+      });
+    });
+  });
 });

@@ -2717,3 +2717,92 @@ describe('LabReportFormComponent — Progress Tracker entry mode (PTB-T-3)', () 
     });
   });
 });
+
+// @akili-spec bugfix/kp-repo-title-word-limit (KTW-T-1, KTW-R-1 / KTW-S-1, KTW-R-2 / KTW-S-3)
+describe('LabReportFormComponent — KP title is exempt from the 30-word cap (KTW-T-1)', () => {
+  let fixture: ComponentFixture<LabReportFormComponent>;
+  let component: LabReportFormComponent;
+  let apiMock: any;
+
+  const ilriCenter = { code: 'ILRI', acronym: 'ILRI', name: 'ILRI', institutionId: 101 };
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i + 1}`).join(' ');
+  const kpIndicator = {
+    indicator_id: 2,
+    result_type_id: 6,
+    result_level_id: OUTPUT_LEVEL,
+    type_name: 'Number of knowledge products',
+    targets_by_center: { centers: [{ center_acronym: 'ILRI' }] }
+  };
+  const TITLE_CAP_MSG = 'Result title exceeds 30 words';
+
+  async function mountKp(indicatorInput: any = kpIndicator) {
+    apiMock = makeApiMock();
+    await TestBed.configureTestingModule({
+      imports: [LabReportFormComponent],
+      providers: [
+        { provide: ApiService, useValue: apiMock },
+        { provide: CentersService, useValue: { getData: () => Promise.resolve(), centersList: [ilriCenter], centers: signal<any[]>([ilriCenter]) } },
+        { provide: ResultLevelService, useValue: { resultLevelListSig: signal<any[]>([]) } },
+        { provide: Router, useValue: { navigate: jest.fn().mockResolvedValue(true) } }
+      ],
+      schemas: [NO_ERRORS_SCHEMA]
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(LabReportFormComponent);
+    component = fixture.componentInstance;
+    fixture.componentRef.setInput('initiativeId', 42);
+    fixture.componentRef.setInput('canReport', true);
+    fixture.componentRef.setInput('indicator', indicatorInput);
+    fixture.componentRef.setInput('tocNode', { toc_result_id: 'toc-kp', result_level_id: OUTPUT_LEVEL });
+    fixture.detectChanges();
+  }
+
+  it('KTW-S-1: a KP with a 33-word title is not blocked by the cap (missingFields / canSave)', async () => {
+    await mountKp();
+    component.mqapJson.set({ title: 'x' });
+    component.patch('result_name', words(33));
+    component.patch('contribution_to_indicator_target', 1);
+
+    expect(component.missingFields()).not.toContain(TITLE_CAP_MSG);
+    expect(component.canSave()).toBe(true);
+  });
+
+  it('KTW-S-1: a KP with a 33-word title shows no title error after validation is revealed', async () => {
+    await mountKp();
+    component.kpEntryMode.set('manual');
+    component.patch('handler', 'https://hdl.handle.net/10568/128401');
+    component.mqapJson.set({ title: 'x' });
+    component.patch('result_name', words(33));
+    component.patch('contribution_to_indicator_target', 1);
+    component.revealValidationErrors();
+    fixture.detectChanges();
+
+    // Guard against a vacuous pass: the read-only KP title block must actually be rendered.
+    expect(fixture.nativeElement.textContent).toContain('word33');
+    expect(fixture.nativeElement.querySelector('#title-error')).toBeNull();
+  });
+
+  it('KTW-S-1: Sync success with a 33-word title auto-creates the result and leaves no hint', async () => {
+    await mountKp();
+    apiMock.resultsSE.GET_mqapValidation.mockReturnValue(of({ response: { title: words(33), metadata: [{ source: 'CGSpace' }] } }));
+
+    component.patch('handler', 'https://hdl.handle.net/10568/128401');
+    component.validateHandle();
+    await Promise.resolve();
+    await Promise.resolve();
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+
+    expect(component.createResultBody().result_name).toBe(words(33));
+    expect(apiMock.resultsSE.POST_createResult).toHaveBeenCalledTimes(1);
+    expect(component.autoCreateHint()).toBeNull();
+  });
+
+  it('KTW-S-3: a non-KP result with 31 typed words is still blocked', async () => {
+    await mountKp({ indicator_id: 1, result_type_id: 7, result_level_id: OUTPUT_LEVEL, type_name: 'Number of innovations' });
+    component.patch('contribution_to_indicator_target', 5);
+    component.patch('result_name', words(31));
+
+    expect(component.missingFields()).toContain(TITLE_CAP_MSG);
+    expect(component.canSave()).toBe(false);
+  });
+});

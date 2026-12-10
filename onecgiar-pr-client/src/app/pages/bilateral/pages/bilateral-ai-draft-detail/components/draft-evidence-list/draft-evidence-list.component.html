@@ -73,6 +73,25 @@
         </div>
       }
 
+      @if (webLinks.length) {
+        <h4 class="del-group-title">
+          <i class="material-icons-round">link</i>
+          {{ copy.webLinks.heading }} ({{ webLinks.length }})
+        </h4>
+        <div class="del-list">
+          @for (link of webLinks; track link.url) {
+            <div class="del-item">
+              <div class="del-item-icon">
+                <i class="material-icons-round">link</i>
+              </div>
+              <div class="del-item-content">
+                <a class="del-item-name" data-testid="del-web-link" [href]="link.url" target="_blank" rel="noopener noreferrer">{{ link.url }}</a>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
       @if (textContext) {
         <h4 class="del-group-title">
           <i class="material-icons-round">notes</i>

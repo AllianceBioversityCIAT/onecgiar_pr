@@ -42,7 +42,8 @@ function stageSegmentIndex(stage: BilateralAiStage): number {
 const ESTIMATED_STAGES: ReadonlySet<BilateralAiStage> = new Set(['reading', 'transcribing', 'reading_transcribing', 'extracting']);
 
 function currentStageLabel(job: NormalizedBilateralAiListJob): string {
-  const hasDocs = job.documentCount > 0;
+  // `AWL-R-14`: web links count as documents.
+  const hasDocs = documentTotal(job) > 0;
   const hasAudio = job.audioCount > 0;
   const stage = COPY.card.stage;
   switch (job.stage) {
@@ -66,10 +67,16 @@ function currentStageLabel(job: NormalizedBilateralAiListJob): string {
   }
 }
 
+/** Documents plus web links: a link is read like a document (`AWL-R-14`). */
+function documentTotal(job: NormalizedBilateralAiListJob): number {
+  return job.documentCount + job.webLinkCount;
+}
+
 /** "1 document · 1 audio file" — plain counts, never a size/percentage claim (`AIQ-R-9` B). */
 function sourceMixLine(job: NormalizedBilateralAiListJob): string {
   const parts: string[] = [];
-  if (job.documentCount > 0) parts.push(`${job.documentCount} document${job.documentCount === 1 ? '' : 's'}`);
+  const documents = documentTotal(job);
+  if (documents > 0) parts.push(`${documents} document${documents === 1 ? '' : 's'}`);
   if (job.audioCount > 0) parts.push(`${job.audioCount} audio file${job.audioCount === 1 ? '' : 's'}`);
   if (parts.length === 0 && job.hasText) parts.push(COPY.card.textNotes);
   return parts.join(' · ');

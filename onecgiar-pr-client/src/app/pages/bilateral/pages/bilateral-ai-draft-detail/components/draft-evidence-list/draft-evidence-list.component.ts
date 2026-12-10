@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { Subscription, forkJoin, of } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { BilateralApiService } from '../../../../../../shared/services/api/bilateral-api.service';
-import { BilateralAiJob } from '../../../../services/bilateral-ai.interfaces';
+import { BilateralAiJob, BilateralAiWebLink } from '../../../../services/bilateral-ai.interfaces';
+import { BILATERAL_AI_PROCESSES_COPY } from '../../../../../../internationalization/bilateral-ai-processes.copy';
 
 @Component({
   selector: 'app-draft-evidence-list',
@@ -13,6 +14,8 @@ import { BilateralAiJob } from '../../../../services/bilateral-ai.interfaces';
 })
 export class DraftEvidenceListComponent implements OnDestroy {
   private readonly bilateralApi = inject(BilateralApiService);
+
+  readonly copy = BILATERAL_AI_PROCESSES_COPY;
 
   job = input<BilateralAiJob | null>(null);
 
@@ -80,6 +83,11 @@ export class DraftEvidenceListComponent implements OnDestroy {
     return this.job()?.audio_keys ?? [];
   }
 
+  /** `AWL-R-14`: links come from `job.web_links`, never from the signed-URL loop (the endpoint refuses them). */
+  get webLinks(): BilateralAiWebLink[] {
+    return this.job()?.web_links ?? [];
+  }
+
   get textContext(): string | null {
     return this.job()?.text_context ?? null;
   }
@@ -94,7 +102,7 @@ export class DraftEvidenceListComponent implements OnDestroy {
   }
 
   hasAnyEvidence(): boolean {
-    return this.documents.length > 0 || this.audioFiles.length > 0 || !!this.textContext;
+    return this.documents.length > 0 || this.audioFiles.length > 0 || this.webLinks.length > 0 || !!this.textContext;
   }
 
   isPdf(key: string): boolean {
