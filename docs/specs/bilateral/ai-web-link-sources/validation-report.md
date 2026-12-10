@@ -163,3 +163,15 @@ From `test-report.md` (2026-12-09): **PASS**. Server 547/547 (42 new), client 29
 2. AWL-T-9 still open.
 
 Once the doc remediation (#1, #3, #4) and T-9 are done, re-run `/akili-validate bilateral/ai-web-link-sources`, then `/akili-archive bilateral/ai-web-link-sources`.
+
+## Remediation applied (2026-12-10)
+
+| # | Status | Evidence |
+|---|---|---|
+| 1 (FAIL) change log | **Resolved** | Additive 2026-12-10 row at the top of the change log in `onecgiar-pr-server/docs/bilateral-result-summaries.en.md`. `design.md` §4.3, `requirements.md` §13 and `tasks.md` §6 corrected; correction-closure grep clean. Reviewer (`opus`) **PASS**: every fact in the row was checked against the code (field, 400/429 codes and bodies, six reasons, filter wrapping, projections, `web_link_count`, guard message, `is_sharepoint`/`is_public`) |
+| 3 (WARN) stale values | **Resolved** | `design.md` HITL references now say AWL-T-9 (4 sites), §14 says T-4; `tasks.md` status and pre-flight updated |
+| 4 (WARN) Constitution Impact | **Resolved** | `execution.md` → `## Constitution Impact: AWL (spec-level)` |
+| 2 (WARN) AWL-T-9 HITL | **Open** | Waiting for the dev/test deploy (merge into `performance-refactor`) |
+| 5 advisories | Open | Unchanged. New readability advisories from the doc review: the change-log row could say "`object_key` is `null` in responses", "`is_public` true", "(same wrapping)" for the 429, and "name and type" instead of "name, type and position"; `web-link-guard.ts` is a plain module, not a registered provider |
+
+**Updated verdict:** WARN. The only blocker to archive is AWL-T-9; after it, re-run `/akili-validate`.

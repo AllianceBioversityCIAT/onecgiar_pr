@@ -69,7 +69,7 @@ Today's workaround: print the page to PDF and upload it, or paste the article's 
 - Pages that need a login, a paywall pass, cookies, or JavaScript to show their text. They are refused with the "save as PDF" guidance (`AWL-R-6`).
 - Video and audio pages (YouTube, podcasts): only the page's text is read.
 - Backfill of past jobs, and any change to ITSM-1831 (no ticket reply).
-- The bilateral ingestion contract (`api/bilateral`, `create`, `list`, `results`, `:id`, documented in `bilateral-result-summaries.en.md`) and the Fetcher.
+- The bilateral ingestion contract (`api/bilateral`, `create`, `list`, `results`, `:id`, documented in `bilateral-result-summaries.en.md`) and the Fetcher. (The `center/ai` change is still logged as one additive row in that document's change log.)
 
 ## 5. Personas Affected
 
