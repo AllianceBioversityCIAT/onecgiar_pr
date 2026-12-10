@@ -224,3 +224,22 @@
 | Reviewer (`opus`) | **PASS**. `code` / `name` are symbolic. The `bilateral-ai.service.ts:1035` catch cannot be reached from the link path. `outcomes[].errorMessage` is never read |
 | spawns | implementer 13 calls, 115,758 tokens, ended complete · reviewer 8 calls, 55,412 tokens, ended complete |
 | Also in this commit | `/akili-test` output: 42 server tests (`bilateral-ai-web-link-sources.tester.spec.ts`), 18 client tests, `test-report.md`, and the client folder `CLAUDE.md` `Verified:` re-stamps (Leader inline, doc-only, client §10) |
+
+## Constitution Impact: AWL (spec-level)
+
+Recorded 2026-12-10 (validation remediation #4). Nothing here edits a shared file; each pending item is applied later on the apply-capable branch.
+
+| Area | Impact |
+|---|---|
+| Module | `onecgiar-pr-server/src/api/bilateral-ai` gained `services/bilateral-ai-web-link.service.ts` and `services/web-link/web-link-guard.ts`, registered in `src/api/bilateral/bilateral.module.ts`. No module boundary moved. |
+| New runtime dependencies | `ipaddr.js` ^2 and `html-to-text` ^9.0.5 (13 packages, ~1.38 MB unpacked, ~0.37 MB runtime, engines `>=14`). Cold start is **not measured**. |
+| New outbound HTTP | The API now fetches user-supplied public URLs, behind the SSRF guard. |
+| Child guide | None needed. The `bilateral-ai` server folder has no `CLAUDE.md`. Recommendation for `/akili-archive`: none required; add one only if more of the folder's rules (SSRF guard invariants, URL-never-logged rule) need a durable home. |
+| Parent `## Module Guides` index | No change. |
+| Bilateral change log | Done: one additive `center/ai` row dated 2026-12-10 in `onecgiar-pr-server/docs/bilateral-result-summaries.en.md`. |
+
+### Pending items (not applied here)
+
+- [ ] **TRD sync (`/akili-archive`):** W8 "AI screening may fetch user-supplied public URLs behind the SSRF guard", and the two dependencies in §7/§8.
+- [ ] **Persona drift:** `.agents/leader.md` and `.agents/tester.md`, pending on `staging`.
+- [ ] **CodeGraph:** re-index pending (`codegraph sync`).
