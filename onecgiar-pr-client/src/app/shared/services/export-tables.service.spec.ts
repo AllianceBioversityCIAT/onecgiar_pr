@@ -1638,4 +1638,44 @@ describe('ExportTablesService', () => {
       saveAsExcelFileMock.mockRestore();
     });
   });
+
+  describe('exportExcelSheets (mocked exceljs)', () => {
+    const lastWorkbook = () => {
+      const results = (ExcelJS.Workbook as unknown as jest.Mock).mock.results;
+      return results[results.length - 1].value;
+    };
+    const spec = (name: string) => ({
+      name,
+      columns: [{ header: 'A', key: 'a', width: 10 }],
+      rows: [{ a: 1, link: 'https://x.test' }],
+      linkKeys: ['link']
+    });
+
+    it('adds one worksheet per spec in order, with sanitised names and its own columns', async () => {
+      const saveSpy = jest.spyOn(service, 'saveAsExcelFile').mockImplementation();
+      await service.exportExcelSheets([spec('First'), spec('A/B')], 'file.xlsx');
+      const wb = lastWorkbook();
+      expect(wb.addWorksheet.mock.calls.map((c: any[]) => c[0])).toEqual(['First', 'AB']);
+      expect(saveSpy).toHaveBeenCalledWith(expect.anything(), 'file.xlsx', false, false, false, true);
+      saveSpy.mockRestore();
+    });
+
+    it('falls back to "Sheet" when the sanitised name is empty', async () => {
+      const saveSpy = jest.spyOn(service, 'saveAsExcelFile').mockImplementation();
+      await service.exportExcelSheets([spec('///')], 'file.xlsx');
+      expect(lastWorkbook().addWorksheet).toHaveBeenCalledWith('Sheet');
+      saveSpy.mockRestore();
+    });
+
+    it('shows the alert, resolves and does not log when writing fails', async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+      (ExcelJS.Workbook as unknown as jest.Mock).mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+      await expect(service.exportExcelSheets([spec('First')], 'file.xlsx')).resolves.toBeUndefined();
+      expect(customAlertService.show).toHaveBeenCalledWith(expect.objectContaining({ description: 'Error generating file', status: 'error' }));
+      expect(errorSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+  });
 });

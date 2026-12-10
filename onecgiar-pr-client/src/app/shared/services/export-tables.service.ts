@@ -17,6 +17,14 @@ interface WPsConfig {
   worksheetName: string;
 }
 
+/** One worksheet of `exportExcelSheets`: its own columns, rows keyed by column key, and the keys that hold hyperlinks. */
+export interface ExcelSheetSpec {
+  name: string;
+  columns: { header: string; key: string; width?: number }[];
+  rows: Record<string, unknown>[];
+  linkKeys?: string[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -132,6 +140,46 @@ export class ExportTablesService {
       const buffer = await workbook.xlsx.writeBuffer();
       this.saveAsExcelFile(buffer, fileName);
     } catch (error) {
+      this.customAlertService.show({ id: 'loginAlert', title: 'Oops!', description: 'Error generating file', status: 'error' });
+    }
+  }
+
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export
+  /**
+   * One worksheet per spec, in order, each with its own columns and hyperlink columns. Values are written as given
+   * (null stays empty), the file keeps `fileName` exactly, and a failure shows the alert and resolves without logging.
+   */
+  async exportExcelSheets(sheets: ExcelSheetSpec[], fileName: string): Promise<void> {
+    try {
+      const ExcelJSModule = await import('exceljs');
+      const ExcelJS = ExcelJSModule.default;
+      const workbook = new ExcelJS.Workbook();
+
+      // Same rule as exportExcelMultipleSheets (a copy on purpose): no : \ / ? * [ ] #, 31 chars max, never empty.
+      const sanitizeSheetName = (name: string): string => {
+        const sanitized = name.replace(/[:\\/?#*[\]]/g, '').substring(0, 31);
+        return sanitized || 'Sheet';
+      };
+
+      sheets.forEach(sheet => {
+        const worksheet = workbook.addWorksheet(sanitizeSheetName(sheet.name));
+        worksheet.columns = sheet.columns;
+
+        sheet.rows.forEach(data => {
+          const row = worksheet.addRow(data);
+          sheet.linkKeys?.forEach(key => {
+            const url = data[key];
+            if (url === null || url === undefined || url === '') return;
+            row.getCell(key).value = { text: String(url), hyperlink: String(url), tooltip: String(url) };
+          });
+        });
+
+        this.formatWorksheet(worksheet);
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      this.saveAsExcelFile(buffer, fileName, false, false, false, true);
+    } catch {
       this.customAlertService.show({ id: 'loginAlert', title: 'Oops!', description: 'Error generating file', status: 'error' });
     }
   }
