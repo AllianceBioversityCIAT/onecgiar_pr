@@ -331,3 +331,32 @@ Recorded 2026-12-10 (validation remediation #4). Nothing here edits a shared fil
 | Per link | example.com → `not_enough_text` (expected) · **wikipedia, cgiar.org, reliefweb, fao.org → no refusal (fetched and readable)** · ifpri.org blog → `not_enough_text` (the server reached it; Imperva serves its JS challenge page) |
 | Reading | **PROD egress works.** The TEST failures are specific to the PRtest container network. The feature works in PROD for ordinary public pages. ifpri.org is the known Imperva case (P-11): the user saves it as PDF and uploads it |
 | Pivot outcome | Alternative A is satisfied in PROD with no infra change. TEST egress is an infra follow-up for Cristian, not a release blocker. AWL-T-9 can close |
+
+### AWL-T-9 — closing run on prtest (2026-12-10, Claude in Chrome on the user's TEST session)
+
+Project IFPRI N-300053, AI-Assisted, link-only jobs (no files), fao.org pages (reachable from PRtest).
+
+**(d) Create-request timing (I-3), measured on the `POST /api/bilateral/center/ai/jobs` XHR:**
+
+| Run | Source | Status | Time |
+|---|---|---|---|
+| 1 | `fao.org/gender/en/` | 202 | 2.2 s (resource timing) |
+| 2 | `fao.org/climate-change/en/` | 202 | 1.4 s |
+| 3 | FAO newsroom, food-safety foresight report | 202 | 3.5 s |
+| Spread | | | **2.1 s** (< 5 s disqualifier) · max 3.5 s ≪ 25 s budget |
+
+**(c) Extraction quality (P-4):**
+
+| Job | Source | Outcome |
+|---|---|---|
+| Runs 1–3 | the three links above | "No results were found in this evidence" |
+| Control | the food-safety article body pasted as Additional Context (no link) | Same "no results". So the link path behaves like the text path; the AI judged that content not to be a result of this project |
+| Positive | FAO newsroom AQUAMAPS article (`…fao-puts-60-years-of-water-data-and-live-satellite-monitoring…`) | **1 draft:** "FAO unveils enhanced AQUAMAPS portal integrating 60 years of water and agriculture data with near-real-time satellite monitoring for global water management", Innovation development, partner FAO, description restates the article (UN Water Conference). **P-4 holds** |
+
+**(f) Promotion:** Draft Preview → Source materials lists "Web links (1)" with the URL (AWL-T-8). Create Result → **result 10213** (TEST, Editing). Evidence section: one **Link Evidence** whose anchor is the original URL, `target=_blank`, section complete. **AWL-AC-6 holds end to end.**
+
+**(a)** The ITSM-1831 example (ifpri.org blog) is refused with `not_enough_text` in PROD: Imperva serves its JS challenge. The answer for that site is "save as PDF and upload" (AWL-R-6 guidance shown). **(b)** P-11: PROD verified (see PROD check above); TEST egress is an infra follow-up. **(e)** P-12: TEST Node v22.23.4; PROD unconfirmed, not blocking.
+
+**TEST data left behind (for the user to review/delete):** 5 AI jobs on N-300053 (4 with no results, 1 with the AQUAMAPS draft) and **result 10213** (Editing, IFPRI, N-300053). Nothing was created in PROD.
+
+**Verdict:** AWL-T-9 `[x]`. The Pivot opened on 2026-12-10 is closed: alternative A holds in PROD without an infra change.
