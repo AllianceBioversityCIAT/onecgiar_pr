@@ -7,7 +7,7 @@
 | Module / feature | `bilateral` · `ai-web-link-sources` |
 | Linked spec | `requirements.md` + `design.md` (judgment: `judgment.md`, **APPROVED**) |
 | Owner / driver | Santiago Sanchez Correa |
-| Status | not-started |
+| Status | in-progress (T-1..T-8 done; AWL-T-9 HITL open; validated WARN 2026-12-10) |
 | Ticket | ITSM-1831 (no ticket reply as part of this spec) |
 | Folded-in judgment items | User decision 2026-12-09: **I-1..I-5 and S-1** become Done criteria of the owning tasks (I-1, I-2 → T-2; I-3 → T-4 + T-9; I-4 → T-3; I-5 → T-5; S-1 → T-4). I-16 (destroy the stream on refusal) rides with T-3 because it is part of the same code path. Other INFO items stay recorded in `judgment.md`, not built |
 
@@ -30,7 +30,7 @@
 - [x] Open questions resolved by default: `AWL-OQ-1` → store PDF (DD-8), `AWL-OQ-2` → cap 6. `AWL-OQ-3` → P-11, settled by **AWL-T-9**.
 - [x] Work happens on its own branch (not `bugfix/itsm-1833-…`). Suggested name: `feature/itsm-1831-ai-web-link-sources`. (2026-12-09, cut from `origin/staging`.)
 - [x] No conflicting in-flight spec on `api/bilateral-ai`: check `docs/specs/bilateral/*/execution.md` status before T-1. (2026-12-09: none, see `execution.md` Document Control.)
-- [ ] Migration name and reversibility confirmed in T-1.
+- [x] Migration name and reversibility confirmed in T-1. Name `1794100000000-AWL-BilateralAiWebLinks`; reversibility reviewed by reading, DB run deferred to CI + AWL-T-9 by user decision (2026-12-09).
 
 ## 3. Task list
 
@@ -343,7 +343,7 @@ Parallel-safe: **T-1 ∥ T-2** at the start. **T-5 ∥ T-3** once T-1 lands. T-7
 ## 6. Rollout & verification
 
 - [ ] PR from `feature/itsm-1831-ai-web-link-sources`. Per the project's flow memory, ask Santiago which branch it targets before opening it.
-- [ ] The PR description says: "Only the session-gated `/api/bilateral/center/ai/*` surface changes. The bilateral ingestion contract (`create/list/results/:id`), `bilateral-result-summaries.en.md` and the Fetcher are unchanged" (root `AGENTS.md` §6).
+- [ ] The PR description says: "Only the session-gated `/api/bilateral/center/ai/*` surface changes. The bilateral ingestion contract (`create/list/results/:id`) and the Fetcher are unchanged. The `bilateral-result-summaries.en.md` change log gained one additive `center/ai` row" (root `AGENTS.md` §6).
 - [ ] CI green: lint, tests, build, `migration:check:ci`, SonarCloud.
 - [ ] AWL-T-9 completed on dev/test before any PROD release.
 - [ ] Post-deploy: grep CloudWatch for the per-link log line. No query strings or bodies.
