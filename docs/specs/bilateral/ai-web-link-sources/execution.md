@@ -300,3 +300,13 @@ Recorded 2026-12-10 (validation remediation #4). Nothing here edits a shared fil
 | Decision | User, 2026-12-10: "Sí, subir a staging", with infra review still pending. The 15 spec commits (the only patches in `performance-refactor` missing from `staging`, per `git cherry`) plus the T-9 doc commits are cherry-picked onto `origin/staging` |
 | Consequence | The feature rides the next `staging → master` release PR while the AWL-T-9 Pivot is undecided. Safe by construction: unreadable pages are refused with the save-as-PDF guidance, nothing partial is stored. Limitation: many public sites are unreadable from AWS, including the ITSM-1831 example (Imperva) |
 | Migration | `1794100000000-AWL-BilateralAiWebLinks` (additive, reversible) runs on the staging DB at deploy |
+
+### AWL-T-9 — infra evidence (2026-12-10, relayed by the user from Cristian Gamboa)
+
+| Field | Value |
+|---|---|
+| Source | CloudWatch, `prms-reportingtool-server-dev` (PRtest), 12:20–12:35 UTC, `web link` lines |
+| Result | **No host returned 403.** fao.org `ok` · example.com 200 → `not_enough_text` · `169.254.169.254` → `blocked_address` (SSRF guard) · ifpri.org, cgiar.org, wikipedia, reliefweb → `unreachable` **`status=-`** (no HTTP response at all) |
+| Reading | The WAF hypothesis (403 to AWS) is **refuted**. The failures are below HTTP: connection or network. Two shapes: fast (Wikipedia 0.5 s, ReliefWeb 0.9 s, both with AAAA records) and 10 s timeouts (cgiar.org, ifpri.org, no AAAA). The Imperva challenge on ifpri.org is still true locally, but this run never reached it |
+| P-12 update | PRtest runs the **container** image `node:20.13.1-alpine`, `CMD node dist/main.js` (`onecgiar-pr-server/Dockerfile:2,43,54`), not the `nodejs14.x` Lambda of `serverless.yaml` |
+| Open question | Infra egress (IPv6/NAT/security group) vs the guarded agent itself (custom `lookup` + Node 20 `autoSelectFamily`). Discriminator: the same URL from inside the container with a plain `https.get`, then with `buildGuardedAgents()` (owner: Cristian) |
