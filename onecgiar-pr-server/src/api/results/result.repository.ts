@@ -4644,6 +4644,8 @@ left join results_by_inititiative rbi3 on rbi3.result_id = r.id
         cp.id AS id,
         cp.short_name AS short_name,
         cp.full_name AS full_name,
+        cp.organization_code AS organization_code,
+        cp.source_center_acronym AS source_center_acronym,
         MAX(CASE WHEN r.source = 'API' THEN 1 ELSE 0 END) AS is_w3
       FROM clarisa_projects cp
       INNER JOIN results_by_projects rbp ON rbp.project_id = cp.id AND rbp.is_active = 1
@@ -4651,7 +4653,7 @@ left join results_by_inititiative rbi3 on rbi3.result_id = r.id
       WHERE r.version_id = ?
         AND r.is_active = 1
         AND r.result_type_id NOT IN (10, 11)
-      GROUP BY cp.id, cp.short_name, cp.full_name
+      GROUP BY cp.id, cp.short_name, cp.full_name, cp.organization_code, cp.source_center_acronym
     `;
     const centerLabelsSql = `
       SELECT cc.code AS code, ci.acronym AS acronym, ci.name AS name

@@ -1,4 +1,5 @@
 // @akili-spec changes/portfolio-selection-breakdown (PSB-T-7): falsifier cases (a)-(e) of the task.
+// @akili-spec changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center (BOC-T-2): owner Center entries, not clickable.
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { PortfolioResultDimensions } from '../../../../../../shared/interfaces/portfolio-result-dimensions.interface';
 import { PORTFOLIO_OVERVIEW_COPY } from '../../../../../../internationalization/portfolio-overview.copy';
@@ -24,8 +25,8 @@ const MAP: PortfolioResultDimensions = {
   ],
   centerLinks: [],
   projects: [
-    { id: 100, shortName: 'Alpha', fullName: null },
-    { id: 101, shortName: 'Beta', fullName: null }
+    { id: 100, shortName: 'Alpha', fullName: null, ownerCenterCode: 'C1' },
+    { id: 101, shortName: 'Beta', fullName: null, ownerCenterCode: 'C9' }
   ],
   centers: [
     { code: 'C1', acronym: 'CIAT', name: 'CIAT' },
@@ -69,20 +70,18 @@ describe('PortfolioSelectionBreakdownComponent', () => {
 
   beforeEach(() => TestBed.configureTestingModule({ imports: [PortfolioSelectionBreakdownComponent] }));
 
-  it('(a) clicking a clickable Center entry emits center + code; "No lead Center" is not a button and emits nothing', () => {
+  it('(a) S-2.1: owner Center entries are plain rows (no button), in heading ink, and a click emits nothing', () => {
     build();
     const emitted: unknown[] = [];
     fixture.componentInstance.toggled.subscribe(v => emitted.push(v));
     const centers = q('[data-testid="breakdown-list-centers"]')!;
-    const ciat = Array.from(centers.querySelectorAll('button')).find(b => b.textContent!.includes('CIAT'))!;
-    ciat.click();
-    expect(emitted).toEqual([{ dimension: 'center', value: 'C1' }]);
-
-    expect(Array.from(centers.querySelectorAll('button')).some(b => b.textContent!.includes(COPY.noLeadCenter))).toBe(false);
-    const plain = Array.from(centers.querySelectorAll('[data-testid="breakdown-row"]')).find(r => r.textContent!.includes(COPY.noLeadCenter));
-    expect(plain).toBeTruthy();
-    (plain as HTMLElement).click();
-    expect(emitted.length).toBe(1);
+    expect(centers.querySelectorAll('button').length).toBe(0);
+    const rows = Array.from(centers.querySelectorAll('[data-testid="breakdown-row"]')) as HTMLElement[];
+    expect(rows.map(r => Array.from(r.querySelectorAll('span'), sp => sp.textContent!.trim()).join(' '))).toEqual(['CIAT 1', 'IRRI 1', `${COPY.noOwnerCenter} 2`]);
+    expect(rows[0].className).toContain('text-[var(--pr-text-heading)]');
+    expect(rows[2].className).toContain('text-[var(--pr-text-muted)]');
+    rows.forEach(r => r.click());
+    expect(emitted.length).toBe(0);
   });
 
   it('(a) P/A and project entries emit their own dimension and value', () => {
@@ -97,12 +96,13 @@ describe('PortfolioSelectionBreakdownComponent', () => {
     ]);
   });
 
-  it('(b) aria-pressed follows the selection', () => {
-    build({ selection: { ...EMPTY_SELECTION, center: new Set(['C1']) } });
-    const buttons = qa('[data-testid="breakdown-list-centers"] button');
+  it('(b) aria-pressed follows the selection for P/A entries; Center entries never carry it', () => {
+    build({ selection: { ...EMPTY_SELECTION, center: new Set(['C1']), program: new Set(['S2']) } });
+    expect(qa('[data-testid="breakdown-list-centers"] [aria-pressed]').length).toBe(0);
+    const buttons = qa('[data-testid="breakdown-list-programs"] button');
     const byText = (t: string) => buttons.find(b => b.textContent!.includes(t))!;
-    expect(byText('CIAT').getAttribute('aria-pressed')).toBe('true');
-    expect(byText('IRRI').getAttribute('aria-pressed')).toBe('false');
+    expect(byText('S2').getAttribute('aria-pressed')).toBe('true');
+    expect(byText('S10').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('(c) no W3 rows: only the title and the empty line render; no lists, no note', () => {
@@ -113,15 +113,22 @@ describe('PortfolioSelectionBreakdownComponent', () => {
     expect(q('[data-testid="breakdown-note"]')).toBeNull();
   });
 
-  it('(c) with W3 rows the lead-vs-filter note renders', () => {
+  it('(c) with W3 rows the owner-Center note renders', () => {
     build();
     expect(q('[data-testid="breakdown-note"]')!.textContent).toContain(COPY.note);
     expect(q('[data-testid="breakdown-empty"]')).toBeNull();
   });
 
   it('(d) 11 entries: 10 rendered plus "Show all (11)"; clicking shows 11 and "Show fewer"', () => {
-    const rows = Array.from({ length: 11 }, (_, i) => row(i + 1, `LC${String(i).padStart(2, '0')}`, 'S2'));
-    build({ rows });
+    const rows = Array.from({ length: 11 }, (_, i) => row(i + 1, null, 'S2'));
+    const code = (i: number) => `OC${String(i).padStart(2, '0')}`;
+    const map: PortfolioResultDimensions = {
+      ...MAP,
+      projectLinks: rows.map((_, i) => [i + 1, 200 + i] as [number, number]),
+      projects: rows.map((_, i) => ({ id: 200 + i, shortName: `P${i}`, fullName: null, ownerCenterCode: code(i) })),
+      centers: rows.map((_, i) => ({ code: code(i), acronym: code(i), name: code(i) }))
+    };
+    build({ rows, map, index: buildDimensionIndex(map) });
     const items = () => qa('[data-testid="breakdown-list-centers"] li');
     expect(items().length).toBe(10);
     const toggle = q('[data-testid="breakdown-show-all-centers"]')!;
@@ -141,10 +148,19 @@ describe('PortfolioSelectionBreakdownComponent', () => {
     expect(qa('[data-testid="breakdown-list-programs"] li').length).toBe(2);
   });
 
+  it('(e) S-1.5: mapStatus error shows "Unavailable" in the Centers list too; loading shows the loading line', () => {
+    build({ mapStatus: 'error', map: null, index: null });
+    expect(q('[data-testid="breakdown-centers-unavailable"]')!.textContent).toContain(COPY.unavailable);
+    expect(q('[data-testid="breakdown-list-centers"]')).toBeNull();
+    build({ mapStatus: 'loading', map: null, index: null });
+    expect(q('[data-testid="breakdown-centers-loading"]')!.textContent).toContain(COPY.loading);
+    expect(q('[data-testid="breakdown-list-centers"]')).toBeNull();
+  });
+
   it('empty buckets use the copy labels, not aggregate English', () => {
     build();
     const texts = qa('[data-testid="breakdown-row"]').map(r => r.textContent);
-    expect(texts.some(t => t!.includes(COPY.noLeadCenter))).toBe(true);
+    expect(texts.some(t => t!.includes(COPY.noOwnerCenter))).toBe(true);
   });
 
   it('pending shows the loading line instead of the lists', () => {

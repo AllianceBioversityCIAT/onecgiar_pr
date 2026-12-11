@@ -2137,6 +2137,19 @@ describe('ResultRepository — getPortfolioResultDimensions (GLF-T-1)', () => {
     expect(labels?.sql).toContain("r.source = 'API'");
   });
 
+  it('selects and groups the owner Center columns in the project label statement (BOC-T-1 F6)', async () => {
+    await repo.getPortfolioResultDimensions(7);
+
+    const labels = statements().find((s) => s.sql.includes('clarisa_projects'));
+    expect(labels?.sql).toContain('cp.organization_code AS organization_code');
+    expect(labels?.sql).toContain(
+      'cp.source_center_acronym AS source_center_acronym',
+    );
+    expect(labels?.sql).toMatch(
+      /GROUP BY cp\.id, cp\.short_name, cp\.full_name, cp\.organization_code, cp\.source_center_acronym/,
+    );
+  });
+
   it('labels Centers from clarisa_center joined to clarisa_institutions', async () => {
     await repo.getPortfolioResultDimensions(7);
 

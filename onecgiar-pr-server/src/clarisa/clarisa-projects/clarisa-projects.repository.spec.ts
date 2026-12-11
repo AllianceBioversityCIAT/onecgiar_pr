@@ -83,7 +83,7 @@ describe('ClarisaProjectsRepository', () => {
       return { result, sql: squash(sql), params };
     };
 
-    it('binds [approvedStatuses, API, version, Discontinued, Result, version, roles, requestStatuses, API, version, Discontinued, year] in order', async () => {
+    it('binds [approvedStatuses, API, version, Discontinued, Result, version, Discontinued, roles, requestStatuses, API, version, Discontinued, year] in order', async () => {
       const { params } = await run();
       expect(params).toEqual([
         ['Confirmed'],
@@ -92,6 +92,7 @@ describe('ClarisaProjectsRepository', () => {
         4,
         'Result',
         7,
+        4,
         [1, 2],
         [1, 2, 4],
         'API',
@@ -142,20 +143,20 @@ describe('ClarisaProjectsRepository', () => {
       expect(sql.match(/r\.is_active = 1/g)).toHaveLength(4);
     });
 
-    it('applies no status filter to the W1/W2 probe', async () => {
+    it('excludes Discontinued from the W1/W2 probe', async () => {
       const { sql } = await run();
       const w1w2End = sql.indexOf('AS has_w1w2');
       const w1w2 = sql.slice(sql.lastIndexOf('EXISTS', w1w2End), w1w2End);
       expect(w1w2.length).toBeGreaterThan(0);
-      expect(w1w2).not.toContain('status_id');
-      // has_bilateral + named_program_codes W3 filters + the request_status_id filter
-      expect(sql.match(/r\.status_id/g)).toHaveLength(4);
+      expect(w1w2).toContain('(r.status_id IS NULL OR r.status_id <> ?)');
+      // has_bilateral + has_w1w2 + named_program_codes W3 filters, two mentions each
+      expect(sql.match(/r.status_id/g)).toHaveLength(6);
     });
 
     it('uses no string interpolation', async () => {
       const { sql } = await run();
       expect(sql).not.toContain('${');
-      expect(sql.match(/\?/g)).toHaveLength(12);
+      expect(sql.match(/\?/g)).toHaveLength(13);
     });
 
     it('maps rows: splits and trims codes, drops blanks, coerces flags', async () => {
@@ -212,6 +213,116 @@ describe('ClarisaProjectsRepository', () => {
         className: ClarisaProjectsRepository.name,
         debug: true,
       });
+    });
+  });
+
+  describe('getPortfolioProjectNames', () => {
+    it('does not query for an empty id list', async () => {
+      await expect(repository.getPortfolioProjectNames([])).resolves.toEqual(
+        [],
+      );
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+
+    it('binds the id list and maps id, short_name, full_name', async () => {
+      mockDataSource.query.mockResolvedValue([
+        { id: '12', short_name: 'A1', full_name: 'Project A1' },
+        { id: 13, short_name: null, full_name: null },
+      ]);
+      const result = await repository.getPortfolioProjectNames([12, 13]);
+      const [sql, params] = mockDataSource.query.mock.calls[0];
+      expect(sql.replace(/\s+/g, ' ')).toContain('cp.id IN (?)');
+      expect(params).toEqual([[12, 13]]);
+      expect(result).toEqual([
+        { id: 12, shortName: 'A1', fullName: 'Project A1' },
+        { id: 13, shortName: null, fullName: null },
+      ]);
+    });
+
+    it('routes failures through returnErrorRepository', async () => {
+      const mapped = { status: 500 };
+      mockDataSource.query.mockRejectedValue(new Error('db down'));
+      mockHandlersError.returnErrorRepository.mockReturnValue(mapped);
+      await expect(repository.getPortfolioProjectNames([1])).rejects.toBe(
+        mapped,
+      );
+    });
+  });
+
+  describe('getPortfolioProjectW1w2Results', () => {
+    const squash = (sql: string) => sql.replace(/\s+/g, ' ').trim();
+
+    it('does not query for an empty id list', async () => {
+      await expect(
+        repository.getPortfolioProjectW1w2Results([], 7),
+      ).resolves.toEqual([]);
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+
+    it('reads distinct live W1/W2 links with a MIN lead sub-select and LEFT JOIN status', async () => {
+      mockDataSource.query.mockResolvedValue([]);
+      await repository.getPortfolioProjectW1w2Results([5, 6], 7);
+      const [rawSql, params] = mockDataSource.query.mock.calls[0];
+      const sql = squash(rawSql);
+      expect(sql).toContain('SELECT DISTINCT');
+      expect(sql).toContain('MIN(ci.official_code)');
+      expect(sql).toContain('rbi.initiative_role_id = 1');
+      expect(sql).toContain('rbi.is_active = 1');
+      expect(sql).toContain(
+        'LEFT JOIN result_status rs ON rs.result_status_id = r.status_id',
+      );
+      expect(sql).toContain('rbp.is_active = 1');
+      expect(sql).toContain('r.is_active = 1');
+      expect(sql).toContain('(r.status_id IS NULL OR r.status_id <> ?)');
+      expect(sql).toContain('rbp.project_id IN (?)');
+      expect(sql).not.toContain('${');
+      expect(sql.match(/\?/g)).toHaveLength(4);
+      expect(params).toEqual([[5, 6], 'Result', 7, 4]);
+    });
+
+    it('maps rows and keeps null lead and status', async () => {
+      mockDataSource.query.mockResolvedValue([
+        {
+          project_id: '5',
+          result_code: '101',
+          title: 'T1',
+          lead_program_code: 'SP01',
+          status_name: 'Submitted',
+        },
+        {
+          project_id: 5,
+          result_code: 102,
+          title: null,
+          lead_program_code: null,
+          status_name: null,
+        },
+      ]);
+      const result = await repository.getPortfolioProjectW1w2Results([5], 7);
+      expect(result).toEqual([
+        {
+          projectId: 5,
+          resultCode: 101,
+          title: 'T1',
+          leadProgramCode: 'SP01',
+          statusName: 'Submitted',
+        },
+        {
+          projectId: 5,
+          resultCode: 102,
+          title: null,
+          leadProgramCode: null,
+          statusName: null,
+        },
+      ]);
+    });
+
+    it('routes failures through returnErrorRepository', async () => {
+      const mapped = { status: 500 };
+      mockDataSource.query.mockRejectedValue(new Error('db down'));
+      mockHandlersError.returnErrorRepository.mockReturnValue(mapped);
+      await expect(
+        repository.getPortfolioProjectW1w2Results([1], 7),
+      ).rejects.toBe(mapped);
     });
   });
 });
