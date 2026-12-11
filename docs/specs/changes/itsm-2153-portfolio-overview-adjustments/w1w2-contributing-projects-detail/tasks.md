@@ -7,7 +7,7 @@
 | Feature | Drill-down list and export behind the three W3/Bilateral KPIs, plus the Discontinued rule for "Contributing to W1/W2" |
 | Linked spec | `./requirements.md` (WCP-R-1..R-4, NFR-1..7) · `./design.md` (WCP-DD-1..DD-7, Premise Ledger P-1..P-12) · `./judgment.md` (APPROVED) |
 | Baseline | `docs/prd.md`, `docs/ux-ui/design.md` §7–§8, `docs/trd/trd.md`, `onecgiar-pr-client/CLAUDE.md`, `portfolio-overview/CLAUDE.md`, `onecgiar-pr-server/CLAUDE.md` |
-| Status | in-progress (T-1, T-2 done) |
+| Status | in-progress (T-1, T-2 done; T-3 code done, HITL pending) |
 | Budget (tripwire) | 3 tasks · ~850 LOC incl. tests · 4 review rounds. Stop and escalate above 5 tasks, ~1,500 LOC (raised from ~1,100 by the owner on 2026-12-10, design §12) or 6 rounds |
 | Bilateral contract | Unchanged (`/api/bilateral/*` not touched): say so in the PR |
 
@@ -104,7 +104,7 @@
   - [ ] No Angular imports in `projects.list.ts`. Lint is clean.
   - Skills: `angular-developer`, `tdd`.
 
-### [ ] WCP-T-3 — Client: KPI toggles, list panel, export button, copy and docs
+### [~] WCP-T-3 — Client: KPI toggles, list panel, export button, copy and docs
 
 - **Type:** client
 - **Description:**
