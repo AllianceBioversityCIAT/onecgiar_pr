@@ -460,3 +460,24 @@ Closes follow-up (2) of the PRTest checks above.
 - **Tests:** `result.repository.spec.ts` — 2 new tests (`getInnovationUseBilateralResultById — only active child rows`). Red run against the HEAD query: 1 failed (the ON-clause assertion); green with the fix. ESLint clean on both files.
 - **Change log:** row 2026-12-04 in `onecgiar-pr-server/docs/bilateral-result-summaries.en.md`. No shape change; no Fetcher or Juanda notice needed, since `/api/bilateral/*` is unchanged.
 - **T-8 overlap:** the cleanup deactivates `result_actors`, `results_by_institution_type` and `result_ip_measure`. Of those, only `result_actors` is read by this fallback; it is now filtered. T-8 is no longer blocked on this item.
+
+## T-8 PROD run — cleanup executed (2026-12-04, Santiago in DBeaver, agent never touched the DB)
+
+Authorization: Nicoleta's reply on INC-169264 to Q1 (the "224 copied … clear the rows of the other 217" question): *"Yes, make room for 2026 updates in there. 2025 data is kept in the result versioning/history."*
+
+| Step | Result |
+|---|---|
+| PRTest dry run | 145 candidates, 1 qualifying (11809); 11689 excluded as ambiguous (two active 2025 results 9340/9341, same result_code 7052) → 1-A changed to `HAVING COUNT(*) = 1` + 1-A2 |
+| PROD dry run (cutoff `2026-11-27 20:40:00` UTC = PR #812 on master) | 399 candidates (349 W1/W2, 50 W3), 0 ambiguous, **305 qualifying** (257 W1/W2, 48 W3); not qualifying: 79 empty both sides, ~15 edited |
+| ~217 (P-19) vs 305 explained | P-19 / C-6 counted results with copied **actor** rows only. Dry run: results with actor rows = 163 W1/W2 + 48 W3 (≈ 169 + 48); the extra 94 W1/W2 have copied org/measure rows only, in scope per IU26-R-10 ("current-use rows") |
+| 1-F reviewed list | `bkp_iu26_reviewed_20261204`, 305 → **304** after removing **32398** (edited by a user at 02:54 UTC, between 1-F and PART 2; the gate caught it: `reviewed_not_fresh = 1`) |
+| PART 2 (single script, gate + `@trx_open` guard) | gate_ok 1; recount OK: actors 267/267/267/0, role-5 orgs 394/394/394/0, measures 82/82/82/0; hash re-check 304 / 0 missing / 0 mismatches; BEFORE = AFTER 50/71/5/20 |
+| COMMIT + fresh-session check | backups `bkp_iu26_actors_20261204` 267, `bkp_iu26_orgs_20261204` 394, `bkp_iu26_measures_20261204` 82, visible from a new session |
+
+Run notes (DBeaver): in **Auto** commit mode the explicit `START TRANSACTION` did not survive across executions and a `COMMIT;` typed in another tab ran on another connection (DBeaver opens one connection per editor). Two attempts ended with nothing committed and empty backups (dropped after a 0/0/0 check). What worked: **Manual Commit** mode, the whole of PART 2 in one Alt+X (`prod-run-20261204/bloque23_manual_todo_en_uno.sql`, which adds a `@trx_open` guard so backup/UPDATE touch 0 rows without an open transaction), and the toolbar Commit in the same tab. 1-F was rewritten as `CREATE TABLE` + `INSERT` (no `CREATE … SELECT`, GTID-safe). Run files: `prod-run-20261204/`.
+
+Rollback source: the three backup tables (`cleanup_run_at` = the run's `@run_at`; `SELECT DISTINCT cleanup_run_at FROM bkp_iu26_actors_20261204`). Rollback SQL: `cleanup.sql` → ROLLBACK block.
+
+UI spot-check (PROD, read-only, Claude in Chrome): #6609 (32346, W1/W2) rows empty + "Previous reported use: Actors: 238"; #2336 (32349, W1/W2 org-only case) rows empty + "Organizations: 3"; #26462 (32687, W3) rows empty and no previous-use block, explained: its only copied actor row had how_many = 0 and NULL sex/age counts (backup row), so the 2025 reference total is 0 and the block hides by design.
+
+Left: T-9 (Nicoleta's acceptance, ~1024 px, W3 full metadata), then validate + archive.
