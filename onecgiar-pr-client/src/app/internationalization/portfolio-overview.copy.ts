@@ -253,8 +253,8 @@ export const PORTFOLIO_OVERVIEW_COPY = {
   // Selection breakdown (spec changes/portfolio-selection-breakdown, PSB-R-4)
   breakdown: {
     title: 'Selection breakdown',
-    note: 'Counts use the lead Center of each result. Selecting a Center also keeps results that Center contributes to.',
-    centersHeading: 'By lead Center',
+    note: 'W3/Bilateral results are counted under the Center that owns each linked project. A result linked to projects of two Centers counts under both.',
+    centersHeading: 'By project owner Center',
     projectsHeading: 'By project',
     programsHeading: 'By lead Program / Accelerator',
     distinctProjects: (n: number) => (n === 1 ? '1 distinct project' : `${n} distinct projects`),
@@ -263,7 +263,7 @@ export const PORTFOLIO_OVERVIEW_COPY = {
     unavailable: 'Unavailable',
     showAll: (n: number) => `Show all (${n})`,
     showFewer: 'Show fewer',
-    noLeadCenter: 'No lead Center',
+    noOwnerCenter: 'No owner Center',
     noProject: 'No project',
     noLeadProgram: 'No lead P/A'
   },

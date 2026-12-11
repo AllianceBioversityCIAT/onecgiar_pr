@@ -10,6 +10,8 @@ export interface DimensionProject {
   id: number;
   shortName: string | null;
   fullName: string | null;
+  /** CLARISA code of the project's owner Center (also present in `centers`); null when it has none. */
+  ownerCenterCode?: string | null;
 }
 
 export interface DimensionCenter {

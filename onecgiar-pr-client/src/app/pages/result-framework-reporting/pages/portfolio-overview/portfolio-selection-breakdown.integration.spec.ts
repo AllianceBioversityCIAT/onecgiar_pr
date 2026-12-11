@@ -1,4 +1,5 @@
 // @akili-spec changes/portfolio-selection-breakdown (PSB-R-1..R-5) — page-level integration suite (AKILI test).
+// @akili-spec changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center (BOC-T-2): the Center list is by project owner Center.
 //
 // Real PortfolioOverviewService, real child components (filter bar, Centers block, selection breakdown, Results detail).
 // Only the network edges are mocked: ApiService (page rows + dimensions map), BilateralApiService (Centers feed),
@@ -65,7 +66,7 @@ const row = (id: number, over: Record<string, unknown>) => raw({ id, result_code
  */
 const PAGE = [
   row(1, { source_name: W3, submitter: 'SP01', lead_center: 'CIAT', status_id: '5', status_name: 'Pending Review', is_replicated: 0 }),
-  row(2, { source_name: W3, submitter: 'SP06', submitter_short_name: 'Climate Action', lead_center: 'IRRI', status_id: '3', status_name: 'Submitted', is_replicated: null }),
+  row(2, { source_name: W3, submitter: 'SP06', submitter_short_name: 'Climate Action', lead_center: 'CIAT', status_id: '3', status_name: 'Submitted', is_replicated: null }),
   row(3, { source_name: W3, submitter: 'SP01', lead_center: '', status_id: '5', status_name: 'Pending Review', is_replicated: '0' }),
   row(4, { source_name: W3, submitter: 'SP01', lead_center: 'CIAT', status_id: '5', status_name: 'Pending Review', is_replicated: 1 }),
   row(5, { source_name: W3, submitter: 'SP06', submitter_short_name: 'Climate Action', lead_center: 'IRRI', status_id: '1', is_replicated: 0 }),
@@ -74,7 +75,7 @@ const PAGE = [
   row(8, { source_name: W3, submitter: 'SP10', submitter_short_name: 'Scaling', lead_center: 'IRRI', status_id: '6', status_name: 'Approved', is_replicated: 0 })
 ];
 
-/** Result 2 is led by IRRI but CIAT contributes to it (lead-vs-filter, S-4.3). */
+/** Owner Centers (BOC-T-2): project 101 -> C-CIAT, 102 -> C-IRRI. Result 2 is led by CIAT but its project is owned by IRRI, so it counts under IRRI. */
 const MAP = {
   versionId: 36,
   phaseName: 'Reporting 2026 - P25',
@@ -93,8 +94,8 @@ const MAP = {
     [8, 'C-IRRI']
   ],
   projects: [
-    { id: 101, shortName: 'Alpha', fullName: 'Alpha project' },
-    { id: 102, shortName: 'Beta', fullName: 'Beta project' }
+    { id: 101, shortName: 'Alpha', fullName: 'Alpha project', ownerCenterCode: 'C-CIAT' },
+    { id: 102, shortName: 'Beta', fullName: 'Beta project', ownerCenterCode: 'C-IRRI' }
   ],
   centers: [
     { code: 'C-CIAT', acronym: 'CIAT', name: 'Alliance' },
@@ -251,9 +252,9 @@ describe('Portfolio selection breakdown — page integration (PSB-R-1..R-5)', ()
       // S-4.1: breakdown agrees with the filtered set (3 W3 rows).
       const centers = listEntries('centers');
       expect(centers).toEqual([
-        { label: 'CIAT', count: 1, clickable: true },
-        { label: 'IRRI', count: 1, clickable: true },
-        { label: 'No lead Center', count: 1, clickable: false }
+        { label: 'CIAT', count: 1, clickable: false },
+        { label: 'IRRI', count: 1, clickable: false },
+        { label: 'No owner Center', count: 1, clickable: false }
       ]);
       expect(sum(centers)).toBe(3);
       expect(sum(listEntries('programs'))).toBe(3);
@@ -427,7 +428,7 @@ describe('Portfolio selection breakdown — page integration (PSB-R-1..R-5)', ()
   });
 
   describe('PSB-R-4 — Breakdown on the page', () => {
-    it('S-4.1 AND IT MUST: Center and P/A counts each sum to the W3 rows of the filtered set (W1/W2 excluded)', async () => {
+    it('S-4.1 AND IT MUST: Center (no row has two owners here) and P/A counts each sum to the W3 rows of the filtered set (W1/W2 excluded)', async () => {
       build();
       await settle();
       component.data.toggleValue('program', 'SP01');
@@ -439,37 +440,36 @@ describe('Portfolio selection breakdown — page integration (PSB-R-1..R-5)', ()
       expect(listEntries('programs')).toEqual([{ label: 'SP01 — Breeding for Tomorrow', count: 3, clickable: true }]);
     });
 
-    it('S-4.2: clicking a Center entry toggles the page Center filter; breakdown and Results detail re-render; clicking again removes it', async () => {
+    it('S-4.2 / S-2.1: owner Center entries are not buttons; pressing one leaves the Center filter and the results untouched', async () => {
       build();
       await settle();
       press(inCenters<HTMLButtonElement>('[data-testid="origin-new"]'));
       press(inCenters<HTMLButtonElement>('[data-testid="status-tile-5"]'));
-      const ciat = () => [...root().querySelectorAll<HTMLButtonElement>('[data-testid="breakdown-list-centers"] button')].find(b => b.textContent!.includes('CIAT'))!;
-
-      press(ciat());
-      expect([...sel().center]).toEqual(['C-CIAT']);
-      // CIAT leads id 1 and contributes to id 2 (S-4.3: the filter keeps contributions).
-      expect(detailIds()).toEqual([1, 2]);
-      expect(listEntries('centers')).toEqual([
-        { label: 'CIAT', count: 1, clickable: true },
-        { label: 'IRRI', count: 1, clickable: true }
-      ]);
-      expect(pressed(ciat())).toBe('true');
-      expect(lastUrl().center).toBe('C-CIAT');
-
-      press(ciat());
+      const list = () => root().querySelector<HTMLElement>('[data-testid="breakdown-list-centers"]')!;
+      expect(list().querySelectorAll('button').length).toBe(0);
+      const before = detailIds();
+      const writes = urlWrites().length;
+      list().querySelectorAll<HTMLElement>('[data-testid="breakdown-row"]').forEach(r => r.click());
+      fixture.detectChanges();
       expect(sel().center.size).toBe(0);
-      expect(detailIds()).toEqual([1, 2, 3]);
+      expect(detailIds()).toEqual(before);
+      expect(urlWrites().length).toBe(writes);
+      // Counts come from the project owner Center (CIAT owns 101 of id 1), not from the lead Center.
+      expect(listEntries('centers').map(c => [c.label, c.count])).toEqual([
+        ['CIAT', 1],
+        ['IRRI', 1],
+        ['No owner Center', 1]
+      ]);
     });
 
-    it('S-4.2: P/A and project entries toggle Program and Project; "No lead Center" / "No project" are not buttons', async () => {
+    it('S-4.2: P/A and project entries toggle Program and Project; "No owner Center" / "No project" are not buttons', async () => {
       build();
       await settle();
       const entry = (list: string, text: string) =>
         [...root().querySelectorAll<HTMLButtonElement>(`[data-testid="breakdown-list-${list}"] button`)].find(b => b.textContent!.includes(text)) ?? null;
-      expect(entry('centers', 'No lead Center')).toBeNull();
+      expect(entry('centers', 'No owner Center')).toBeNull();
       expect(entry('projects', 'No project')).toBeNull();
-      expect(root().querySelector('[data-testid="breakdown-list-centers"]')!.textContent).toContain('No lead Center');
+      expect(root().querySelector('[data-testid="breakdown-list-centers"]')!.textContent).toContain('No owner Center');
 
       press(entry('programs', 'SP06'));
       expect([...sel().program]).toEqual(['SP06']);
@@ -480,12 +480,12 @@ describe('Portfolio selection breakdown — page integration (PSB-R-1..R-5)', ()
       expect(detailIds()).toEqual([2]);
     });
 
-    it('S-4.3: the page shows the lead-vs-filter note', async () => {
+    it('S-4.3: the page shows the owner-Center note', async () => {
       build();
       await settle();
       const note = inBreakdown('[data-testid="breakdown-note"]')!.textContent!;
-      expect(note).toContain('lead Center');
-      expect(note).toContain('contributes');
+      expect(note).toContain('Center that owns each linked project');
+      expect(note).toContain('counts under both');
     });
 
     it('S-4.4: Funding = W1/W2 → title and one empty line only', async () => {
@@ -500,33 +500,29 @@ describe('Portfolio selection breakdown — page integration (PSB-R-1..R-5)', ()
       expect(inBreakdown('button')).toBeNull();
     });
 
-    it('S-4.5: map loading → Projects shows the loading line, Centers are shown but not clickable; P/A list and Center counts still render', async () => {
+    it('S-4.5 / S-1.5: map loading -> Projects and Centers show the loading line (no lead-Center counts); P/A list still renders', async () => {
       build(PAGE, { dimensions$: new Subject() });
       await settle();
       expect(inBreakdown('[data-testid="breakdown-projects-loading"]')).toBeTruthy();
-      const centers = listEntries('centers');
-      expect(centers.map(c => [c.label, c.count])).toEqual([
-        ['CIAT', 2],
-        ['IRRI', 3],
-        ['No lead Center', 1]
-      ]);
-      expect(centers.every(c => !c.clickable)).toBe(true);
+      expect(inBreakdown('[data-testid="breakdown-centers-loading"]')).toBeTruthy();
+      expect(inBreakdown('[data-testid="breakdown-list-centers"]')).toBeNull();
       expect(sum(listEntries('programs'))).toBe(6);
     });
 
-    it('S-4.5: map failed → Projects shows "Unavailable"; P/A list still renders', async () => {
+    it('S-4.5 / S-1.5: map failed -> Projects and Centers show "Unavailable"; P/A list still renders', async () => {
       build(PAGE, { dimensions$: throwError(() => new Error('boom')) });
       await settle();
       expect(inBreakdown('[data-testid="breakdown-projects-unavailable"]')!.textContent!.trim()).toBe('Unavailable');
+      expect(inBreakdown('[data-testid="breakdown-centers-unavailable"]')!.textContent!.trim()).toBe('Unavailable');
+      expect(inBreakdown('[data-testid="breakdown-list-centers"]')).toBeNull();
       expect(sum(listEntries('programs'))).toBe(6);
-      expect(sum(listEntries('centers'))).toBe(6);
     });
 
     it('S-4.6: Centers are A→Z even when the counts say otherwise; no rank markers', async () => {
       build();
       await settle();
-      // IRRI (3) has more results than CIAT (2), yet CIAT comes first.
-      expect(listEntries('centers').map(c => c.label)).toEqual(['CIAT', 'IRRI', 'No lead Center']);
+      // "No owner Center" (3) is the biggest bucket yet stays last; owners are A->Z.
+      expect(listEntries('centers').map(c => c.label)).toEqual(['CIAT', 'IRRI', 'No owner Center']);
       expect(listEntries('programs').map(c => c.label.split(' ')[0])).toEqual(['SP01', 'SP06', 'SP10']);
       expect(root().querySelector('[data-testid="portfolio-selection-breakdown"]')!.textContent).not.toMatch(/#\d|\b1st\b|\bRank/i);
     });
