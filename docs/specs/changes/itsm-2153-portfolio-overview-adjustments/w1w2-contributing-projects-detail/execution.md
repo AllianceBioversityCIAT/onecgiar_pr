@@ -206,3 +206,18 @@ Projection: T-2 and T-3 were budgeted at ~450 LOC, which would put the total nea
 | Review rounds | 5 (T-1 1, T-2 2, T-3 2) | 4 | 6 |
 
 **Gate decision (owner, in chat, 2026-12-11):** "1". Accept the LOC overrun (~1,714 vs ~1,500), commit WCP-T-3 and move on to child 4 (P2). The HITL on prtest runs later with all children together. Not auto-approved.
+
+### WCP-T-3 — HITL on prtest (2026-12-11, run by the Leader in Chrome at the owner's request: "haz la prueba tu completa del 2 y 3")
+
+- Build: TEST deploy run 48789958892 (performance-refactor b016e9442), prtest `index.html` Last-Modified Fri, 11 Dec 2026 13:27:28 GMT.
+- KPI toggles: all three are `BUTTON`s with `aria-expanded` false → true on open, the other two false; a second activation closes the panel. Enter on the focused W1/W2 card opens it (keyboard).
+- Same N (TEST data):
+  - Mapped: KPI 991 → 50 rows, Show all 991.
+  - With W3: KPI 136 → 50 rows, Show all 136.
+  - Contributing to W1/W2: KPI **14** (TEST), 14 rows. The card shows "Discontinued W1/W2 results are not counted".
+- P-10 timing: the mapped list opened in **417 ms** (first fetch, 991 projects). Show all 991 rendered without a visible stall. The W1/W2 export built in 165 ms.
+- Export W1/W2 (read in-page, not downloaded): `PRMS_w3_projects_contributing_w1w2_2026_2026-12-11.xlsx`, 1 sheet "Contributing to W1-W2", 21 rows (header + 20 project-result pairs), result-code hyperlinks to `/result/result-detail/<code>/general-information?phase=36`. While exporting: `aria-busy="true"`, disabled, "Exporting…".
+- Incident: the first pass's download guard missed FileSaver's `dispatchEvent`, so 3 xlsx files (one per KPI) downloaded to the owner's machine. The owner was told; the guard was fixed for the W1/W2 read.
+- Not done: 390 px screenshot (the window did not resize in the earlier child-1 check). Accepted as for child 1.
+- Screenshot at 1280 px: the open W1/W2 panel (session screenshot, not committed).
+- Result: **PASS**. WCP-T-3 closed `[x]`.

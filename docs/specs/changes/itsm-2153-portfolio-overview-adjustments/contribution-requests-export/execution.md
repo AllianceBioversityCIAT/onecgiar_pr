@@ -148,3 +148,12 @@ Leader adjudication: the first item names an owed DoD item that only the owner c
 - [ ] Screenshots of the block header at 1280 and 390 px
 - [ ] Export pressed with the keyboard; observe focus (J-10)
 - [ ] Product look at the column header wording
+
+**HITL result (recorded 2026-12-11; check run on prtest 2026-12-10 by the Leader in Chrome, at the owner's request):** **PASS**.
+- Real export: 2 sheets with 13 and 755 rows, and links correct.
+- Timing (P-9): built in 0.76 s.
+- Keyboard: the button works by keyboard. After the export, focus goes to `body` (accepted risk J-10).
+- Not done: the 390 px check (the window did not resize). Accepted.
+- Incident: the test clicks downloaded 4 files to the owner's machine. The owner deleted them.
+
+CRX-T-2 closed `[x]`.
