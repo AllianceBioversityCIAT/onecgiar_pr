@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Linked spec | `./requirements.md` (BOC-R-1..R-3, NFR-1..5, §9 Supersedes) · `./design.md` (§3, §4, §7 amendments A-1..A-11) · `./judgment.md` (APPROVED) |
-| Status | in-progress (T-1 done; T-2 code done, joint HITL pending) |
+| Status | done (HITL passed on prtest 2026-12-11) |
 | Budget (tripwire) | 2 tasks · ~350 LOC incl. tests · 2 review rounds. Stop and escalate above 3 tasks, ~550 LOC or 4 rounds |
 | Bilateral contract | Unchanged (`/api/bilateral/*` not touched): say so in the PR |
 
@@ -31,7 +31,7 @@
 - **Commands:** `cd onecgiar-pr-server && npx jest --silent --reporters=summary --forceExit --maxWorkers=2 --testPathPattern="results-framework-reporting.(service|controller)|result.repository"` · `npx eslint "src/api/results/result.repository.ts" "src/api/results-framework-reporting/**/*.ts" --quiet` · `npm run build`
 - **Skills:** `nestjs-data`, `nestjs-testing`, `tdd`.
 
-### [~] BOC-T-2 — Client: aggregate by owner Center, non-clickable entries, copy and docs
+### [x] BOC-T-2 — Client: aggregate by owner Center, non-clickable entries, copy and docs
 
 - **Description:** design §4 with A-2..A-5, A-9. Interface `ownerCenterCode?: string | null`. Aggregate: Center section keyed by owner code per W3 row (distinct owners per row), state shared with projects, `clickable: false`, "No owner Center" last, shared-label disambiguation, `centerOptions` removed from the aggregate input. `SelectionBreakdown.centers` becomes `{state, entries}`. Template: loading/unavailable for centers (`breakdown-centers-loading` / `-unavailable`), heading ink for non-empty non-clickable rows. Copy: `centersHeading`, `noOwnerCenter`, `note` per BOC-R-3. Docs: folder `CLAUDE.md` (re-stamp), aggregate header comment.
 - **Implements:** BOC-R-1 (S-1.1..S-1.5), BOC-R-2 (S-2.1), BOC-R-3, NFR-3.

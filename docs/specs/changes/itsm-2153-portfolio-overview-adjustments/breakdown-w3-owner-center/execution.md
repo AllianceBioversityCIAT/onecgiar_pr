@@ -69,3 +69,19 @@
 | Review rounds | 3 (T-1 1, T-2 2) | 2 | 4 |
 
 **Gate decision (owner, in chat, 2026-12-11):** "1". Accept the LOC overrun (~633 vs ~550), commit BOC-T-2, then wait for the P4 PROD query output before specifying child 3. Not auto-approved.
+
+### BOC-T-2 — Joint HITL on prtest (2026-12-11, Leader in Chrome, owner's request)
+
+- Same build as the child 2 HITL (b016e9442).
+- The block shows the note "W3/Bilateral results are counted under the Center that owns each linked project. A result linked to projects of two Centers counts under both." and the heading "By project owner Center".
+- Center entries: 10 visible `breakdown-row`, 0 buttons (S-2.1). Show all (14).
+- Owner spot-check: filter on one project; the count under that project's owner equals the project's result count, and the owner matches the projects block:
+
+  | Project | Breakdown | Projects block owner |
+  |---|---|---|
+  | A-AG10156 | AfricaRice 62 (project count 62) | AfricaRice |
+  | B-A1080 | Bioversity (Alliance) 44 | Bioversity (Alliance) |
+  | C-A171 | CIAT (Alliance) 3 | CIAT (Alliance) |
+
+  The other Centers listed are owners of other projects the same results also link to (S-1.2).
+- Result: **PASS**. BOC-T-2 closed `[x]`.

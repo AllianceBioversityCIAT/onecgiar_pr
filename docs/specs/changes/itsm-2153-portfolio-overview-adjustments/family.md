@@ -15,9 +15,9 @@
 | # | Spec Path | Depends on | Parallel-safe | Status |
 |---|---|---|---|---|
 | 1 | `changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export` | none | yes | executed (T-2 HITL passed on prtest 2026-12-10) |
-| 2 | `changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail` | none | yes | executed 2026-12-11 (WCP-T-1..T-3 committed 00f945f96; T-3 HITL on prtest pending) |
+| 2 | `changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail` | none | yes | executed 2026-12-11, HITL passed on prtest |
 | 3 | `changes/itsm-2153-portfolio-overview-adjustments/replicated-innovations-progress` | none | yes | **deferred to backlog** 2026-12-11 (see §4; no folder created) |
-| 4 | `changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center` | none | yes | executed 2026-12-11 (BOC-T-1, T-2 committed; joint HITL on prtest pending) |
+| 4 | `changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center` | none | yes | executed 2026-12-11, HITL passed on prtest |
 
 P2 ("By lead Center") became child 4 when the owner chose the owner-Center option on 2026-12-10 (see §4).
 

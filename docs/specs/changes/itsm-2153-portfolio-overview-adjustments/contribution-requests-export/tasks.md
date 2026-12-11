@@ -81,7 +81,7 @@
   - [ ] No `console.*` in the new code; lint clean.
   - Skills: `angular-developer`, `tdd`.
 
-### [~] CRX-T-2 — Export button in the block, copy and docs
+### [x] CRX-T-2 — Export button in the block, copy and docs
 
 - **Type:** client
 - **Description:** Wire the export into `PortfolioContributionRequestsBlockComponent`:
