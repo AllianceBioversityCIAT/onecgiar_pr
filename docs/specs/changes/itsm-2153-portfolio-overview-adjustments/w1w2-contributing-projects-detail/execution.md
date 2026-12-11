@@ -159,3 +159,50 @@ Projection: T-2 and T-3 were budgeted at ~450 LOC, which would put the total nea
 | Tasks | 2 of 3 | 3 | 5 |
 | LOC | ~1,250 (T-1 838 + T-2 ~410) | ~850 | ~1,500: within |
 | Review rounds | 3 (T-1: 1, T-2: 2) | 4 | 6 |
+
+### WCP-T-3 — Client: KPI toggles, list panel, export button, copy and docs
+
+**Attempt 1: FAIL**
+- Files changed (`onecgiar-pr-client/src/app/`, uncommitted):
+  - `.../projects-block/projects-block.component.ts` (+116 / −6), `.html` (+90 / −6), `.spec.ts` (+185)
+  - `internationalization/portfolio-overview.copy.ts` (+38)
+  - `.../portfolio-overview/CLAUDE.md` (+3 / −1), re-stamped `Verified: 2026-12-11`
+- Reds (Implementer, against the unimplemented component):
+  - F3: `TypeError: Cannot read properties of undefined (reading 'versionId')` at `expect(listCalls[0].versionId).toBe(35);`
+  - F5: `TypeError: Cannot read properties of undefined (reading 'subject')` in `resolveList`
+  - F1 green at red time (0 list calls is trivially true with no feature); it guards the lazy fetch from here on
+  - Run: `Tests: 7 failed, 28 passed, 35 total`; F4/F7 failed with `Expected: BUTTON, Received: DIV`
+- Implementer verification: Jest `25 passed / 660 passed`; `ng lint` "All files pass linting."; `npm run build` "Application bundle generation complete."
+- Evidence re-run (Leader, inline, non-author): **VERIFIED**. Same Jest pattern gives `Test Suites: 25 passed, 25 total` / `Tests: 660 passed, 660 total`.
+- Reviewer (full): **STATUS: FAIL**. Verbatim issue:
+  > 1. Discovered Issue: Falsifier 3 (`projects-block.component.spec.ts:537-549`) passes whether or not the stale guard and cache reset exist. After `setInput('versionId', 36)`, `resetList()` emits `'cancel'`, so `switchMap` drops the v35 Subject; `listCalls[0].subject.next(...)` reaches no one and the three assertions (0 rows, panel null, `aria-expanded="false"`) are met by `openKpi.set(null)` alone. Mutation: delete the `'cancel'` emit (:249) and the version guard (:167) → v35 data lands in `listData` with `listStatus='ready'`, test stays green; reopening Mapped then shows v35 rows under phase 36 (S-3.2, S-2.4). Delete only `listStatus.set('idle')` (:251) → stuck in `'loading'`, never refetches v36; still green. Violated: tasks.md WCP-T-3 falsifier 3; requirements.md §8 row "Wrong rows on phase change… Client Jest with deferred responses"; WCP-S-3.2. Remediation: extend F3 — after the switch, reopen Mapped and assert `listCalls[1].versionId === 36`; resolve `listCalls[0]` late with `P35-x` codes while call 1 is pending; resolve `listCalls[1]` with `P36-x` and assert only `P36-*` render. Optionally a case that exercises the version guard alone.
+- Reviewer advisory (non-gating): no toggle aria-label accepted as a design deviation (content is the accessible name; design §4 listed toggle aria labels); export hidden when N=0 (matches child 1; R-4 "each open list SHALL offer" read as non-empty lists); `afterEach` uses `http.match` instead of `verify()`; no assertion on `aria-busy`/`disabled` while exporting (S-4.3); chevron drawn with CSS borders rather than `lucideChevronDown`.
+- Running LOC after attempt 1: T-3 ~432 → spec total **~1,666**, above the ~1,500 tripwire. Escalated to the owner at the T-3 gate.
+
+**Attempt 2: PASS** (effort high; tests only)
+- File changed: `.../projects-block/projects-block.component.spec.ts` only. Production files are byte-identical to attempt 1 (the Implementer diffed them against a backup after reverting every mutation).
+  - F3 rewritten: after the switch, reopening Mapped asserts `listCalls[1].versionId === 36`; a late v35 resolve (`P35-*`) renders nothing; the v36 resolve renders exactly `['P36-1','P36-2']`.
+  - F3c (new): a late v35 response lands while the panel is closed → `listStatus()` is `'idle'`, reopening refetches v36, no P35 rows.
+  - F3b (new, version guard alone): `setInput(36)` then a synchronous v35 emit before the reset effect runs → status stays `'loading'` and count 0.
+  - F6 extended: `aria-busy="true"` and `disabled` on `projects-list-export` while the export is pending (S-4.3).
+- Mutation reds (Implementer, each applied, run, reverted):
+  - M1, remove the cancel emit and the guard: `> 568 | expect(f.componentInstance.listStatus()).toBe('idle');` (F3c) and `> 585 | expect(f.componentInstance.listStatus()).toBe('loading');` (F3b), giving `Tests: 2 failed, 35 passed, 37 total`
+  - M2, remove the guard only: `> 585 | …toBe('loading');` (F3b), giving `Tests: 1 failed, 36 passed, 37 total`
+  - M3, remove `listStatus.set('idle')`: `> 550 | expect(listCalls[1].versionId).toBe(36);` (F3), `> 568` (F3c) and `> 591` (F3b), giving `Tests: 3 failed, 34 passed, 37 total`
+- Implementer verification: Jest `25 passed / 662 passed`; `ng lint` gives "All files pass linting." The build was not re-run because no template or production code changed; the attempt-1 build ran on the same production tree.
+- Evidence re-run (Leader, inline, non-author): **VERIFIED**. `Test Suites: 25 passed, 25 total` / `Tests: 662 passed, 662 total`.
+- Reviewer (scoped re-audit): **STATUS: PASS**. The mutation trace was confirmed by reading the code. F3b's reliance on effect timing was judged sound: if Angular ever ran the effect synchronously, the test would go red loudly instead of passing for the wrong reason.
+- Reviewer advisory (non-gating):
+  1. A mutation that removes only the `'cancel'` emit survives. The guard still hides it, so S-3.2 holds, but the stale request is no longer aborted. Fix: add `expect(listCalls[0].subject.observed).toBe(false)` in F3c.
+  2. Under M3, F3 and F3b fail with a TypeError rather than an assertion. Fix: assert `toHaveBeenCalledTimes(2)` before reading `listCalls[1]`.
+- Status: code done. The task stays `[~]` until the HITL pause on prtest (DoD: open each KPI, list N equals the KPI, P-10 timing, 1280/390 px screenshots, keyboard).
+
+**Running totals vs budget**
+
+| Measure | After T-3 | Budget | Tripwire |
+|---|---|---|---|
+| Tasks | 3 of 3 | 3 | 5 |
+| LOC | **~1,714** (T-1 838, T-2 ~396, T-3 ~480) | ~850 | ~1,500: **exceeded by ~214**, escalated to the owner |
+| Review rounds | 5 (T-1 1, T-2 2, T-3 2) | 4 | 6 |
+
+**Gate decision (owner, in chat, 2026-12-11):** "1". Accept the LOC overrun (~1,714 vs ~1,500), commit WCP-T-3 and move on to child 4 (P2). The HITL on prtest runs later with all children together. Not auto-approved.
