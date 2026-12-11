@@ -1,4 +1,4 @@
-import { BilateralAiJobStatus } from './services/bilateral-ai.interfaces';
+import { BilateralAiJobStatus, BilateralAiWebLink } from './services/bilateral-ai.interfaces';
 import { scienceProgramLabel } from '../../shared/utils/science-program-label.util';
 
 /**
@@ -30,6 +30,7 @@ export interface RawBilateralAiJob {
   bucket_name?: string | null;
   document_keys?: string[] | null;
   audio_keys?: string[] | null;
+  web_links?: BilateralAiWebLink[] | null;
   text_context?: string | null;
   status: string;
   stage?: string | null;
@@ -81,6 +82,8 @@ export interface NormalizedBilateralAiJob {
   bucketName: string;
   documentKeys: string[];
   audioKeys: string[];
+  /** `AWL-R-14`: submitted web links (`{url, kind}`), `[]` on old jobs. */
+  webLinks: BilateralAiWebLink[];
   textContext: string | null;
   status: BilateralAiJobStatus;
   stage: BilateralAiStage;
@@ -139,6 +142,7 @@ export function normalizeJob(raw: RawBilateralAiJob): NormalizedBilateralAiJob {
     bucketName: raw.bucket_name ?? '',
     documentKeys: Array.isArray(raw.document_keys) ? raw.document_keys : [],
     audioKeys: Array.isArray(raw.audio_keys) ? raw.audio_keys : [],
+    webLinks: Array.isArray(raw.web_links) ? raw.web_links : [],
     textContext: raw.text_context ?? null,
     status: (raw.status as BilateralAiJobStatus) ?? 'PENDING',
     stage: (raw.stage as BilateralAiStage) ?? 'queued',
@@ -181,6 +185,7 @@ export interface RawBilateralAiListJob {
   center_acronym?: string | null;
   document_count?: string | number | null;
   audio_count?: string | number | null;
+  web_link_count?: string | number | null;
   has_text?: string | number | boolean | null;
   queue_entry_date: string;
   started_date?: string | null;
@@ -211,6 +216,8 @@ export interface NormalizedBilateralAiListJob {
   centerAcronym: string | null;
   documentCount: number;
   audioCount: number;
+  /** `AWL-R-14`: web links count as documents everywhere the mix is shown. */
+  webLinkCount: number;
   hasText: boolean;
   queueEntryDate: Date;
   startedDate: Date | null;
@@ -243,6 +250,7 @@ export function normalizeListJob(raw: RawBilateralAiListJob): NormalizedBilatera
     centerAcronym: raw.center_acronym ?? null,
     documentCount: toNumberOr(raw.document_count, 0),
     audioCount: toNumberOr(raw.audio_count, 0),
+    webLinkCount: toNumberOr(raw.web_link_count, 0),
     hasText: toBoolean(raw.has_text),
     queueEntryDate: toDateOr(raw.queue_entry_date, new Date(0)),
     startedDate: toDate(raw.started_date),
@@ -312,7 +320,8 @@ const STAGE_TO_STEP_INDEX: Record<BilateralAiStage, number> = {
  * still knows, which is why the label is derived from it rather than from `job.stage`.
  */
 function readingTranscribingLabel(job: NormalizedBilateralAiJob): string {
-  const hasDocs = job.documentKeys.length > 0;
+  // `AWL-R-14`: a web link is read like a document.
+  const hasDocs = job.documentKeys.length + job.webLinks.length > 0;
   const hasAudio = job.audioKeys.length > 0;
   if (hasDocs && hasAudio) return 'Reading and transcribing your sources (estimated)';
   if (hasAudio) return 'Transcribing audio (estimated)';

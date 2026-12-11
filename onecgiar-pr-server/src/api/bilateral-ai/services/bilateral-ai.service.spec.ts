@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   HttpException,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -12,6 +13,7 @@ import { DraftEvidenceSourceType } from '../entities/draft-evidence.entity';
 import { TokenDto } from '../../../shared/globalInterfaces/token.dto';
 import { BilateralAiDraft } from '../entities/bilateral-ai-draft.entity';
 import { Result } from '../../results/entities/result.entity';
+import { HttpExceptionFilter } from '../../../shared/handlers/error.exception';
 
 describe('BilateralAiService (unit)', () => {
   const makeService = (overrides: Partial<any> = {}) => {
@@ -25,6 +27,8 @@ describe('BilateralAiService (unit)', () => {
       orderBy: jest.fn().mockReturnThis(),
       limit: jest.fn().mockReturnThis(),
       getMany: jest.fn().mockResolvedValue([]),
+      // `AWL-T-4` (S-1): per-user web-link job rate limit counts through the query builder.
+      getCount: jest.fn().mockResolvedValue(0),
     };
     const jobRepository = {
       create: jest.fn((x) => x),
@@ -96,9 +100,14 @@ describe('BilateralAiService (unit)', () => {
     const storage = {
       validateSources: jest.fn(),
       uploadFiles: jest.fn().mockResolvedValue([]),
+      uploadSnapshots: jest.fn().mockResolvedValue([]),
       getBucketName: jest.fn().mockReturnValue('test-bucket'),
       getSignedUrl: jest.fn().mockReturnValue('https://signed.url'),
       keyExists: jest.fn().mockResolvedValue(true),
+    };
+    // `AWL-T-4`: `fetchAll` never rejects (AWL-T-3); default is a single readable text snapshot.
+    const webLinkService = {
+      fetchAll: jest.fn(),
     };
     const textMining = {
       extract: jest.fn().mockResolvedValue({}),
@@ -174,6 +183,7 @@ describe('BilateralAiService (unit)', () => {
       notificationsService as any,
       evidenceTransferService as any,
       dispatchService as any,
+      webLinkService as any,
     );
 
     Object.assign(service, overrides);
@@ -206,6 +216,7 @@ describe('BilateralAiService (unit)', () => {
         notificationsService,
         evidenceTransferService,
         dispatchService,
+        webLinkService,
       },
     };
   };
@@ -244,6 +255,7 @@ describe('BilateralAiService (unit)', () => {
         docs,
         audio,
         undefined,
+        0,
       );
     });
 
@@ -317,6 +329,7 @@ describe('BilateralAiService (unit)', () => {
         [],
         [],
         'hello',
+        0,
       );
     });
 
@@ -341,6 +354,568 @@ describe('BilateralAiService (unit)', () => {
         },
         message: 'AI job created successfully',
         status: 202,
+      });
+    });
+  });
+
+  // `AWL-T-4` (spec `bilateral/ai-web-link-sources`): web links in the job lifecycle.
+  describe('web links (AWL-T-4)', () => {
+    const dto = { project_id: 1, center_id: 7, program_code: 'WLE' };
+    const SECRET_URL = 'https://example.org/article?token=SECRET-TOKEN-123';
+    const okSnapshot = (url: string) => ({
+      ok: true as const,
+      snapshots: [
+        { url, kind: 'text' as const, text: 'x'.repeat(300), bytes: 300 },
+      ],
+    });
+
+    describe('createJob', () => {
+      it('(1) a refused link stops the request before any upload, save or publish (AWL-AC-5)', async () => {
+        const { service, stubs } = makeService();
+        stubs.webLinkService.fetchAll.mockResolvedValue({
+          ok: false,
+          refusals: [{ url: SECRET_URL, reason: 'unreachable' }],
+        });
+
+        let thrown: any;
+        try {
+          await service.createJob(
+            { ...dto, web_links: [SECRET_URL] } as any,
+            [{ originalname: 'doc.pdf' }],
+            [],
+            user,
+          );
+        } catch (e) {
+          thrown = e;
+        }
+
+        expect(thrown).toBeInstanceOf(HttpException);
+        expect(thrown.getStatus()).toBe(400);
+        expect(thrown.getResponse()).toEqual({
+          code: 'WEB_LINKS_REFUSED',
+          message: expect.stringContaining('PDF'),
+          links: [{ url: SECRET_URL, reason: 'unreachable' }],
+        });
+        expect(stubs.storage.uploadFiles).not.toHaveBeenCalled();
+        expect(stubs.storage.uploadSnapshots).not.toHaveBeenCalled();
+        expect(stubs.jobRepository.save).not.toHaveBeenCalled();
+        expect(stubs.queue.publish).not.toHaveBeenCalled();
+      });
+
+      it('keeps the refused URL out of the exception message, its stack and the filter log (AWL-R-12)', async () => {
+        const { service, stubs } = makeService();
+        stubs.webLinkService.fetchAll.mockResolvedValue({
+          ok: false,
+          refusals: [{ url: SECRET_URL, reason: 'blocked_address' }],
+        });
+        const logged: string[] = [];
+        const spy = jest
+          .spyOn(Logger.prototype, 'error')
+          .mockImplementation((m: any) => {
+            logged.push(String(m));
+          });
+        const warn = jest
+          .spyOn(Logger.prototype, 'warn')
+          .mockImplementation((m: any) => {
+            logged.push(String(m));
+          });
+        try {
+          let thrown: any;
+          try {
+            await service.createJob(
+              { ...dto, web_links: [SECRET_URL] } as any,
+              [],
+              [],
+              user,
+            );
+          } catch (e) {
+            thrown = e;
+          }
+          expect(thrown.message).not.toContain('SECRET-TOKEN');
+          expect(thrown.message).not.toContain('example.org');
+          expect(String(thrown.stack)).not.toContain('SECRET-TOKEN');
+
+          // The real filter wraps the body as `{ response: {...} }` (judgment I-13) and logs
+          // `exception.stack || message` only.
+          const json = jest.fn();
+          const host: any = {
+            switchToHttp: () => ({
+              getResponse: () => ({ status: jest.fn(() => ({ json })) }),
+              getRequest: () => ({
+                method: 'POST',
+                url: '/api/bilateral/center/ai/jobs',
+                headers: {},
+                socket: { remoteAddress: '1.1.1.1' },
+              }),
+            }),
+          };
+          new HttpExceptionFilter().catch(thrown, host);
+          const body = json.mock.calls[0][0];
+          expect(body.response.links).toEqual([
+            { url: SECRET_URL, reason: 'blocked_address' },
+          ]);
+          expect(body.message).not.toContain('SECRET-TOKEN');
+          expect(logged.join('\n')).not.toContain('SECRET-TOKEN');
+        } finally {
+          spy.mockRestore();
+          warn.mockRestore();
+        }
+      });
+
+      it('(2) counts links toward the source cap by passing linkCount to validateSources (AWL-AC-2)', async () => {
+        const { service, stubs } = makeService();
+        stubs.webLinkService.fetchAll.mockResolvedValue({
+          ok: true,
+          snapshots: [],
+        });
+        stubs.storage.validateSources.mockImplementation(() => {
+          throw new BadRequestException('A maximum of 6 sources is allowed.');
+        });
+
+        await expect(
+          service.createJob(
+            {
+              ...dto,
+              text: 'hello',
+              web_links: ['https://a.org/1', 'https://a.org/2'],
+            } as any,
+            [{}, {}, {}, {}],
+            [],
+            user,
+          ),
+        ).rejects.toThrow('maximum of 6');
+
+        expect(stubs.storage.validateSources).toHaveBeenCalledWith(
+          [{}, {}, {}, {}],
+          [],
+          'hello',
+          2,
+        );
+        expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+        expect(stubs.storage.uploadFiles).not.toHaveBeenCalled();
+        expect(stubs.jobRepository.save).not.toHaveBeenCalled();
+      });
+
+      it('(7) refuses a non-string web_links entry as invalid_address without fetching (I-6)', async () => {
+        const { service, stubs } = makeService();
+
+        let thrown: any;
+        try {
+          await service.createJob(
+            {
+              ...dto,
+              web_links: [{ href: 'https://a.org' }, 'https://ok.org'],
+            } as any,
+            [],
+            [],
+            user,
+          );
+        } catch (e) {
+          thrown = e;
+        }
+
+        expect(thrown.getStatus()).toBe(400);
+        expect(thrown.getResponse().code).toBe('WEB_LINKS_REFUSED');
+        expect(thrown.getResponse().links).toEqual([
+          { url: '', reason: 'invalid_address' },
+        ]);
+        expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+        expect(stubs.storage.uploadFiles).not.toHaveBeenCalled();
+      });
+
+      it('(7) refuses web_links sent as a bare object (multer web_links[x] shape)', async () => {
+        const { service, stubs } = makeService();
+        await expect(
+          service.createJob(
+            { ...dto, web_links: { a: 'https://a.org' } } as any,
+            [],
+            [],
+            user,
+          ),
+        ).rejects.toMatchObject({ status: 400 });
+        expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+      });
+
+      it('accepts web_links as a single string and trims it, dropping empty entries', async () => {
+        const { service, stubs } = makeService();
+        stubs.webLinkService.fetchAll.mockResolvedValue(
+          okSnapshot('https://a.org/x'),
+        );
+        stubs.storage.uploadSnapshots.mockResolvedValue([
+          { url: 'https://a.org/x', key: 'p/j/u-weblink-1.txt', kind: 'text' },
+        ]);
+
+        await service.createJob(
+          { ...dto, web_links: '  https://a.org/x  ' } as any,
+          [],
+          [],
+          user,
+        );
+        expect(stubs.webLinkService.fetchAll).toHaveBeenCalledWith([
+          'https://a.org/x',
+        ]);
+
+        stubs.webLinkService.fetchAll.mockClear();
+        await service.createJob(
+          { ...dto, text: 't', web_links: ['', '   '] } as any,
+          [],
+          [],
+          user,
+        );
+        expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+      });
+
+      it('fetches, then uploads files, then snapshots, then saves web_links {url,key,kind} and publishes (AWL-AC-1)', async () => {
+        const { service, stubs } = makeService();
+        const order: string[] = [];
+        stubs.webLinkService.fetchAll.mockImplementation(
+          async (urls: string[]) => {
+            order.push('fetchAll');
+            return okSnapshot(urls[0]);
+          },
+        );
+        stubs.storage.uploadFiles.mockImplementation(async () => {
+          order.push('uploadFiles');
+          return [{ key: 'doc-key-1', name: 'doc.pdf' }];
+        });
+        stubs.storage.uploadSnapshots.mockImplementation(async () => {
+          order.push('uploadSnapshots');
+          return [
+            {
+              url: 'https://a.org/x',
+              key: 'p/j/u-weblink-1.txt',
+              kind: 'text',
+            },
+          ];
+        });
+        stubs.jobRepository.save.mockImplementation(async (x: any) => {
+          order.push('save');
+          return { ...x, job_id: 'job-w' };
+        });
+        stubs.queue.publish.mockImplementation(() => {
+          order.push('publish');
+        });
+
+        const result = await service.createJob(
+          { ...dto, web_links: ['https://a.org/x'] } as any,
+          [{ originalname: 'doc.pdf' }],
+          [],
+          user,
+        );
+
+        expect(order).toEqual([
+          'fetchAll',
+          'uploadFiles',
+          'uploadSnapshots',
+          'save',
+          'publish',
+        ]);
+        const created = stubs.jobRepository.create.mock.calls[0][0];
+        expect(created.document_keys).toEqual(['doc-key-1']);
+        expect(created.web_links).toEqual([
+          { url: 'https://a.org/x', key: 'p/j/u-weblink-1.txt', kind: 'text' },
+        ]);
+        expect(stubs.storage.uploadSnapshots).toHaveBeenCalledWith(
+          expect.any(String),
+          okSnapshot('https://a.org/x').snapshots,
+        );
+        expect(result.status).toBe(202);
+      });
+
+      it('a job without links saves web_links null and never fetches or uploads snapshots (AWL-AC-9)', async () => {
+        const { service, stubs } = makeService();
+
+        await service.createJob(
+          dto as any,
+          [{ originalname: 'doc.pdf' }],
+          [],
+          user,
+        );
+
+        expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+        expect(stubs.storage.uploadSnapshots).not.toHaveBeenCalled();
+        expect(
+          stubs.jobRepository.create.mock.calls[0][0].web_links,
+        ).toBeNull();
+        expect(stubs.jobRepository.createQueryBuilder).not.toHaveBeenCalled();
+      });
+
+      describe('S-1 rate limit', () => {
+        const withLinks = { ...dto, web_links: ['https://a.org/x'] } as any;
+
+        it('(6) 5 link jobs in the window gives 429, before any fetch', async () => {
+          const { service, stubs } = makeService();
+          stubs.jobQueryBuilder.getCount.mockResolvedValue(5);
+
+          let thrown: any;
+          try {
+            await service.createJob(withLinks, [], [], user);
+          } catch (e) {
+            thrown = e;
+          }
+
+          expect(thrown).toBeInstanceOf(HttpException);
+          expect(thrown.getStatus()).toBe(429);
+          expect(thrown.message).not.toContain('a.org');
+          expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+          expect(stubs.storage.uploadFiles).not.toHaveBeenCalled();
+          expect(stubs.jobRepository.save).not.toHaveBeenCalled();
+        });
+
+        it('(6) 4 link jobs in the window is accepted', async () => {
+          const { service, stubs } = makeService();
+          stubs.jobQueryBuilder.getCount.mockResolvedValue(4);
+          stubs.webLinkService.fetchAll.mockResolvedValue(
+            okSnapshot('https://a.org/x'),
+          );
+          stubs.storage.uploadSnapshots.mockResolvedValue([
+            { url: 'https://a.org/x', key: 'k', kind: 'text' },
+          ]);
+
+          const result = await service.createJob(withLinks, [], [], user);
+          expect(result.status).toBe(202);
+        });
+
+        it('(6) a job without links is accepted even when the limit is hit', async () => {
+          const { service, stubs } = makeService();
+          stubs.jobQueryBuilder.getCount.mockResolvedValue(99);
+
+          const result = await service.createJob(
+            dto as any,
+            [{ originalname: 'doc.pdf' }],
+            [],
+            user,
+          );
+          expect(result.status).toBe(202);
+        });
+
+        it("counts this user's link jobs created in the last 10 minutes in DB time", async () => {
+          const { service, stubs } = makeService();
+          stubs.webLinkService.fetchAll.mockResolvedValue(
+            okSnapshot('https://a.org/x'),
+          );
+          stubs.storage.uploadSnapshots.mockResolvedValue([
+            { url: 'https://a.org/x', key: 'k', kind: 'text' },
+          ]);
+
+          await service.createJob(withLinks, [], [], user);
+
+          expect(stubs.jobRepository.createQueryBuilder).toHaveBeenCalledWith(
+            'job',
+          );
+          expect(stubs.jobQueryBuilder.where).toHaveBeenCalledWith(
+            'job.user_id = :userId',
+            { userId: 42 },
+          );
+          const clauses = stubs.jobQueryBuilder.andWhere.mock.calls
+            .map((c: any[]) => c[0])
+            .join(' | ');
+          expect(clauses).toContain('job.web_links IS NOT NULL');
+          expect(clauses).toContain(
+            'job.created_date > DATE_SUB(NOW(), INTERVAL 600 SECOND)',
+          );
+        });
+      });
+    });
+
+    describe('processJob', () => {
+      const baseJob = (extra: Record<string, unknown> = {}) => ({
+        job_id: 'j1',
+        status: BilateralAiJobStatus.PENDING,
+        attempts: 0,
+        bucket_name: 'my-bucket',
+        document_keys: ['key1'],
+        audio_keys: [],
+        text_context: null,
+        user_id: 42,
+        project_id: 25,
+        program_code: 'P25',
+        ...extra,
+      });
+
+      it('(3) mining keys carry the snapshot key after the document keys, and never the URL (AWL-R-7)', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(
+          baseJob({
+            text_context: 'free text',
+            web_links: [
+              {
+                url: 'https://a.org/x?q=1',
+                key: 'p/j1/u-weblink-1.txt',
+                kind: 'text',
+              },
+            ],
+          }),
+        );
+
+        await service.processJob('j1');
+
+        const request = stubs.textMining.extract.mock.calls[0][0];
+        expect(request.keys).toEqual(['key1', 'p/j1/u-weblink-1.txt']);
+        expect(request.audio_keys).toEqual([]);
+        expect(request.text).toBe('free text');
+        expect(JSON.stringify(request)).not.toContain('a.org');
+      });
+
+      it('(5) a job with web_links null sends exactly the pre-change request (AWL-AC-9)', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(
+          baseJob({ web_links: null }),
+        );
+
+        await service.processJob('j1');
+
+        expect(stubs.textMining.extract).toHaveBeenCalledWith({
+          bucketName: 'my-bucket',
+          keys: ['key1'],
+          audio_keys: [],
+          user_id: 'user@cgiar.org',
+          project_id: 25,
+          program_code: 'P25',
+        });
+      });
+
+      it('a links-only job starts in the reading stage (links are documents)', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(
+          baseJob({
+            document_keys: [],
+            web_links: [{ url: 'https://a.org', key: 'k1', kind: 'text' }],
+          }),
+        );
+
+        await service.processJob('j1');
+
+        const stages = stubs.jobRepository.update.mock.calls
+          .map((c: any[]) => c[1]?.stage)
+          .filter((stage: string) => stage && stage !== 'uploading');
+        expect(stages[0]).toBe('reading');
+      });
+
+      it('a link plus audio starts in reading_transcribing', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(
+          baseJob({
+            document_keys: [],
+            audio_keys: ['a1'],
+            web_links: [{ url: 'https://a.org', key: 'k1', kind: 'text' }],
+          }),
+        );
+
+        await service.processJob('j1');
+
+        const stages = stubs.jobRepository.update.mock.calls
+          .map((c: any[]) => c[1]?.stage)
+          .filter((stage: string) => stage && stage !== 'uploading');
+        expect(stages[0]).toBe('reading_transcribing');
+      });
+
+      it('a text-only job with web_links null still has no intermediate stage', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(
+          baseJob({ document_keys: [], web_links: null, text_context: 't' }),
+        );
+
+        await service.processJob('j1');
+
+        const stages = stubs.jobRepository.update.mock.calls
+          .map((c: any[]) => c[1]?.stage)
+          .filter((stage: string) => stage && stage !== 'uploading');
+        expect(stages[0]).toBe('extracting');
+      });
+    });
+
+    describe('retryJob', () => {
+      const failedLinkJob = (extra: Record<string, unknown> = {}) => ({
+        job_id: 'job-1',
+        user_id: 42,
+        status: BilateralAiJobStatus.FAILED,
+        document_keys: ['doc-key'],
+        audio_keys: [],
+        web_links: [
+          { url: 'https://a.org/x', key: 'snap-key-1', kind: 'text' },
+        ],
+        ...extra,
+      });
+
+      it('(4) a missing snapshot key gives 410 SOURCES_GONE and makes no fetch (AWL-AC-8)', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(failedLinkJob());
+        stubs.storage.keyExists.mockImplementation(
+          async (key: string) => key !== 'snap-key-1',
+        );
+
+        let thrown: any;
+        try {
+          await service.retryJob('job-1', user);
+        } catch (e) {
+          thrown = e;
+        }
+
+        expect(thrown.getStatus()).toBe(410);
+        expect(thrown.getResponse()).toEqual(
+          expect.objectContaining({ code: 'SOURCES_GONE' }),
+        );
+        expect(stubs.storage.keyExists).toHaveBeenCalledWith('snap-key-1');
+        expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+        expect(stubs.jobRepository.update).not.toHaveBeenCalled();
+        expect(stubs.queue.publish).not.toHaveBeenCalled();
+      });
+
+      it('retries a link job without fetching when every key exists', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(failedLinkJob());
+
+        const result = await service.retryJob('job-1', user);
+
+        expect(result.status).toBe(202);
+        expect(stubs.webLinkService.fetchAll).not.toHaveBeenCalled();
+        expect(stubs.storage.keyExists).toHaveBeenCalledTimes(2);
+      });
+
+      it('(5) a job with web_links null checks only its document and audio keys', async () => {
+        const { service, stubs } = makeService();
+        stubs.jobRepository.findOne.mockResolvedValue(
+          failedLinkJob({ web_links: null, audio_keys: ['aud'] }),
+        );
+
+        await service.retryJob('job-1', user);
+
+        expect(
+          stubs.storage.keyExists.mock.calls.map((c: any[]) => c[0]),
+        ).toEqual(['doc-key', 'aud']);
+      });
+    });
+
+    describe('listJobs item', () => {
+      it('adds web_link_count (0 when web_links is null or absent)', async () => {
+        const { service, stubs } = makeService();
+        const mk = (id: string, web_links: unknown) => ({
+          job_id: id,
+          user_id: 42,
+          status: BilateralAiJobStatus.COMPLETED,
+          document_keys: [],
+          audio_keys: [],
+          web_links,
+          program_code: 'SP01',
+          project_id: 1,
+          center_id: 7,
+        });
+        stubs.jobRepository.find.mockResolvedValue([
+          mk('with', [
+            { url: 'https://a.org/1', key: 'k1', kind: 'text' },
+            { url: 'https://a.org/2', key: 'k2', kind: 'pdf' },
+          ]),
+          mk('null', null),
+          mk('absent', undefined),
+        ]);
+        stubs.jobRepository.count.mockResolvedValue(0);
+
+        const result = await service.listJobs(user as any);
+        const byId = Object.fromEntries(
+          result.response.jobs.map((j: any) => [j.job_id, j.web_link_count]),
+        );
+        expect(byId).toEqual({ with: 2, null: 0, absent: 0 });
       });
     });
   });
@@ -732,6 +1307,7 @@ describe('BilateralAiService (unit)', () => {
           'center_acronym',
           'document_count',
           'audio_count',
+          'web_link_count',
           'has_text',
           'queue_entry_date',
           'started_date',
@@ -1555,6 +2131,50 @@ describe('BilateralAiService (unit)', () => {
       );
     });
 
+    // AWL-DD-6 / AWL-T-5 falsifier (2): the PATCH guard accepts a WEB_LINK and still refuses a
+    // VOICE_NOTE (case above), with the new message.
+    it('accepts marking a WEB_LINK as formal evidence (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: { center_id: 7 },
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([]);
+      stubs.evidenceRepository.findOne.mockResolvedValue({
+        id: 11,
+        draft_id: 5,
+        source_type: DraftEvidenceSourceType.WEB_LINK,
+        is_active: true,
+      });
+
+      await service.setFormalEvidence(5, 11, true, 42);
+
+      expect(stubs.evidenceRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ is_formal_evidence: true }),
+      );
+    });
+
+    it('refuses a VOICE_NOTE with the document-or-web-link message (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: { center_id: 7 },
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([]);
+      stubs.evidenceRepository.findOne.mockResolvedValue({
+        id: 10,
+        draft_id: 5,
+        source_type: DraftEvidenceSourceType.VOICE_NOTE,
+        is_active: true,
+      });
+
+      await expect(service.setFormalEvidence(5, 10, true, 42)).rejects.toThrow(
+        'Only document or web link sources can become formal evidence.',
+      );
+    });
+
     it('should throw NotFoundException when evidence not found', async () => {
       const { service, stubs } = makeService();
       stubs.draftRepository.findOne.mockResolvedValue({
@@ -1568,6 +2188,149 @@ describe('BilateralAiService (unit)', () => {
       await expect(service.setFormalEvidence(5, 999, true, 42)).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  // AWL-T-6 / AWL-DD-7 / P-16 / AWL-R-14: the snapshot storage key of a web link never reaches
+  // the client. The user sees the URL they gave and the kind, nothing else.
+  describe('web link response projections (AWL-T-6)', () => {
+    const SNAPSHOT_KEY = 'prms/bilateral-ai/J/u-weblink-1.txt';
+    const LEAK = 'weblink-1.txt';
+    const webLinkJob = (extra: Record<string, unknown> = {}) => ({
+      job_id: 'J',
+      user_id: 42,
+      center_id: 7,
+      program_code: 'SP01',
+      status: BilateralAiJobStatus.COMPLETED,
+      document_keys: [],
+      audio_keys: [],
+      web_links: [
+        { url: 'https://example.org/a', key: SNAPSHOT_KEY, kind: 'text' },
+      ],
+      ...extra,
+    });
+    const webLinkEvidence = () => ({
+      id: 11,
+      draft_id: 5,
+      source_type: DraftEvidenceSourceType.WEB_LINK,
+      object_key: SNAPSHOT_KEY,
+      is_active: true,
+    });
+
+    it('getJob projects web_links to [{url, kind}] and never contains the snapshot key', async () => {
+      const { service, stubs } = makeService();
+      stubs.jobRepository.findOne.mockResolvedValue(webLinkJob());
+
+      const result = await service.getJob('J', 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      expect(result.response.web_links).toEqual([
+        { url: 'https://example.org/a', kind: 'text' },
+      ]);
+    });
+
+    it('listDrafts never contains the snapshot key and still exposes job.user', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.find.mockResolvedValue([
+        { id: 5, job: webLinkJob() },
+      ]);
+      stubs.userRepository.find.mockResolvedValue([
+        { id: 42, first_name: 'Ana', last_name: 'Diaz', email: 'a@cgiar.org' },
+      ]);
+
+      const result = await service.listDrafts(42, 7);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      expect((result[0] as any).job.user).toEqual({
+        id: 42,
+        first_name: 'Ana',
+        last_name: 'Diaz',
+        email: 'a@cgiar.org',
+      });
+      expect((result[0] as any).job.web_links).toEqual([
+        { url: 'https://example.org/a', kind: 'text' },
+      ]);
+    });
+
+    it('getDraft never contains the snapshot key in the job relation or the evidence list', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: webLinkJob(),
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([
+        webLinkEvidence(),
+        {
+          id: 12,
+          source_type: DraftEvidenceSourceType.DOCUMENT,
+          object_key: 'prms/bilateral-ai/J/u-doc.pdf',
+        },
+      ]);
+
+      const result = await service.getDraft(5, 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      const evidence = result.response.evidence as any[];
+      expect(evidence[0].object_key).toBeNull();
+      // other source types are left unchanged
+      expect(evidence[1].object_key).toBe('prms/bilateral-ai/J/u-doc.pdf');
+    });
+
+    it('getDraft never contains the snapshot key in the job relation when the evidence list is empty (job site isolated)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: webLinkJob(),
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([]);
+
+      const result = await service.getDraft(5, 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+    });
+
+    it('setFormalEvidence response never contains the snapshot key', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        job: webLinkJob(),
+      });
+      stubs.evidenceRepository.findOne.mockResolvedValue(webLinkEvidence());
+
+      const result = await service.setFormalEvidence(5, 11, true, 42);
+
+      expect(JSON.stringify(result)).not.toContain(LEAK);
+      expect((result.response as any).is_formal_evidence).toBe(true);
+      // the persisted row keeps the key (only the response is projected)
+      expect(stubs.evidenceRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ object_key: SNAPSHOT_KEY }),
+      );
+    });
+
+    it('an old job (web_links null) projects to web_links null with every other field unchanged (AWL-AC-9)', async () => {
+      const { service, stubs } = makeService();
+      stubs.jobRepository.findOne.mockResolvedValue(
+        webLinkJob({ web_links: null }),
+      );
+
+      const result = await service.getJob('J', 42);
+
+      expect(result.response.web_links).toBeNull();
+      expect(result.response.center_id).toBe(7);
+      expect(result.response.document_keys).toEqual([]);
+    });
+
+    it('getSignedUrl refuses a snapshot key with 404 (allowlist stays files + audio)', async () => {
+      const { service, stubs } = makeService();
+      stubs.jobRepository.findOne.mockResolvedValue(webLinkJob());
+
+      await expect(service.getSignedUrl(SNAPSHOT_KEY, user)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(stubs.storage.getSignedUrl).not.toHaveBeenCalled();
     });
   });
 
@@ -1593,6 +2356,55 @@ describe('BilateralAiService (unit)', () => {
       expect(stubs.resultRepository.update).toHaveBeenCalledWith(100, {
         status_id: expect.any(Number),
       });
+    });
+
+    // AWL-DD-6: promoteDraft accepts a formal WEB_LINK and still refuses a formal VOICE_NOTE.
+    it('promotes a draft whose formal evidence includes a WEB_LINK (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        result_id: 100,
+        job: { program_code: null, user_id: 42, center_id: 7 },
+        extracted_mds: null,
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([
+        {
+          is_formal_evidence: true,
+          source_type: DraftEvidenceSourceType.WEB_LINK,
+        },
+        {
+          is_formal_evidence: true,
+          source_type: DraftEvidenceSourceType.DOCUMENT,
+        },
+      ]);
+
+      await service.promoteDraft(5, 42);
+
+      expect(stubs.resultRepository.update).toHaveBeenCalledWith(100, {
+        status_id: expect.any(Number),
+      });
+    });
+
+    it('still refuses a formal VOICE_NOTE on promotion, with the new message (AWL-DD-6)', async () => {
+      const { service, stubs } = makeService();
+      stubs.draftRepository.findOne.mockResolvedValue({
+        id: 5,
+        is_discarded: false,
+        result_id: 100,
+        job: { program_code: null, user_id: 42, center_id: 7 },
+        extracted_mds: null,
+      });
+      stubs.evidenceRepository.find.mockResolvedValue([
+        {
+          is_formal_evidence: true,
+          source_type: DraftEvidenceSourceType.VOICE_NOTE,
+        },
+      ]);
+
+      await expect(service.promoteDraft(5, 42)).rejects.toThrow(
+        'Only document or web link sources can become formal evidence.',
+      );
     });
 
     it('should call populateInitiativeAndTocFromProgramCode with job program_code', async () => {
@@ -1826,6 +2638,77 @@ describe('BilateralAiService (unit)', () => {
       expect(stubs.draftRepository.update).toHaveBeenCalledWith(5, {
         is_discarded: true,
       });
+    });
+  });
+
+  // AWL-R-9 / AWL-T-5 falsifier (1): one WEB_LINK per link per draft, no DOCUMENT for the snapshot.
+  describe('createDraftFromCandidate — WEB_LINK draft evidence (AWL-T-5)', () => {
+    it('writes 1 DOCUMENT + 1 WEB_LINK per draft and never the snapshot as a DOCUMENT', async () => {
+      const { service, stubs } = makeService();
+      const evidenceRows: any[] = [];
+      stubs.evidenceRepository.save.mockImplementation(async (row: any) => {
+        const saved = { ...row, id: evidenceRows.length + 1 };
+        evidenceRows.push(saved);
+        return saved;
+      });
+      stubs.jobRepository.findOne.mockResolvedValue({
+        job_id: 'j1',
+        status: BilateralAiJobStatus.PENDING,
+        attempts: 0,
+        bucket_name: 'b',
+        document_keys: ['prms/j1/report.pdf'],
+        web_links: [
+          {
+            url: 'https://example.org/page',
+            key: 'prms/j1/uuid-weblink-1.txt',
+            kind: 'text',
+          },
+          {
+            url: 'https://example.org/paper.pdf',
+            key: 'prms/j1/uuid-weblink-2.pdf',
+            kind: 'pdf',
+          },
+        ],
+        audio_keys: [],
+        text_context: null,
+        user_id: 42,
+      });
+      stubs.textMining.normalize.mockReturnValue({
+        results: [{ indicator: 'Innovation Development', title: 'X' }],
+        interactionId: null,
+      });
+
+      await service.processJob('j1');
+
+      const docs = evidenceRows.filter(
+        (r) => r.source_type === DraftEvidenceSourceType.DOCUMENT,
+      );
+      const links = evidenceRows.filter(
+        (r) => r.source_type === DraftEvidenceSourceType.WEB_LINK,
+      );
+      expect(docs).toHaveLength(1);
+      expect(docs[0].file_name).toBe('report.pdf');
+      expect(links).toHaveLength(2);
+      expect(links[0]).toEqual(
+        expect.objectContaining({
+          object_key: 'prms/j1/uuid-weblink-1.txt',
+          file_name: null,
+          mime_type: 'text/plain',
+          source_url: 'https://example.org/page',
+          is_formal_evidence: true,
+          file_management_reference: null,
+          is_active: true,
+        }),
+      );
+      expect(links[1].mime_type).toBe('application/pdf');
+      expect(links[1].source_url).toBe('https://example.org/paper.pdf');
+      expect(
+        evidenceRows.some(
+          (r) =>
+            r.source_type === DraftEvidenceSourceType.DOCUMENT &&
+            String(r.object_key).includes('weblink'),
+        ),
+      ).toBe(false);
     });
   });
 

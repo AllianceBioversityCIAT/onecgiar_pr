@@ -36,6 +36,8 @@ const MAX_FILE_SIZE = 25_000_000;
 const MAX_FILE_SIZE_LABEL = '25 MB';
 const MAX_SOURCES = 6;
 const MAX_TEXT_LENGTH = 50_000;
+/** `AWL-R-2` / `AWL-R-15`: same ceiling as the server's address validation. */
+const MAX_WEB_LINK_LENGTH = 2048;
 
 @Component({
   selector: 'app-bilateral-ai-upload',
@@ -68,6 +70,19 @@ export class BilateralAiUploadComponent implements OnInit, OnDestroy {
   readonly copy = BILATERAL_AI_PROCESSES_COPY;
 
   files = signal<UploadFileEntry[]>([]);
+  /** `AWL-R-1`: each link is one source, like a file or the context text. */
+  webLinks = signal<string[]>([]);
+  webLinkInput = signal('');
+  /** Inline error for the Add field only (`AWL-R-15`); no request is made when it is set. */
+  webLinkError = signal<string | null>(null);
+  /** `AWL-R-6`: server refusal reason per link, keyed by the address the user typed. */
+  webLinkRefusals = signal<Record<string, string>>({});
+  /** True after a `400 WEB_LINKS_REFUSED`; also covers a refusal whose url could not be matched. */
+  webLinksRefused = signal(false);
+  webLinkRateLimited = signal(false);
+  /** Text for the polite live region: add / remove / refusal announcements. */
+  webLinkAnnouncement = signal('');
+  readonly MAX_WEB_LINK_LENGTH = MAX_WEB_LINK_LENGTH;
   contextText = signal('');
   isUploading = signal(false);
   isDragging = signal(false);
@@ -113,7 +128,7 @@ export class BilateralAiUploadComponent implements OnInit, OnDestroy {
 
   /** The typed context counts as one source on the server, so it counts here too. */
   hasTextSource = computed(() => this.contextText().trim().length > 0);
-  sourceCount = computed(() => this.files().length + (this.hasTextSource() ? 1 : 0));
+  sourceCount = computed(() => this.files().length + this.webLinks().length + (this.hasTextSource() ? 1 : 0));
   canAddMore = computed(() => this.sourceCount() < MAX_SOURCES);
   tooManySources = computed(() => this.sourceCount() > MAX_SOURCES);
   textTooLong = computed(() => this.contextText().trim().length > MAX_TEXT_LENGTH);
@@ -257,6 +272,81 @@ export class BilateralAiUploadComponent implements OnInit, OnDestroy {
     if (DOCUMENT_EXTENSIONS.includes(ext)) return 'document';
     if (AUDIO_EXTENSIONS.includes(ext)) return 'audio';
     return null;
+  }
+
+  // ── Web links (AWL-R-1, AWL-R-15) ───────────────────────────────────
+
+  /** Returns the copy of the first client check the address fails, or null when it is fine. */
+  private validateWebLink(raw: string): string | null {
+    const e = this.copy.webLinks.errors;
+    if (!raw) return e.empty;
+    if (raw.length > MAX_WEB_LINK_LENGTH) return e.tooLong(MAX_WEB_LINK_LENGTH);
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      return e.invalid;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return e.invalid;
+    const normalized = parsed.href;
+    const isDuplicate = this.webLinks().some(existing => {
+      try {
+        return new URL(existing).href === normalized;
+      } catch {
+        return existing === raw;
+      }
+    });
+    if (isDuplicate) return e.duplicate;
+    if (this.sourceCount() >= MAX_SOURCES) return e.limit(MAX_SOURCES);
+    return null;
+  }
+
+  onWebLinkInput(value: string): void {
+    this.webLinkInput.set(value);
+    if (this.webLinkError()) this.webLinkError.set(null);
+  }
+
+  addWebLink(): void {
+    const raw = this.webLinkInput().trim();
+    const error = this.validateWebLink(raw);
+    if (error) {
+      // The inline `role="alert"` paragraph announces this; the live region stays for add / remove.
+      this.webLinkError.set(error);
+      return;
+    }
+    this.webLinks.update(list => [...list, raw]);
+    this.webLinkInput.set('');
+    this.webLinkError.set(null);
+    this.webLinkAnnouncement.set(this.copy.webLinks.added(raw));
+  }
+
+  removeWebLink(url: string): void {
+    this.webLinks.update(list => list.filter(l => l !== url));
+    this.webLinkRefusals.update(map => {
+      const { [url]: _removed, ...rest } = map;
+      return rest;
+    });
+    this.webLinkAnnouncement.set(this.copy.webLinks.removed(url));
+  }
+
+  /** Message for a refused link; the template adds the "save as PDF" guidance once in the summary. */
+  webLinkReasonMessage(url: string): string | null {
+    const reason = this.webLinkRefusals()[url];
+    if (reason === undefined) return null;
+    return this.copy.webLinks.reasons[reason] ?? this.copy.webLinks.reasonFallback;
+  }
+
+  private clearWebLinkState(): void {
+    this.webLinks.set([]);
+    this.webLinkInput.set('');
+    this.webLinkError.set(null);
+    this.clearWebLinkRefusals();
+  }
+
+  private clearWebLinkRefusals(): void {
+    this.webLinkRefusals.set({});
+    this.webLinksRefused.set(false);
+    this.webLinkRateLimited.set(false);
   }
 
   private addFile(file: File, type: 'document' | 'audio'): void {
@@ -554,6 +644,7 @@ export class BilateralAiUploadComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.clearWebLinkRefusals();
     this.isUploading.set(true);
     this.bilateralAiService.setUploadStatus('uploading');
 
@@ -563,6 +654,10 @@ export class BilateralAiUploadComponent implements OnInit, OnDestroy {
     formData.append('program_code', sp.programCode);
     if (this.contextText().trim()) {
       formData.append('text', this.contextText().trim());
+    }
+
+    for (const url of this.webLinks()) {
+      formData.append('web_links', url);
     }
 
     for (const entry of this.files()) {
@@ -589,6 +684,7 @@ export class BilateralAiUploadComponent implements OnInit, OnDestroy {
         // component's own idle/uploading status now (DD-11); it no longer touches any job state.
         this.files.set([]);
         this.contextText.set('');
+        this.clearWebLinkState();
         this.bilateralAiService.clearUploadState();
         this.justSubmittedProjectName.set(projectLabel);
         this.messageService.add({
@@ -610,14 +706,39 @@ export class BilateralAiUploadComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** `AWL-R-6`: render each reason under its link. Nothing is cleared, so the user can fix and resend. */
+  private handleWebLinksRefused(links: unknown): void {
+    const map: Record<string, string> = {};
+    if (Array.isArray(links)) {
+      for (const item of links) {
+        if (item && typeof item.url === 'string' && typeof item.reason === 'string') map[item.url] = item.reason;
+      }
+    }
+    this.webLinkRefusals.set(map);
+    this.webLinksRefused.set(true);
+  }
+
   onReset(): void {
     this.files.set([]);
     this.contextText.set('');
+    this.clearWebLinkState();
     this.bilateralAiService.clearUploadState();
   }
 
   private handleUploadError(err: HttpErrorResponse): void {
     const status = err.status;
+    // The server filter wraps the exception: the HTTP body is `{ response: { code, message, links }, statusCode, … }`
+    // (`error.exception.ts`, judgment I-13), so the refusal lives at `err.error.response`, not `err.error`.
+    const wrapped = err.error?.response;
+    if (status === 400 && wrapped?.code === 'WEB_LINKS_REFUSED') {
+      this.handleWebLinksRefused(wrapped.links);
+      return;
+    }
+    if (status === 429) {
+      this.webLinkRateLimited.set(true);
+      this.showToast('info', this.copy.webLinks.rateLimitedTitle, this.copy.webLinks.rateLimited);
+      return;
+    }
     if (status === 400) {
       const detail = err.error?.message ?? 'Check file format and try again.';
       this.showToast('error', 'Invalid request', detail);

@@ -3,6 +3,15 @@ import * as AWS from 'aws-sdk';
 import { env } from 'node:process';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import type { WebLinkSnapshot } from './bilateral-ai-web-link.service';
+
+/** What `uploadSnapshots` hands back per link: the submitted address, its stored key and kind
+ * (the shape persisted in `bilateral_ai_jobs.web_links`, `AWL-R-8`). */
+export interface StoredWebLinkSnapshot {
+  url: string;
+  key: string;
+  kind: 'text' | 'pdf';
+}
 
 export interface StoredAiFile {
   key: string;
@@ -32,9 +41,11 @@ export class BilateralAiFileStorageService {
     documentFiles: any[],
     audioFiles: any[],
     text?: string,
+    linkCount = 0,
   ): void {
     const files = [...documentFiles, ...audioFiles];
-    const sourceCount = files.length + (text?.trim() ? 1 : 0);
+    // `AWL-R-1`: every web link is one source; a links-only job is valid like a text-only job.
+    const sourceCount = files.length + (text?.trim() ? 1 : 0) + linkCount;
     if (sourceCount === 0) {
       throw new BadRequestException(
         'At least one document, audio file, or text source is required.',
@@ -96,6 +107,39 @@ export class BilateralAiFileStorageService {
           mimeType: file.mimetype,
           size: file.size,
         };
+      }),
+    );
+  }
+
+  /**
+   * `AWL-T-4` (design §5 Storage): stores each web link's snapshot as
+   * `{prefix}/{jobId}/{uuid}-weblink-{n}.txt|.pdf`. The host is never part of the key. Text is
+   * stored as `text/plain; charset=utf-8`, a PDF as `application/pdf` (`AWL-DD-8`).
+   */
+  async uploadSnapshots(
+    jobId: string,
+    snapshots: WebLinkSnapshot[],
+  ): Promise<StoredWebLinkSnapshot[]> {
+    if (!this.bucket)
+      throw new BadRequestException('Bilateral AI storage is not configured.');
+    return Promise.all(
+      snapshots.map(async (snapshot, index) => {
+        const isPdf = snapshot.kind === 'pdf';
+        const key = `${this.prefix}/${jobId}/${randomUUID()}-weblink-${index + 1}.${isPdf ? 'pdf' : 'txt'}`;
+        await this.s3
+          .putObject({
+            Bucket: this.bucket,
+            Key: key,
+            Body:
+              snapshot.kind === 'pdf'
+                ? snapshot.data
+                : Buffer.from(snapshot.text, 'utf8'),
+            ContentType: isPdf
+              ? 'application/pdf'
+              : 'text/plain; charset=utf-8',
+          })
+          .promise();
+        return { url: snapshot.url, key, kind: snapshot.kind };
       }),
     );
   }

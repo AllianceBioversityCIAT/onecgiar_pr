@@ -39,6 +39,9 @@ export class BilateralAiJob {
   @Column({ name: 'audio_keys', type: 'json', nullable: true })
   audio_keys: string[];
 
+  @Column({ name: 'web_links', type: 'json', nullable: true })
+  web_links: { url: string; key: string; kind: 'text' | 'pdf' }[] | null;
+
   @Column({ name: 'text_context', type: 'text', nullable: true })
   text_context: string | null;
 

@@ -3,6 +3,30 @@ import { DataSource } from 'typeorm';
 import { ClarisaProjectsRepository } from './clarisa-projects.repository';
 import { HandlersError } from '../../shared/handlers/error.utils';
 
+// ITSM-1842: flat `[acronym, code, ...]` in W3_CENTER_ACRONYM_TO_CLARISA_CENTER_CODE order.
+const OWNER_ALIAS_PARAMS = [
+  'CIAT',
+  'CENTER-03',
+  'BIOVERSITY',
+  'CENTER-02',
+  'ICARDA',
+  'CENTER-07',
+  'AfricaRice',
+  'CENTER-01',
+  'CIMMYT',
+  'CENTER-05',
+  'CIP',
+  'CENTER-06',
+  'IFPRI',
+  'CENTER-10',
+  'IITA',
+  'CENTER-11',
+  'WorldFish',
+  'CENTER-15',
+  'SO',
+  'CENTER-17',
+];
+
 describe('ClarisaProjectsRepository', () => {
   let repository: ClarisaProjectsRepository;
 
@@ -53,7 +77,17 @@ describe('ClarisaProjectsRepository', () => {
       const [sql, params] = mockDataSource.query.mock.calls[0];
       const squashed = sql.replace(/\s+/g, ' ');
       expect(result).toEqual([{ project_id: 10 }]);
-      expect(params).toEqual(['SP09', ['Confirmed'], 2026]);
+      expect(params).toEqual([
+        ...OWNER_ALIAS_PARAMS,
+        'SP09',
+        ['Confirmed'],
+        2026,
+      ]);
+      expect(squashed).toContain('cp.organization_code IS NULL AND (');
+      expect(squashed).toContain(
+        'ci.id = COALESCE(cp.organization_code, cc_alias.institutionId)',
+      );
+      expect(squashed).toContain('LEFT JOIN clarisa_center cc_alias ON');
       expect(squashed).toContain('cpm.allocation > 0');
       expect(squashed).toContain('cp.phase = ?');
       expect(squashed).toContain('BINARY TRIM(cpm.status) IN (?)');

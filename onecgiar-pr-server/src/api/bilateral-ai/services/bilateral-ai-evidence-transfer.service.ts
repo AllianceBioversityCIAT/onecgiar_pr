@@ -2,7 +2,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { DraftEvidence } from '../entities/draft-evidence.entity';
+import {
+  DraftEvidence,
+  DraftEvidenceSourceType,
+} from '../entities/draft-evidence.entity';
 import { isQualifyingEvidenceDocument } from '../constants/evidence-formats.constant';
 import { BilateralAiFileStorageService } from './bilateral-ai-file-storage.service';
 import { SharePointService } from '../../../shared/services/share-point/share-point.service';
@@ -106,7 +109,86 @@ export class BilateralAiEvidenceTransferService {
       }
     }
 
+    // AWL-R-10 / AWL-DD-6 — the link pass: a SEPARATE pass over active formal WEB_LINK rows with
+    // no checkpoint. Never throws; one row's failure never blocks another (P-9 fail-soft).
+    for (const row of rows) {
+      if (row.source_type !== DraftEvidenceSourceType.WEB_LINK) continue;
+      if (!row.is_formal_evidence || !row.source_url) continue;
+      if (row.file_management_reference) continue;
+
+      try {
+        await this.transferLink(row, resultId, userId);
+        outcomes.push({
+          draftEvidenceId: row.id,
+          fileName: null,
+          outcome: 'transferred',
+        });
+        this.logger.log(
+          `AI link evidence attached (draftId=${draftId}, resultId=${resultId}, draftEvidenceId=${row.id}, host=${this.hostOf(row.source_url)}).`,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        outcomes.push({
+          draftEvidenceId: row.id,
+          fileName: null,
+          outcome: 'failed',
+          errorMessage: message,
+        });
+        // AWL-R-12 / AWL-AC-7 / .cursorrules — host and a non-content error identifier only.
+        // Never the path, query or full address, and never `error.message`: a driver error
+        // (e.g. MySQL "Incorrect string value") quotes the value that failed to insert.
+        const errorCode =
+          (error as { code?: unknown })?.code ??
+          (error as { name?: unknown })?.name ??
+          'unknown';
+        this.logger.warn(
+          `AI link evidence failed (draftId=${draftId}, resultId=${resultId}, draftEvidenceId=${row.id}, host=${this.hostOf(row.source_url)}, error=${String(errorCode)}).`,
+        );
+      }
+    }
+
     return outcomes;
+  }
+
+  /**
+   * One web link: an ordinary link `evidence` row (P-10), then the checkpoint stamped LAST
+   * (`'evidence:{id}'`, mirrors ADE's DD-6). No SharePoint, no handle enrichment (AWL-DD-6).
+   *
+   * `is_public = true` (judgment I-5): the page was fetched anonymously, so it is public by
+   * construction; this also holds for a file-storage host, which was publicly readable or the
+   * fetch would not have produced text. The EVP-R-1 file-storage refusal applies only to the
+   * bilateral payload DTO, not to this server-side path.
+   */
+  private async transferLink(
+    row: DraftEvidence,
+    resultId: number,
+    userId: number,
+  ): Promise<void> {
+    const evidence = new Evidence();
+    evidence.result_id = resultId;
+    evidence.link = row.source_url as string;
+    evidence.is_sharepoint = 0;
+    evidence.evidence_type_id = 1;
+    evidence.is_active = 1;
+    evidence.is_supplementary = false;
+    evidence.is_public = true;
+    evidence.created_by = userId;
+    evidence.last_updated_by = userId;
+
+    const saved = await this.evidencesRepository.save(evidence);
+
+    await this.draftEvidenceRepository.update(row.id, {
+      file_management_reference: `evidence:${saved.id}`,
+    });
+  }
+
+  /** Hostname only, for logs (AWL-R-12). Never throws. */
+  private hostOf(url: string | null): string {
+    try {
+      return new URL(url as string).hostname;
+    } catch {
+      return 'invalid';
+    }
   }
 
   /**

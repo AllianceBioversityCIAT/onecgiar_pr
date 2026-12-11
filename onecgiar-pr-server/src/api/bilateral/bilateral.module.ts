@@ -81,6 +81,7 @@ import { BilateralAiFileStorageService } from '../bilateral-ai/services/bilatera
 import { BilateralAiTextMiningService } from '../bilateral-ai/services/bilateral-ai-text-mining.service';
 import { BilateralAiNotificationsService } from '../bilateral-ai/services/bilateral-ai-notifications.service';
 import { BilateralAiEvidenceTransferService } from '../bilateral-ai/services/bilateral-ai-evidence-transfer.service';
+import { BilateralAiWebLinkService } from '../bilateral-ai/services/bilateral-ai-web-link.service';
 import { SharePointModule } from '../../shared/services/share-point/share-point.module';
 import { BilateralAiSweeperCron } from '../bilateral-ai/bilateral-ai-sweeper.cron';
 import { BilateralAiProcessingQueueModule } from '../../shared/microservices/bilateral-ai-processing-queue/bilateral-ai-processing-queue.module';
@@ -230,6 +231,7 @@ import { ResultFieldRevision } from '../ai/entities/result-field-revision.entity
     // exists (see the note on `BilateralAiNotificationsService` above) — registered here with
     // every other `bilateral-ai/*` provider.
     BilateralAiEvidenceTransferService,
+    BilateralAiWebLinkService,
     BilateralAiSweeperCron,
     BilateralWebhookService,
     // @akili-spec bilateral/bulk-uploader-handoff (BIL-HO-T-4) — RoleByUserRepository,

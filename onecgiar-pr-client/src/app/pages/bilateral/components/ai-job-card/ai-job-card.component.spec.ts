@@ -42,6 +42,21 @@ describe('AiJobCardComponent', () => {
     expect(text()).not.toContain('SP01 -');
   });
 
+  it('AWL-R-14: a links-only running job shows the documents label and counts links as documents', () => {
+    mount({ status: 'PROCESSING', stage: 'reading', document_count: '0', audio_count: '0', web_link_count: '2', retrying: 0 });
+
+    expect(text()).toContain('Reading your documents');
+    expect(text()).toContain('2 documents');
+  });
+
+  it('AWL-AC-9: a job without web_link_count renders the same counts as before', () => {
+    mount({ status: 'PROCESSING', stage: 'reading', document_count: '1', audio_count: '0', retrying: 0 });
+
+    expect(text()).toContain('Reading your documents');
+    expect(text()).toContain('1 document');
+    expect(text()).not.toContain('1 documents');
+  });
+
   it('running: shows the card, no percentage, no ETA regex', () => {
     mount({ status: 'PROCESSING', stage: 'extracting', document_count: '1', audio_count: '0' });
 
