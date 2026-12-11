@@ -133,8 +133,11 @@ CREATE TEMPORARY TABLE tmp_iu26_cand (
   source    VARCHAR(20) NULL,
   status_id INT NULL
 );
+-- 2026-12-04 (PRTest dry run): result 11689 matched TWO active 2025 results (9340, 9341: same result_code 7052,
+-- different titles, ingested by the API in the same instant) and the PK aborted the INSERT. A result with more than
+-- one previous match is ambiguous, so it is EXCLUDED (left untouched) instead of guessed; 1-A2 lists them.
 INSERT INTO tmp_iu26_cand (result_id, prev_id, source, status_id)
-SELECT r.id, pr.id, r.source, r.status_id
+SELECT r.id, MIN(pr.id), r.source, r.status_id
 FROM result r
 JOIN version v  ON v.id = r.version_id AND v.is_active = 1
 JOIN version pv ON pv.id = v.previous_phase AND pv.is_active = 1
@@ -143,7 +146,24 @@ WHERE r.result_type_id = 2
   AND r.is_active = 1
   AND r.status_id = 1
   AND v.phase_year = @phase_year
-  AND r.created_date <= @deploy_cutoff;
+  AND r.created_date <= @deploy_cutoff
+GROUP BY r.id, r.source, r.status_id
+HAVING COUNT(*) = 1;
+
+-- 1-A2. Excluded as ambiguous (more than one active previous result). Info: these are never touched.
+SELECT r.id AS excluded_result_id, r.result_code, COUNT(*) AS previous_matches,
+       GROUP_CONCAT(pr.id ORDER BY pr.id) AS previous_ids
+FROM result r
+JOIN version v  ON v.id = r.version_id AND v.is_active = 1
+JOIN version pv ON pv.id = v.previous_phase AND pv.is_active = 1
+JOIN result pr  ON pr.result_code = r.result_code AND pr.version_id = pv.id AND pr.is_active = 1
+WHERE r.result_type_id = 2
+  AND r.is_active = 1
+  AND r.status_id = 1
+  AND v.phase_year = @phase_year
+  AND r.created_date <= @deploy_cutoff
+GROUP BY r.id, r.result_code
+HAVING COUNT(*) > 1;
 
 -- 1-B. Per-result signatures of the CONSIDERED rows, target side (sig_t) and previous side (sig_p).
 --      Two separate temp tables because MySQL cannot reopen one TEMPORARY table twice in a query.
