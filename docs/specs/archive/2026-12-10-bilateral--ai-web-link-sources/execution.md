@@ -243,3 +243,120 @@ Recorded 2026-12-10 (validation remediation #4). Nothing here edits a shared fil
 - [ ] **TRD sync (`/akili-archive`):** W8 "AI screening may fetch user-supplied public URLs behind the SSRF guard", and the two dependencies in §7/§8.
 - [ ] **Persona drift:** `.agents/leader.md` and `.agents/tester.md`, pending on `staging`.
 - [ ] **CodeGraph:** re-index pending (`codegraph sync`).
+
+### `AWL-T-9` — HITL on dev/test — **`[~]` stopped on its disqualifier** (2026-12-10)
+
+| Field | Value |
+|---|---|
+| Deploy | User-authorized push of the 15 spec commits (cherry-picked, fast-forward) to `performance-refactor` (`3b493b85a..ca248e784`). GitHub run `48533699226` `reporting-tool-dev-cicd`: CI script checks ✅ · backend lint + tests ✅ · frontend lint + typecheck + tests ✅ · publish images ✅ · Jenkins `prms-reporting-tool-dev-cd` ✅. **First full CI on this code: green.** The migration was applied by the deploy |
+| Environment | `https://prtest.ciat.cgiar.org` (TEST banner). Browser run by the Leader through Claude in Chrome on the user's session. The deployed `main.js` carries the new block (`aiu-web-link-input`, `addWebLink`, …) |
+| Setup note | AI-Assisted is gated by center membership (`canUseAi`, `bilateral-manual-create-flow.service.ts:91`). The user was only in CIP, which has no projects on TEST, so they granted themselves IFPRI (2026-12-10). Project used: IFPRI `N-300053 SUS ANML & AQ FS SP_AOW03` |
+| Evidence source | Session transcript 2026-12-10 (browser tool results + local `curl`/`nslookup`). GIF `awl-t9-web-links-prtest-2026-12-10.gif` downloaded to the user's browser |
+
+**Observations (each is a POST `center/ai/jobs` from the deployed UI; times are browser resource timings):**
+
+| # | Links submitted | HTTP | Time | Per-link result |
+|---|---|---|---|---|
+| 1 | `ftp://example.org/file` (client only) | — | — | Inline client error "Enter a valid address that starts with http:// or https://."; nothing sent (R-15) ✅ |
+| 2 | IFPRI RIAPA.ai blog + `http://169.254.169.254/latest/meta-data/` | 400 | — | `blocked_address` on the metadata IP, message "This address points to a private or restricted network…". Validation short-circuit: IFPRI not fetched (AC-3/AC-4) ✅ |
+| 3 | IFPRI RIAPA.ai blog only | 400 | 10,217 ms | `unreachable`: the 10 s per-link clock fired (R-4 ✅). Summary box shows the save-as-PDF guidance (R-6) ✅ |
+| 4 | `https://example.com/` + `https://en.wikipedia.org/wiki/Food_security` | 400 | 494 ms | example.com → `not_enough_text` (**egress works**); Wikipedia → `unreachable` (fast) |
+| 5 | `https://www.fao.org/newsroom/en/` + `https://www.cgiar.org/news-events/news/` | 400 | 10,222 ms | FAO fetched OK; cgiar.org (301 → `/news`) → `unreachable` (timeout) |
+| 6 | `https://www.cgiar.org/news` (no redirect) + example.com | 400 | 10,128 ms | cgiar.org → `unreachable` (timeout), so not a redirect issue; example.com → `not_enough_text` |
+| 7 | `https://www.fao.org/newsroom/en/` | **202** | **1,081 ms** | Job `a3a0ff8b-4f1a-43a9-915b-77863c313470` created → COMPLETED in ~16 s, `result_count 0` (`json_content {"results":[]}`; a headline listing page) |
+| 8 | ReliefWeb "Global Report on Food Crises 2024" | 400 | 936 ms | `unreachable` (fast) |
+
+**Read-back of job 7 (`GET center/ai/jobs[/:id]`):** list item `web_link_count: 1`, `document_count: 0`; detail `web_links: [{kind:'text', url:'https://www.fao.org/newsroom/en/'}]`; no `weblink-` or `bilateral-ai/<uuid>/` key anywhere in the response, including `response_snapshot` (keys `json_content`, `interaction_id`). DD-7 and **G-5 settled: no leak.**
+
+**Local comparison (same UA `PRMS-AI-Screening/1.0`, from the user's machine):** Wikipedia 200 (1.3 MB) · ReliefWeb 200 (131 KB) · cgiar.org 301 → `/news` 200 (182 KB, 0.64 s) · IFPRI 200 but **212-byte Incapsula JS challenge** (`/_Incapsula_Resource`), with the same response for a browser UA. Hosting: example.com and fao.org are Cloudflare (work from the Lambda); cgiar.org 72.11.158.112 and ifpri.org 45.60.11.166 (Imperva) time out; Wikipedia and ReliefWeb (AWS, AAAA) fail fast.
+
+| Premise / check | Result |
+|---|---|
+| P-11 egress | **Partially refuted.** The runtime reaches some public hosts (Cloudflare-fronted) but **4 of 6 real public pages fail from the Lambda** while they serve 200 locally. Cause not proven: the per-link CloudWatch line (`web link n/N host=… outcome=… status=… bytes=…`, AWL-R-12) would tell a timeout (`status=-`) from a WAF refusal (`status=403`) |
+| P-4 extraction quality | **Not settled.** The ITSM-1831 example (IFPRI blog) is behind an Imperva JS challenge, so this feature cannot read it from anywhere (spec out-of-scope: pages needing JavaScript). No reachable article produced drafts, so AI reading quality was not observed |
+| I-3 latency | Success path 1.08 s (1 run). Refusal paths 0.5–10.2 s, bounded by the 10 s clock. 3 successful runs not obtained |
+| P-12 runtime | Not observable from the browser (owner: Cristian) |
+| Migration revert + re-apply | Not run (owner: Cristian, TEST DB) |
+| Upload layout | Long IFPRI URL wraps on two lines inside the item at the drawer width, no overflow; per-link errors under each link; summary box with guidance. `md`-only resize not done |
+| Promotion → link evidence | **Blocked**: no drafts were produced (job 7 returned 0 results) |
+
+**Disqualifier fired** (tasks.md AWL-T-9): "the fetch from the deployed runtime fails with `unreachable` on a reachable public page → P-11 refuted. That goes to the Pivot Protocol: the feature is blocked on infra and is not shipped behind a workaround." → Pivot Record below. Task left `[~]`.
+
+## Pivot Record: AWL-T-9
+
+| Field | Value |
+|---|---|
+| Blocker | From the TEST Lambda, many reachable public pages return `unreachable` (timeouts on cgiar.org and ifpri.org; fast failures on Wikipedia and ReliefWeb), while they answer 200 locally with the same user agent. The ITSM-1831 example page is additionally JS-challenge protected (Imperva) and unreadable by design |
+| Evidence needed to decide | CloudWatch log lines for these fetches (2026-12-10 ~12:20–12:35 UTC, TEST API Lambda), filtered on `web link`: `status=403` means a site WAF refusing AWS/bot traffic; `status=-` with timeouts means network/egress (VPC NAT, SG, or WAF tarpit). Owner: Santiago + Cristian Gamboa |
+| Alternatives (for the user) | (A) Accept: ship as designed. The "save as PDF" guidance covers refused pages, and value is limited to sites reachable from AWS. Document it in the ticket reply/PR. (B) Infra: route the fetch through an egress path the WAFs trust (e.g. a NAT with a stable IP) — infra work, out of this spec. (C) Design change: a browser-like User-Agent or extra headers to pass bot filters — changes DD-design §5 Fetch; does not help Imperva JS challenges. (D) Defer the feature (keep the code dark behind no UI) until (B) |
+| ADR impact | None (no TRD ADR overturned) |
+| Spec documents | Not amended yet; the amendment depends on the chosen alternative |
+| Status (2026-12-10) | User: Cristian Gamboa is reviewing (CloudWatch `web link` lines, egress path). AWL-T-9 paused at `[~]`; no alternative chosen yet. Resume with `/akili-resume bilateral/ai-web-link-sources` once the cause is known |
+
+## Release note: merged to `staging` with AWL-T-9 open (2026-12-10)
+
+| Field | Value |
+|---|---|
+| Decision | User, 2026-12-10: "Sí, subir a staging", with infra review still pending. The 15 spec commits (the only patches in `performance-refactor` missing from `staging`, per `git cherry`) plus the T-9 doc commits are cherry-picked onto `origin/staging` |
+| Consequence | The feature rides the next `staging → master` release PR while the AWL-T-9 Pivot is undecided. Safe by construction: unreadable pages are refused with the save-as-PDF guidance, nothing partial is stored. Limitation: many public sites are unreadable from AWS, including the ITSM-1831 example (Imperva) |
+| Migration | `1794100000000-AWL-BilateralAiWebLinks` (additive, reversible) runs on the staging DB at deploy |
+
+### AWL-T-9 — infra evidence (2026-12-10, relayed by the user from Cristian Gamboa)
+
+| Field | Value |
+|---|---|
+| Source | CloudWatch, `prms-reportingtool-server-dev` (PRtest), 12:20–12:35 UTC, `web link` lines |
+| Result | **No host returned 403.** fao.org `ok` · example.com 200 → `not_enough_text` · `169.254.169.254` → `blocked_address` (SSRF guard) · ifpri.org, cgiar.org, wikipedia, reliefweb → `unreachable` **`status=-`** (no HTTP response at all) |
+| Reading | The WAF hypothesis (403 to AWS) is **refuted**. The failures are below HTTP: connection or network. Two shapes: fast (Wikipedia 0.5 s, ReliefWeb 0.9 s, both with AAAA records) and 10 s timeouts (cgiar.org, ifpri.org, no AAAA). The Imperva challenge on ifpri.org is still true locally, but this run never reached it |
+| P-12 update | PRtest runs the **container** image `node:20.13.1-alpine`, `CMD node dist/main.js` (`onecgiar-pr-server/Dockerfile:2,43,54`), not the `nodejs14.x` Lambda of `serverless.yaml` |
+| Open question | Infra egress (IPv6/NAT/security group) vs the guarded agent itself (custom `lookup` + Node 20 `autoSelectFamily`). Discriminator: the same URL from inside the container with a plain `https.get`, then with `buildGuardedAgents()` (owner: Cristian) |
+
+### AWL-T-9 — in-container check (2026-12-10 11:34, Cristian Gamboa, PRtest container `/app`)
+
+| Field | Value |
+|---|---|
+| `node -v` | **v22.23.4**. This corrects the P-12 row above: the running image is Node 22, not the `node:20.13.1-alpine` the Dockerfile pins (the deployed image is built from another base) |
+| DNS | `en.wikipedia.org` resolves via 192.168.20.45 (VPC resolver): A `208.80.154.224`, AAAA `2620:0:861:ed1a::1`. DNS is fine |
+| `wget -T 12 https://en.wikipedia.org/wiki/Food_security` | `download timed out` → **FAIL**. BusyBox wget, no PRMS code involved |
+| Reading | Plain egress from the container fails. **The cause is infra egress (NAT, security group, firewall or routing), not the guarded agent.** The open question above is answered; AWL-T-2/T-3 need no rework. fao.org succeeding while wikipedia fails points to a destination-level rule (allow-list or proxy) rather than no internet at all |
+| Next (infra, Cristian) | Same `wget` against `https://www.fao.org` (expected OK) to confirm the contrast, then review the outbound rules of the PRtest subnet/NAT. The Pivot stays on alternative A (infra opens general HTTPS egress) vs C (accept the limitation) |
+
+### AWL-T-9 — PROD check (2026-12-10, reporting.cgiar.org, Claude in Chrome on the user's session)
+
+| Field | Value |
+|---|---|
+| Where | PROD, IFPRI, project N-300053, AI-Assisted, links only (no files, no context) |
+| Batch | example.com · en.wikipedia.org/wiki/Food_security · www.cgiar.org/news · reliefweb.int · www.fao.org · the ITSM-1831 ifpri.org blog URL |
+| Response | `400 WEB_LINKS_REFUSED`, *"Some links could not be used, so nothing was sent"* → **no job, no draft, no S3 upload, no rate-limit count** |
+| Per link | example.com → `not_enough_text` (expected) · **wikipedia, cgiar.org, reliefweb, fao.org → no refusal (fetched and readable)** · ifpri.org blog → `not_enough_text` (the server reached it; Imperva serves its JS challenge page) |
+| Reading | **PROD egress works.** The TEST failures are specific to the PRtest container network. The feature works in PROD for ordinary public pages. ifpri.org is the known Imperva case (P-11): the user saves it as PDF and uploads it |
+| Pivot outcome | Alternative A is satisfied in PROD with no infra change. TEST egress is an infra follow-up for Cristian, not a release blocker. AWL-T-9 can close |
+
+### AWL-T-9 — closing run on prtest (2026-12-10, Claude in Chrome on the user's TEST session)
+
+Project IFPRI N-300053, AI-Assisted, link-only jobs (no files), fao.org pages (reachable from PRtest).
+
+**(d) Create-request timing (I-3), measured on the `POST /api/bilateral/center/ai/jobs` XHR:**
+
+| Run | Source | Status | Time |
+|---|---|---|---|
+| 1 | `fao.org/gender/en/` | 202 | 2.2 s (resource timing) |
+| 2 | `fao.org/climate-change/en/` | 202 | 1.4 s |
+| 3 | FAO newsroom, food-safety foresight report | 202 | 3.5 s |
+| Spread | | | **2.1 s** (< 5 s disqualifier) · max 3.5 s ≪ 25 s budget |
+
+**(c) Extraction quality (P-4):**
+
+| Job | Source | Outcome |
+|---|---|---|
+| Runs 1–3 | the three links above | "No results were found in this evidence" |
+| Control | the food-safety article body pasted as Additional Context (no link) | Same "no results". So the link path behaves like the text path; the AI judged that content not to be a result of this project |
+| Positive | FAO newsroom AQUAMAPS article (`…fao-puts-60-years-of-water-data-and-live-satellite-monitoring…`) | **1 draft:** "FAO unveils enhanced AQUAMAPS portal integrating 60 years of water and agriculture data with near-real-time satellite monitoring for global water management", Innovation development, partner FAO, description restates the article (UN Water Conference). **P-4 holds** |
+
+**(f) Promotion:** Draft Preview → Source materials lists "Web links (1)" with the URL (AWL-T-8). Create Result → **result 10213** (TEST, Editing). Evidence section: one **Link Evidence** whose anchor is the original URL, `target=_blank`, section complete. **AWL-AC-6 holds end to end.**
+
+**(a)** The ITSM-1831 example (ifpri.org blog) is refused with `not_enough_text` in PROD: Imperva serves its JS challenge. The answer for that site is "save as PDF and upload" (AWL-R-6 guidance shown). **(b)** P-11: PROD verified (see PROD check above); TEST egress is an infra follow-up. **(e)** P-12: TEST Node v22.23.4; PROD unconfirmed, not blocking.
+
+**TEST data left behind (for the user to review/delete):** 5 AI jobs on N-300053 (4 with no results, 1 with the AQUAMAPS draft) and **result 10213** (Editing, IFPRI, N-300053). Nothing was created in PROD.
+
+**Verdict:** AWL-T-9 `[x]`. The Pivot opened on 2026-12-10 is closed: alternative A holds in PROD without an infra change.

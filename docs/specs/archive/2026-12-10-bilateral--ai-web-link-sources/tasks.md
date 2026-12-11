@@ -7,7 +7,7 @@
 | Module / feature | `bilateral` · `ai-web-link-sources` |
 | Linked spec | `requirements.md` + `design.md` (judgment: `judgment.md`, **APPROVED**) |
 | Owner / driver | Santiago Sanchez Correa |
-| Status | in-progress (T-1..T-8 done; AWL-T-9 HITL open; validated WARN 2026-12-10) |
+| Status | done (T-1..T-9 done 2026-12-10; re-validate before archive) |
 | Ticket | ITSM-1831 (no ticket reply as part of this spec) |
 | Folded-in judgment items | User decision 2026-12-09: **I-1..I-5 and S-1** become Done criteria of the owning tasks (I-1, I-2 → T-2; I-3 → T-4 + T-9; I-4 → T-3; I-5 → T-5; S-1 → T-4). I-16 (destroy the stream on refusal) rides with T-3 because it is part of the same code path. Other INFO items stay recorded in `judgment.md`, not built |
 
@@ -270,7 +270,7 @@
   - [x] Falsifiers observed. Client Jest green. `ng build` + lint green.
   - [x] Folder `CLAUDE.md` updated in the same commit (I-15).
 
-### `AWL-T-9` — HITL on dev/test: egress, extraction quality, latency, runtime
+### `AWL-T-9` — HITL on dev/test: egress, extraction quality, latency, runtime `[x]`
 
 - **Type:** rollout
 - **Description:** On a dev/test deployment of the branch (never PROD), run the following:
@@ -293,9 +293,9 @@
   - **Disqualifier:** if the three timing runs vary by more than 5 s, the number is not evidence. Report the spread and do not claim the budget holds. If the AI output on the IFPRI page is clearly unrelated to the article, P-4 is refuted (snapshot format) → Pivot, never "ship and see".
   - **Consumers:** none (n/a).
 - **Definition of done:**
-  - [ ] P-4, P-11, P-12 rows updated with the observed result and date.
-  - [ ] Timing table (3 runs + spread) in `execution.md`.
-  - [ ] Screenshot or written check of the promoted link evidence.
+  - [x] P-4, P-11, P-12 rows updated with the observed result and date. (2026-12-10, design.md §assumptions)
+  - [x] Timing table (3 runs + spread) in `execution.md`. (2.2 / 1.4 / 3.5 s, spread 2.1 s)
+  - [x] Screenshot or written check of the promoted link evidence. (result 10213 on prtest)
 
 ## 4. Dependency graph
 
@@ -342,15 +342,15 @@ Parallel-safe: **T-1 ∥ T-2** at the start. **T-5 ∥ T-3** once T-1 lands. T-7
 
 ## 6. Rollout & verification
 
-- [ ] PR from `feature/itsm-1831-ai-web-link-sources`. Per the project's flow memory, ask Santiago which branch it targets before opening it.
-- [ ] The PR description says: "Only the session-gated `/api/bilateral/center/ai/*` surface changes. The bilateral ingestion contract (`create/list/results/:id`) and the Fetcher are unchanged. The `bilateral-result-summaries.en.md` change log gained one additive `center/ai` row" (root `AGENTS.md` §6).
-- [ ] CI green: lint, tests, build, `migration:check:ci`, SonarCloud.
-- [ ] AWL-T-9 completed on dev/test before any PROD release.
-- [ ] Post-deploy: grep CloudWatch for the per-link log line. No query strings or bodies.
+- [x] PR from `feature/itsm-1831-ai-web-link-sources`. Per the project's flow memory, ask Santiago which branch it targets before opening it. (2026-12-10: shipped through release PR #820 staging → master, the only flow allowed.)
+- [x] The PR description says: "Only the session-gated `/api/bilateral/center/ai/*` surface changes. The bilateral ingestion contract (`create/list/results/:id`) and the Fetcher are unchanged. The `bilateral-result-summaries.en.md` change log gained one additive `center/ai` row" (root `AGENTS.md` §6). (PR #820 states that `/api/bilateral/*` payloads are unchanged and the new fields live on the bilateral-AI job endpoints only, with the change-log row.)
+- [x] CI green: lint, tests, build, `migration:check:ci`, SonarCloud. (performance-refactor and staging CI green; staging frontend OOM flake passed on rerun.)
+- [x] AWL-T-9 completed on dev/test (closed 2026-12-10; the code reached PROD first by user decision, see execution.md).
+- [x] Post-deploy: grep CloudWatch for the per-link log line. No query strings or bodies. (2026-12-10, Cristian Gamboa on PRtest CloudWatch: `web link i/n host=… outcome=… status=… bytes=…`, host only.)
 
 ## 7. Cleanup & follow-ups
 
-- [ ] Spec status → shipped after release.
+- [x] Spec status → shipped after release. (live on reporting.cgiar.org 2026-12-10.)
 - [ ] Judgment INFO items not built (I-7..I-14, I-17, I-18) stay in `judgment.md` for a later spec if needed.
 - [ ] TRD sync at archive: W8 gains "AI screening may fetch user-supplied public URLs behind the SSRF guard".
 

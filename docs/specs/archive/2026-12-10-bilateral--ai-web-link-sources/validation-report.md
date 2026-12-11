@@ -8,7 +8,7 @@
 | Branch / commit | `feature/itsm-1831-ai-web-link-sources` @ `866eb0c14` (pushed) |
 | Date | 2026-12-10 |
 | Auditor | Leader `opus` (T3) plus an independent read-only auditor (`akili-reviewer`, `opus`). Every Implementer was `sonnet` (author ≠ auditor) |
-| **Verdict** | **WARN — not archive-ready.** The code conforms at clause level with mutation-backed tests. There is **1 FAIL (doc only)**: the bilateral change log is missing a row. **AWL-T-9 HITL is open**, so 6 environment checks are BLOCKED |
+| **Verdict** | **WARN — archive-ready (re-validated 2026-12-10 after AWL-T-9).** All 9 tasks `[x]`, no FAIL left, every BLOCKED HITL check now has evidence. The remaining WARNs are accepted or are follow-ups outside this spec (see §Re-validation). The first pass (WARN, not archive-ready) is kept below for the audit trail |
 
 ## Summary
 
@@ -88,7 +88,7 @@ The primary evidence is `test-report.md`. Every clause is cited verbatim from `r
 | R-20 PDF behind a link | T-3 | `isPdf` branch | TR | PASS |
 | AC-9 old jobs unchanged | T-4/T-6/T-8 | `?? []` defaults | TR (server + client) | PASS |
 | NFR a11y / i18n | T-7 | copy `webLinks`, ARIA | client a11y ×4 | PASS (one pre-existing English string was edited) |
-| P-4 extraction, P-11 egress, P-12 Node runtime, latency < 25 s, `md` layout, `response_snapshot` | T-9 | — | — | **BLOCKED** (HITL) |
+| P-4 extraction, P-11 egress, P-12 Node runtime, latency < 25 s, `md` layout, `response_snapshot` | T-9 | — | prtest + PROD HITL | **Re-validated 2026-12-10:** P-4 PASS, P-11 PASS (PROD) / WARN (TEST egress), P-12 WARN (TEST Node 22, PROD unconfirmed), latency PASS, `response_snapshot` PASS, `md` layout WARN (not checked). See §Re-validation |
 
 No `AI Agent: yes` row, so no eval gate applies.
 
@@ -175,3 +175,46 @@ Once the doc remediation (#1, #3, #4) and T-9 are done, re-run `/akili-validate 
 | 5 advisories | Open | Unchanged. New readability advisories from the doc review: the change-log row could say "`object_key` is `null` in responses", "`is_public` true", "(same wrapping)" for the 429, and "name and type" instead of "name, type and position"; `web-link-guard.ts` is a plain module, not a registered provider |
 
 **Updated verdict:** WARN. The only blocker to archive is AWL-T-9; after it, re-run `/akili-validate`.
+
+## Re-validation after AWL-T-9 (2026-12-10)
+
+**Verdict: WARN — archive-ready.** No code changed since the first pass: `git diff 53a72a23f..HEAD -- onecgiar-pr-server/src onecgiar-pr-client/src` is empty. Build and unit evidence carry over unchanged. Only the items that were BLOCKED or WARN pending T-9 are re-judged here.
+
+### Build integrity (update)
+
+| Check | Result | Evidence |
+|---|---|---|
+| GitHub CI | **PASS** | `performance-refactor` and `staging` runs green (backend lint+tests, frontend lint+tests, script checks). The staging frontend job hit the known heap OOM flake once (15,803/15,803 tests passed, 1 suite OOM) and passed on rerun. Release PR #820 checks green, incl. SonarCloud, CodeQL, Snyk |
+| `migration:check` | **PASS (forward)** · WARN (revert) | `1794100000000-AWL-BilateralAiWebLinks` ran on the TEST, staging and PROD deploys: link jobs persist `web_links` in TEST and PROD. The revert → re-apply run on a real DB was never executed. It is accepted: the migration is additive, both columns nullable, and `down` was reviewed by reading (T-1) |
+
+### Requirement coverage (previously BLOCKED or WARN)
+
+| Item | Result | Evidence (`execution.md`, AWL-T-9 blocks) |
+|---|---|---|
+| P-4 extraction quality | **PASS** | The FAO AQUAMAPS link job produced 1 draft whose title and description restate the article. A pasted-text control on another article gave the same "no results" as its link, so the link path is equivalent to the text path |
+| P-11 egress | **PASS (PROD)** · WARN (TEST) | PROD: wikipedia, cgiar.org, reliefweb and fao.org are readable from reporting.cgiar.org; the batch was refused by design (example.com), so nothing was stored. TEST: the PRtest container cannot reach most hosts (a plain `wget` times out). This is infra, not code, and a follow-up for Cristian Gamboa |
+| AC-1 / AC-6 end to end | **PASS** | Draft Preview lists "Web links (1)"; promotion created TEST result 10213 with a Link Evidence that opens the original URL in a new tab |
+| R-4 latency (WARN in the first pass) | **PASS** | Create request 2.2 / 1.4 / 3.5 s, spread 2.1 s (< 5 s disqualifier), far under the 25 s budget |
+| R-6 refusal UX | **PASS** | PROD: per-link reasons plus the save-as-PDF guidance; no job created |
+| `response_snapshot` (ADVISORY forward pointer) | **PASS** | TEST job 7 read-back: no `weblink-` or storage key anywhere in the response |
+| R-14 long-URL wrap | **PASS** | The 130-character ifpri.org URL wraps to two lines in the upload list (PROD) and in Source materials (prtest) |
+| P-12 runtime | WARN | TEST runs Node v22.23.4 (not the Dockerfile's 20.13.1). PROD is unconfirmed. Not blocking: the guarded agent works in PROD, and both `lookup` callback forms are unit-tested |
+| `md` breakpoint layout | WARN | Not checked at the `md` width. Only desktop was observed. Low risk: a single-column list inside an existing drawer |
+| AC-3 https redirect hop | WARN (unchanged, accepted) | Still proven by source citation only (G-3) |
+| ITSM-1831 example (ifpri.org) | Known limitation | Refused as `not_enough_text`: Imperva serves a JS challenge page. The ticket's answer is "save as PDF and upload" |
+
+### Process note
+
+`tasks.md` asked for "AWL-T-9 completed on dev/test before any PROD release". The release went first by an explicit user decision (2026-12-10, recorded in `execution.md`). The refusal path made that safe: an unreadable page leaves nothing behind. T-9 was then closed against PROD and TEST evidence. This is a WARN on process, not on the product.
+
+### Remaining items (none blocks archive)
+
+| # | Item | Owner |
+|---|---|---|
+| A | Open the PRtest container's outbound HTTPS, so TEST matches PROD | Cristian Gamboa (infra) |
+| B | Confirm the PROD Node runtime (P-12) | Cristian Gamboa |
+| C | Delete the TEST data from T-9: result 10213 and the 5 AI jobs on IFPRI N-300053 | Santiago |
+| D | Archive sync items already listed in `tasks.md` §6: judgment INFO items, the TRD W8 line, persona drift | `/akili-archive` (on `staging`) |
+| E | S-1a (the rate limit counts created jobs only) | Accepted earlier; a follow-up spec if abuse appears |
+
+**Recommendation:** archive.
