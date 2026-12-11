@@ -15,7 +15,7 @@
 | # | Spec Path | Depends on | Parallel-safe | Status |
 |---|---|---|---|---|
 | 1 | `changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export` | none | yes | done 2026-12-11 (archived `archive/2026-12-11-changes--itsm-2153-portfolio-overview-adjustments--contribution-requests-export`) |
-| 2 | `changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail` | none | yes | executed 2026-12-11, HITL passed on prtest |
+| 2 | `changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail` | none | yes | done 2026-12-11 (archived `archive/2026-12-11-changes--itsm-2153-portfolio-overview-adjustments--w1w2-contributing-projects-detail`) |
 | 3 | `changes/itsm-2153-portfolio-overview-adjustments/replicated-innovations-progress` | none | yes | **deferred to backlog** 2026-12-11 (see §4; no folder created) |
 | 4 | `changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center` | none | yes | executed 2026-12-11, HITL passed on prtest |
 
