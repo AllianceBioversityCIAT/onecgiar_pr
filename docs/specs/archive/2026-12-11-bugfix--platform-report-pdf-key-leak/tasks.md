@@ -112,7 +112,7 @@
   - [x] No secret in logs (`.cursorrules`): proven by L4, L4b, P1 and P3.
   - [x] Bilateral change log: n/a. `/api/bilateral/*` is untouched, and the platform-report response shape is unchanged (NFR-2, NFR-3).
 
-### PLAT-T-3 — Manual check on TEST (HITL)
+### [x] PLAT-T-3 — Manual check on TEST (HITL)
 
 - **Type:** rollout
 - **Description:** After deploy to TEST:
@@ -134,9 +134,9 @@
   - **Disqualifier:** if TEST does not run the same generator image as PROD, P-3 for PROD stays UNVERIFIED and must be settled by Cristian before the release PR.
   - **Consumers:** none (no shared symbol changed).
 - **Definition of done:**
-  - [ ] Both PDFs render on TEST; URLs and duration quoted (no secrets).
-  - [ ] Log grep result quoted.
-  - [ ] P-5 and P-12 asked to Cristian; answers recorded or left open with an owner.
+  - [ ] Both PDFs render on TEST; URLs and duration quoted (no secrets). — Partial, run on PROD: results render; IPSR blocked by the missing PROD function `reportIPSRPathwaysByCode` (separate bug). Deferred by user decision 2026-12-11.
+  - [ ] Log grep result quoted. — Deferred (owner Santiago/Cristian).
+  - [x] P-5 and P-12 asked to Cristian; answers recorded or left open with an owner. — Left open, owner Cristian.
 
 ## 4. Dependency graph
 
