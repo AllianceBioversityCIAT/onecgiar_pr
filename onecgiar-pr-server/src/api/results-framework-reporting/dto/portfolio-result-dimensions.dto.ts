@@ -12,6 +12,14 @@ export class PortfolioResultDimensionsProjectDto {
 
   @ApiProperty({ description: 'Full name of the project.' })
   fullName: string;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'CLARISA code of the project owner Center (organization code, else the W3 acronym alias); null when it cannot be resolved.',
+  })
+  ownerCenterCode: string | null;
 }
 
 /** One Center of the dimensions map (code and labels only). */
@@ -105,7 +113,8 @@ export class PortfolioResultDimensionsResponseDto {
   projects: PortfolioResultDimensionsProjectDto[];
 
   @ApiProperty({
-    description: 'Labels of every Center in centerLinks.',
+    description:
+      'Labels of every Center in centerLinks, plus every project owner Center.',
     type: [PortfolioResultDimensionsCenterDto],
   })
   centers: PortfolioResultDimensionsCenterDto[];
