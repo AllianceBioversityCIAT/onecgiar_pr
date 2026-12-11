@@ -5,6 +5,7 @@ import { ClarisaProject } from './entity/clarisa-projects.entity';
 import { APPROVED_MAPPING_STATUSES } from '../../api/bilateral/constants/approved-mapping-statuses.constants';
 import { SourceEnum } from '../../api/results/entities/result.entity';
 import { ResultStatusData } from '../../shared/constants/result-status.enum';
+import { buildOwnerCenterAliasJoin } from '../../api/bilateral/utils/project-owner-center-sql.util';
 
 export interface PortfolioProjectFactsRow {
   id: number;
@@ -55,6 +56,7 @@ export class ClarisaProjectsRepository extends Repository<ClarisaProject> {
     programCode: string,
     phaseYear: number,
   ): Promise<any[]> {
+    const ownerAlias = buildOwnerCenterAliasJoin('cp', 'cc_alias');
     const sql = `
       SELECT DISTINCT
         NULL AS toc_result_id,
@@ -69,7 +71,8 @@ export class ClarisaProjectsRepository extends Repository<ClarisaProject> {
         ci.website_link AS organization_website_link
       FROM clarisa_projects cp
       INNER JOIN clarisa_project_mappings cpm ON cpm.project_id = cp.id
-      LEFT JOIN clarisa_institutions ci ON ci.id = cp.organization_code
+      ${ownerAlias.joinSql}
+      LEFT JOIN clarisa_institutions ci ON ci.id = COALESCE(cp.organization_code, cc_alias.institutionId)
       WHERE UPPER(TRIM(cpm.program_code)) = UPPER(TRIM(?))
         AND cpm.allocation > 0
         AND BINARY TRIM(cpm.status) IN (?)
@@ -79,7 +82,12 @@ export class ClarisaProjectsRepository extends Repository<ClarisaProject> {
     `;
 
     return this.dataSource
-      .query(sql, [programCode, [...APPROVED_MAPPING_STATUSES], phaseYear])
+      .query(sql, [
+        ...ownerAlias.params,
+        programCode,
+        [...APPROVED_MAPPING_STATUSES],
+        phaseYear,
+      ])
       .catch((err) => {
         throw this._handlersError.returnErrorRepository({
           error: err,

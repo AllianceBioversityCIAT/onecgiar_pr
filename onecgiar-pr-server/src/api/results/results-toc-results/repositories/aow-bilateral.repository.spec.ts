@@ -4,6 +4,30 @@ import { AoWBilateralRepository } from './aow-bilateral.repository';
 import { HandlersError } from '../../../../shared/handlers/error.utils';
 import type { ReportingTocContext } from '../../../results-framework-reporting/reporting-toc-context/reporting-toc-context.interface';
 
+// ITSM-1842: flat `[acronym, code, ...]` in W3_CENTER_ACRONYM_TO_CLARISA_CENTER_CODE order.
+const OWNER_ALIAS_PARAMS = [
+  'CIAT',
+  'CENTER-03',
+  'BIOVERSITY',
+  'CENTER-02',
+  'ICARDA',
+  'CENTER-07',
+  'AfricaRice',
+  'CENTER-01',
+  'CIMMYT',
+  'CENTER-05',
+  'CIP',
+  'CENTER-06',
+  'IFPRI',
+  'CENTER-10',
+  'IITA',
+  'CENTER-11',
+  'WorldFish',
+  'CENTER-15',
+  'SO',
+  'CENTER-17',
+];
+
 describe('AoWBilateralRepository', () => {
   let dataSourceQueryMock: jest.Mock;
   let mockDataSource: DataSource;
@@ -370,9 +394,44 @@ describe('AoWBilateralRepository', () => {
 
     expect(dataSourceQueryMock).toHaveBeenCalledWith(
       expect.stringContaining('FROM toc_test.toc_results'),
-      [1, 'PHASE-1'],
+      [...OWNER_ALIAS_PARAMS, 1, 'PHASE-1'],
     );
     expect(result).toEqual(mockProjects);
+  });
+
+  it('ITSM-1842: findBilateralProjectById falls back to the alias Center only when organization_code is NULL', async () => {
+    dataSourceQueryMock.mockResolvedValueOnce([]);
+
+    await repository.findBilateralProjectById(1, 'PHASE-1');
+
+    const [sql, params] = dataSourceQueryMock.mock.calls[0];
+    const squashed = sql.replace(/\s+/g, ' ');
+    expect(squashed).toContain('cp.organization_code IS NULL AND (');
+    expect(squashed).toContain(
+      'ci.id = COALESCE(cp.organization_code, cc_alias.institutionId)',
+    );
+    expect(squashed).toContain('LEFT JOIN clarisa_center cc_alias ON');
+    expect(params).toEqual([...OWNER_ALIAS_PARAMS, 1, 'PHASE-1']);
+  });
+
+  it('ITSM-1842: findBilateralProjectsByProgramOfficialCode falls back to the alias Center, schema-qualified', async () => {
+    dataSourceQueryMock.mockResolvedValueOnce([]);
+
+    await repository.findBilateralProjectsByProgramOfficialCode(
+      'SP01',
+      'PHASE-1',
+    );
+
+    const [sql, params] = dataSourceQueryMock.mock.calls[0];
+    const squashed = sql.replace(/\s+/g, ' ');
+    expect(squashed).toContain('cp.organization_code IS NULL AND (');
+    expect(squashed).toContain(
+      'ci.id = COALESCE(cp.organization_code, cc_alias.institutionId)',
+    );
+    expect(squashed).toContain(
+      'LEFT JOIN main_test.clarisa_center cc_alias ON',
+    );
+    expect(params).toEqual([...OWNER_ALIAS_PARAMS, 'SP01', 'PHASE-1']);
   });
 
   it('should find bilateral projects by science program official code', async () => {
@@ -399,7 +458,7 @@ describe('AoWBilateralRepository', () => {
 
     expect(dataSourceQueryMock).toHaveBeenCalledWith(
       expect.stringContaining('UPPER(TRIM(tr.official_code))'),
-      ['SP01', 'PHASE-1'],
+      [...OWNER_ALIAS_PARAMS, 'SP01', 'PHASE-1'],
     );
     expect(result).toEqual(mockProjects);
   });
