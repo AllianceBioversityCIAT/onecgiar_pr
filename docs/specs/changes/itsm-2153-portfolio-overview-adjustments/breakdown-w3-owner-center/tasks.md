@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Linked spec | `./requirements.md` (BOC-R-1..R-3, NFR-1..5, §9 Supersedes) · `./design.md` (§3, §4, §7 amendments A-1..A-11) · `./judgment.md` (APPROVED) |
-| Status | in-progress |
+| Status | in-progress (T-1 done; T-2 code done, joint HITL pending) |
 | Budget (tripwire) | 2 tasks · ~350 LOC incl. tests · 2 review rounds. Stop and escalate above 3 tasks, ~550 LOC or 4 rounds |
 | Bilateral contract | Unchanged (`/api/bilateral/*` not touched): say so in the PR |
 

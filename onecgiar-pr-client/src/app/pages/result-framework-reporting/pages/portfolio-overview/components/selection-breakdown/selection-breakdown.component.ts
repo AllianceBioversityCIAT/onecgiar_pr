@@ -1,7 +1,9 @@
 // @akili-spec changes/portfolio-selection-breakdown (PSB-T-7, design DD-5, DD-6, DD-7)
+// @akili-spec changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center (BOC-T-2, design §4)
 //
 // Presentational block: all counting is in `selection-breakdown.aggregate.ts`; this only renders and emits.
-// Clickability is decided by the aggregate (resolved code, option present), so the template has no rules.
+// Clickability is decided by the aggregate (project and P/A entries only; owner Center entries are never clickable),
+// so the template has no rules.
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type { PortfolioResultDimensions } from '../../../../../../shared/interfaces/portfolio-result-dimensions.interface';
@@ -34,6 +36,7 @@ export class PortfolioSelectionBreakdownComponent {
   readonly mapStatus = input<PortfolioDimensionsState['status']>('idle');
   readonly selection = input<PortfolioFilterSelection | null>(null);
   readonly projectOptions = input<readonly FilterOption[]>([]);
+  /** Kept so the page wiring is unchanged; owner-Center entries are not clickable, so the aggregate no longer reads it. */
   readonly centerOptions = input<readonly FilterOption[]>([]);
   readonly pending = input(false);
   readonly toggled = output<SelectionBreakdownToggle>();
@@ -47,17 +50,16 @@ export class PortfolioSelectionBreakdownComponent {
       index: this.index(),
       map: this.map(),
       mapStatus: this.mapStatus(),
-      projectOptions: this.projectOptions(),
-      centerOptions: this.centerOptions()
+      projectOptions: this.projectOptions()
     })
   );
 
   readonly lists = computed(() => {
     const v = this.view();
     return [
-      { key: 'centers' as ListKey, heading: this.copy.centersHeading, entries: v.centers },
-      { key: 'projects' as ListKey, heading: this.copy.projectsHeading, entries: v.projects.entries },
-      { key: 'programs' as ListKey, heading: this.copy.programsHeading, entries: v.programs }
+      { key: 'centers' as ListKey, heading: this.copy.centersHeading, entries: v.centers.entries, state: v.centers.state },
+      { key: 'projects' as ListKey, heading: this.copy.projectsHeading, entries: v.projects.entries, state: v.projects.state },
+      { key: 'programs' as ListKey, heading: this.copy.programsHeading, entries: v.programs, state: 'ready' as const }
     ];
   });
 
@@ -78,7 +80,7 @@ export class PortfolioSelectionBreakdownComponent {
   /** Empty-bucket labels come from the copy group, never from the aggregate's English constants. */
   label(key: ListKey, entry: BreakdownEntry): string {
     if (!entry.isEmpty) return entry.label;
-    return key === 'centers' ? this.copy.noLeadCenter : key === 'projects' ? this.copy.noProject : this.copy.noLeadProgram;
+    return key === 'centers' ? this.copy.noOwnerCenter : key === 'projects' ? this.copy.noProject : this.copy.noLeadProgram;
   }
 
   isPressed(key: ListKey, entry: BreakdownEntry): boolean {

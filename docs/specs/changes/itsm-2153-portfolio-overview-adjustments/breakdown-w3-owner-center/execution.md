@@ -25,3 +25,47 @@
 - Evidence re-run (Leader, inline, non-author): **VERIFIED**. `Test Suites: 6 passed, 6 total` / `Tests: 372 passed, 372 total`. No file under `api/bilateral` in the diff.
 - Reviewer (full): **STATUS: PASS**. A-1, A-6, A-7 and A-8 hold. Owner resolution uses the same inputs as `clarisa-projects.repository.ts:192-197` and `:1213`/`:1356`. GROUP BY stays one row per `cp.id`.
 - Advisory: owner-only codes sit at the end of `centers`, and T-2 must sort them itself (A-4). A non-numeric org code becomes NaN and falls back to the alias, consistent with the projects block. There is one extra ~15-row `find` per call, accepted by design.
+
+### BOC-T-2 — Client: aggregate by owner Center, non-clickable entries, copy and docs
+
+**Attempt 1: FAIL**
+- Files (`onecgiar-pr-client/src/app/`): interface (+2) · `selection-breakdown.aggregate.ts`, `.component.ts`, `.component.html` · `portfolio-overview.copy.ts` (+3/−3) · folder `CLAUDE.md` · rewritten specs: aggregate, component, `portfolio-selection-breakdown.integration.spec.ts`. Client diff: +269/−154.
+- Reds (throwaway spec against the old aggregate): F1 `- "AAA",` / `+ "BBB",`; F3 `- "AAA",` / `+ "No lead Center",`.
+- Implementer verification: Jest `28 passed / 814 passed`; `ng lint` "All files pass linting."; `npm run build` OK.
+- Evidence re-run (Leader, non-author): **VERIFIED**. `Test Suites: 28 passed, 28 total` / `Tests: 814 passed, 814 total`.
+- Reviewer (full): **STATUS: FAIL**. Verbatim issue:
+  > 1. `portfolio-overview/CLAUDE.md:73` ("Owner Center rule" bullet) says "Supersedes PSB S-4.2 (clickable Centers) and S-4.3 (lead-vs-filter note)." It omits S-4.1 (Center counts sum to the W3 rows) and S-4.5 (Center counts render while the map loads), and names S-4.3 where the spec says PSB-DD-7. A later agent could restore either, breaking S-1.5 and S-1.2. Violated: requirements.md §9 via design §7 A-5. Remediation: "Supersedes, for the Center list only, PSB-S-4.1 (Center sum = W3 rows), S-4.2 (clickable Centers), S-4.5 (Center counts while the map loads) and the PSB-DD-7 lead-vs-filter note; the project and P/A lists keep them."
+- Advisory:
+  - In the integration fixture, lead and owner are the same on every W3 row, so the page suite cannot tell owner bucketing from lead bucketing.
+  - F7 tests only case-different acronyms; no exact duplicate is run.
+  - Stale header wording remains in `component.ts:4`, the component spec header and the integration spec header.
+- Deviations accepted by the Reviewer:
+  - The shared-label check is case-insensitive, consistent with `byLabel`.
+  - A blank acronym falls back to the code, which design §4 specifies.
+  - The "sums to total" check is now P/A only, per §9.
+
+**Attempt 2: PASS** (effort high)
+- Delta:
+  - `CLAUDE.md:73` now uses the §9 wording.
+  - The integration fixture row 2 has lead CIAT with project 102 owned by IRRI, so lead bucketing would give CIAT 2 and fail.
+  - New F7 exact-duplicate case (`DUP (C-1)` / `DUP (C-2)`).
+  - Header comments refreshed.
+  - Client diff is now +297/−156.
+- Implementer verification: Jest `28 passed / 815 passed`; `ng lint` clean. The build was not re-run because only comments, docs and specs changed; attempt 1's build covers the same production code.
+- Evidence re-run (Leader, non-author): **VERIFIED**. `Test Suites: 28 passed, 28 total` / `Tests: 815 passed, 815 total`.
+- Reviewer (scoped re-audit): **STATUS: PASS**.
+  - The CLAUDE.md line matches §9.
+  - Row 2 tells owner from lead bucketing.
+  - Project and P/A assertions were re-traced on the new fixture and are unchanged in meaning.
+  - F7 is correct against `aggregate.ts:139-147`.
+- Status: code done. The task stays `[~]` until the joint HITL on prtest (spot-check 3 projects).
+
+**Running totals vs budget**
+
+| Measure | After T-2 | Budget | Tripwire |
+|---|---|---|---|
+| Tasks | 2 of 2 | 2 | 3 |
+| LOC | **~633** (T-1 ~180, T-2 +297/−156) | ~350 | ~550: **exceeded by ~83**, mostly rewritten pinned specs; escalated to the owner |
+| Review rounds | 3 (T-1 1, T-2 2) | 2 | 4 |
+
+**Gate decision (owner, in chat, 2026-12-11):** "1". Accept the LOC overrun (~633 vs ~550), commit BOC-T-2, then wait for the P4 PROD query output before specifying child 3. Not auto-approved.

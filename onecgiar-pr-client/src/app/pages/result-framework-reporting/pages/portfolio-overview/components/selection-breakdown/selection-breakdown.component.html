@@ -1,5 +1,5 @@
 <!--
-  PSB-T-7 — Selection breakdown (W3/Bilateral rows of the current selection by lead Center, project and lead P/A).
+  PSB-T-7 — Selection breakdown (W3/Bilateral rows of the current selection by project owner Center, project and lead P/A).
   One neutral card; entries reuse the Centers tile classes; no bars (S-4.6). Empty state: title + one line only (S-4.4).
 -->
 <ng-template #entryTpl let-key="key" let-entry="entry">
@@ -21,8 +21,9 @@
     <div
       data-testid="breakdown-row"
       [title]="label(key, entry)"
-      class="flex w-full items-center justify-between gap-[8px] px-[10px] py-[6px] text-[12.5px] text-[var(--pr-text-muted)]">
-      <span class="min-w-0 truncate">{{ label(key, entry) }}</span>
+      class="flex w-full items-center justify-between gap-[8px] px-[10px] py-[6px] text-[12.5px]"
+      [class]="entry.isEmpty ? 'text-[var(--pr-text-muted)]' : 'text-[var(--pr-text-heading)]'">
+      <span class="min-w-0 truncate" [class.font-semibold]="!entry.isEmpty">{{ label(key, entry) }}</span>
       <span class="pr-figure-sm shrink-0 text-[14px] font-bold tabular-nums">{{ entry.count }}</span>
     </div>
   }
@@ -44,10 +45,10 @@
       @for (list of lists(); track list.key) {
         <div class="flex min-w-0 flex-col gap-[8px]">
           <h3 class="m-0 text-[14px] font-bold text-[var(--pr-text)]">{{ list.heading }}</h3>
-          @if (list.key === 'projects' && view().projects.state === 'unavailable') {
-            <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" data-testid="breakdown-projects-unavailable">{{ copy.unavailable }}</p>
-          } @else if (list.key === 'projects' && view().projects.state === 'loading') {
-            <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" role="status" data-testid="breakdown-projects-loading">{{ copy.loading }}</p>
+          @if (list.state === 'unavailable') {
+            <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" [attr.data-testid]="'breakdown-' + list.key + '-unavailable'">{{ copy.unavailable }}</p>
+          } @else if (list.state === 'loading') {
+            <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" role="status" [attr.data-testid]="'breakdown-' + list.key + '-loading'">{{ copy.loading }}</p>
           } @else {
             @if (list.key === 'projects') {
               <p class="m-0 text-[12.5px] text-[var(--pr-text-muted)]" data-testid="breakdown-projects-distinct">{{ copy.distinctProjects(view().projects.distinct) }}</p>

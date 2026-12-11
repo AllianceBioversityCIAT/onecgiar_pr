@@ -17,7 +17,7 @@
 | 1 | `changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export` | none | yes | executed (T-2 HITL passed on prtest 2026-12-10) |
 | 2 | `changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail` | none | yes | executed 2026-12-11 (WCP-T-1..T-3 committed 00f945f96; T-3 HITL on prtest pending) |
 | 3 | `changes/itsm-2153-portfolio-overview-adjustments/replicated-innovations-progress` | none (OQ-3 settled by owner default, see §4) | yes | pending |
-| 4 | `changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center` | none | yes | specified 2026-12-11 (judgment APPROVED, 2 tasks) |
+| 4 | `changes/itsm-2153-portfolio-overview-adjustments/breakdown-w3-owner-center` | none | yes | executed 2026-12-11 (BOC-T-1, T-2 committed; joint HITL on prtest pending) |
 
 P2 ("By lead Center") became child 4 when the owner chose the owner-Center option on 2026-12-10 (see §4).
 
