@@ -2593,8 +2593,22 @@ describe('ResultsFrameworkReportingService', () => {
         { result_id: '2', center_id: 'CENTER-99' },
       ],
       projects: [
-        { id: '5', short_name: 'P5', full_name: 'Project 5', is_w3: '1' },
-        { id: '6', short_name: 'P6', full_name: 'Project 6', is_w3: '0' },
+        {
+          id: '5',
+          short_name: 'P5',
+          full_name: 'Project 5',
+          is_w3: '1',
+          organization_code: '103',
+          source_center_acronym: null,
+        },
+        {
+          id: '6',
+          short_name: 'P6',
+          full_name: 'Project 6',
+          is_w3: '0',
+          organization_code: null,
+          source_center_acronym: 'CIMMYT',
+        },
       ],
       centers: [{ code: 'CENTER-03', acronym: 'CIAT', name: 'Alliance' }],
       rejections: [
@@ -2629,6 +2643,14 @@ describe('ResultsFrameworkReportingService', () => {
       mockResultRepository.getPortfolioResultDimensions.mockResolvedValue(
         rows(),
       );
+      mockClarisaCenterRepository.find.mockReset();
+      mockClarisaCenterRepository.find.mockResolvedValue([
+        {
+          code: 'CENTER-03',
+          institutionId: 103,
+          clarisa_institution: { acronym: 'CIAT', name: 'Alliance' },
+        },
+      ]);
     });
 
     it('shapes positional pairs, labels and the W3 project ids (S-11.1, S-11.2)', async () => {
@@ -2651,12 +2673,23 @@ describe('ResultsFrameworkReportingService', () => {
           [2, 'CENTER-99'],
         ],
         projects: [
-          { id: 5, shortName: 'P5', fullName: 'Project 5' },
-          { id: 6, shortName: 'P6', fullName: 'Project 6' },
+          {
+            id: 5,
+            shortName: 'P5',
+            fullName: 'Project 5',
+            ownerCenterCode: 'CENTER-03',
+          },
+          {
+            id: 6,
+            shortName: 'P6',
+            fullName: 'Project 6',
+            ownerCenterCode: 'CENTER-05',
+          },
         ],
         centers: [
           { code: 'CENTER-03', acronym: 'CIAT', name: 'Alliance' },
           { code: 'CENTER-99', acronym: 'CENTER-99', name: 'CENTER-99' },
+          { code: 'CENTER-05', acronym: 'CENTER-05', name: 'CENTER-05' },
         ],
         w3ProjectIds: [5],
         rejections: [
@@ -2683,6 +2716,91 @@ describe('ResultsFrameworkReportingService', () => {
           },
         ],
       });
+    });
+
+    it('owner Center: organization_code wins; alias fallback labelled by code; unknown is null (BOC-T-1 F1-F3)', async () => {
+      mockResultRepository.getPortfolioResultDimensions.mockResolvedValue({
+        ...rows(),
+        projects: [
+          ...rows().projects,
+          {
+            id: '7',
+            short_name: 'P7',
+            full_name: 'Project 7',
+            is_w3: '0',
+            organization_code: null,
+            source_center_acronym: null,
+          },
+        ],
+      });
+      const result = (await service.getPortfolioResultDimensions()) as any;
+
+      expect(
+        result.response.projects.map((p: any) => [p.id, p.ownerCenterCode]),
+      ).toEqual([
+        [5, 'CENTER-03'],
+        [6, 'CENTER-05'],
+        [7, null],
+      ]);
+      expect(result.response.centers).toContainEqual({
+        code: 'CENTER-05',
+        acronym: 'CENTER-05',
+        name: 'CENTER-05',
+      });
+    });
+
+    it('owner Center: no duplicate in centers; an owner-only code takes the institution labels (BOC-T-1 F4)', async () => {
+      mockClarisaCenterRepository.find.mockResolvedValue([
+        {
+          code: 'CENTER-03',
+          institutionId: 103,
+          clarisa_institution: { acronym: 'CIAT', name: 'Alliance' },
+        },
+        {
+          code: 'CENTER-08',
+          institutionId: 108,
+          clarisa_institution: { acronym: 'ILRI', name: 'Livestock' },
+        },
+      ]);
+      mockResultRepository.getPortfolioResultDimensions.mockResolvedValue({
+        ...rows(),
+        projects: [
+          {
+            id: '5',
+            short_name: 'P5',
+            full_name: 'Project 5',
+            is_w3: '1',
+            organization_code: '103',
+            source_center_acronym: null,
+          },
+          {
+            id: '8',
+            short_name: 'P8',
+            full_name: 'Project 8',
+            is_w3: '0',
+            organization_code: '108',
+            source_center_acronym: null,
+          },
+        ],
+      });
+      const result = (await service.getPortfolioResultDimensions()) as any;
+
+      expect(
+        result.response.centers.filter((c: any) => c.code === 'CENTER-03'),
+      ).toHaveLength(1);
+      expect(result.response.centers).toContainEqual({
+        code: 'CENTER-08',
+        acronym: 'ILRI',
+        name: 'Livestock',
+      });
+    });
+
+    it('does not load the Center index when the version is not found (BOC-T-1 F5)', async () => {
+      mockVersionRepository.findOne.mockResolvedValue(null);
+      const result = (await service.getPortfolioResultDimensions(99)) as any;
+
+      expect(result.status).toBe(HttpStatus.NOT_FOUND);
+      expect(mockClarisaCenterRepository.find).not.toHaveBeenCalled();
     });
 
     it('returns rejections: [] when the query returns none (PRE-R-8)', async () => {

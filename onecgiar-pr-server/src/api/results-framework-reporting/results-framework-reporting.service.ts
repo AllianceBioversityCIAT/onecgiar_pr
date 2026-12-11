@@ -1553,6 +1553,13 @@ export class ResultsFrameworkReportingService {
         );
       }
 
+      // Loaded after the version guard (BOC-T-1, A-7): one find, no per-project I/O.
+      const centerIndex = buildCenterIndex(
+        await this._clarisaCenterRepository.find({
+          relations: { clarisa_institution: true },
+        }),
+      );
+
       const raw =
         await this._resultRepository.getPortfolioResultDimensions(
           resolvedVersionId,
@@ -1569,6 +1576,17 @@ export class ResultsFrameworkReportingService {
         id: Number(row.id),
         shortName: row.short_name ?? '',
         fullName: row.full_name ?? '',
+        ownerCenterCode:
+          resolveProjectOwnerCenter(
+            {
+              organizationCode:
+                row.organization_code == null
+                  ? null
+                  : Number(row.organization_code),
+              sourceCenterAcronym: row.source_center_acronym ?? null,
+            },
+            centerIndex,
+          )?.code ?? null,
       }));
       const w3ProjectIds = (raw.projects ?? [])
         .filter((row) => Number(row.is_w3) > 0)
@@ -1589,6 +1607,17 @@ export class ResultsFrameworkReportingService {
       for (const [, code] of centerLinks) {
         if (!centers.has(code)) {
           centers.set(code, { code, acronym: code, name: code });
+        }
+      }
+      // Every project owner Center is a label the client can resolve (BOC-T-1, A-6).
+      for (const { ownerCenterCode: code } of projects) {
+        if (code && !centers.has(code)) {
+          const institution = centerIndex.byCode.get(code)?.clarisa_institution;
+          centers.set(code, {
+            code,
+            acronym: institution?.acronym ?? code,
+            name: institution?.name ?? code,
+          });
         }
       }
 

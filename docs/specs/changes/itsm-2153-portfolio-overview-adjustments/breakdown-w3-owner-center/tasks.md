@@ -11,7 +11,7 @@
 
 ## 2. Task list
 
-### [~] BOC-T-1 — Server: owner Center on each project of the dimensions map
+### [x] BOC-T-1 — Server: owner Center on each project of the dimensions map
 
 - **Description:** design §3 with A-1, A-6, A-7, A-8. Repository `projectLabelsSql` adds `organization_code`, `source_center_acronym` (select + GROUP BY). Service loads `centerIndex` after the version guard, sets `ownerCenterCode` per project with `resolveProjectOwnerCenter`, and adds missing owner codes to `centers` with safe label lookup. DTO field `ownerCenterCode` (`nullable: true, type: String`), `centers` description updated.
 - **Implements:** BOC-R-1 data, NFR-1, NFR-2, NFR-4, NFR-5.
@@ -31,7 +31,7 @@
 - **Commands:** `cd onecgiar-pr-server && npx jest --silent --reporters=summary --forceExit --maxWorkers=2 --testPathPattern="results-framework-reporting.(service|controller)|result.repository"` · `npx eslint "src/api/results/result.repository.ts" "src/api/results-framework-reporting/**/*.ts" --quiet` · `npm run build`
 - **Skills:** `nestjs-data`, `nestjs-testing`, `tdd`.
 
-### [ ] BOC-T-2 — Client: aggregate by owner Center, non-clickable entries, copy and docs
+### [~] BOC-T-2 — Client: aggregate by owner Center, non-clickable entries, copy and docs
 
 - **Description:** design §4 with A-2..A-5, A-9. Interface `ownerCenterCode?: string | null`. Aggregate: Center section keyed by owner code per W3 row (distinct owners per row), state shared with projects, `clickable: false`, "No owner Center" last, shared-label disambiguation, `centerOptions` removed from the aggregate input. `SelectionBreakdown.centers` becomes `{state, entries}`. Template: loading/unavailable for centers (`breakdown-centers-loading` / `-unavailable`), heading ink for non-empty non-clickable rows. Copy: `centersHeading`, `noOwnerCenter`, `note` per BOC-R-3. Docs: folder `CLAUDE.md` (re-stamp), aggregate header comment.
 - **Implements:** BOC-R-1 (S-1.1..S-1.5), BOC-R-2 (S-2.1), BOC-R-3, NFR-3.
