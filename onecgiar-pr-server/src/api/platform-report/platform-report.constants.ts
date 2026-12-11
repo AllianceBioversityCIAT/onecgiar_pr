@@ -2,6 +2,12 @@
  * Portfolio and report flow constants.
  * Used to route PDF generation to the correct pattern (legacy vs P25).
  */
+/**
+ * Max wait (ms) for the legacy `pdf.generate` reply. Deliberately below the 60 s
+ * cut seen in front of the services (bugfix/platform-report-pdf-key-leak, PLAT-DD-2).
+ */
+export const LEGACY_PDF_REPLY_TIMEOUT_MS = 55_000;
+
 export const PLATFORM_REPORT_CONSTANTS = {
   /** Portfolio acronym that uses the pdf.generateUrl flow (P25). */
   P25_ACRONYM: 'P25',

@@ -8,13 +8,13 @@ import {
 import { env } from 'node:process';
 import { ResultRepository } from '../results/result.repository';
 import { Result, SourceEnum } from '../results/entities/result.entity';
-import axios from 'axios';
 import { ClientProxy } from '@nestjs/microservices';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { firstValueFrom } from 'rxjs';
+import { Observable, TimeoutError, firstValueFrom, timeout } from 'rxjs';
 import { Version } from '../versioning/entities/version.entity';
 import {
+  LEGACY_PDF_REPLY_TIMEOUT_MS,
   PLATFORM_REPORT_CONSTANTS,
   isIpsrP25ResultType,
   type P25PdfGenerateUrlLayout,
@@ -27,6 +27,20 @@ import type {
   PdfGenerateUrlPayload,
   PdfGenerateUrlResponse,
 } from './platform-report-payloads';
+
+const PDF_TEXT_502 = 'The PDF could not be generated. Please try again later.';
+const PDF_TEXT_504 =
+  'The PDF took too long to generate. Please try again later.';
+const PDF_TEXT_500 = 'INTERNAL_SERVER_ERROR';
+const LOG_TEXT_MAX = 200;
+
+/** Internal error raised when the Reports microservice fails (never sent to the client as-is). */
+interface RemotePdfError {
+  source: 'remote';
+  status: 502 | 504;
+  remoteMessage?: string;
+  remoteCode?: string;
+}
 
 @Injectable()
 export class PlatformReportService implements OnModuleInit {
@@ -61,6 +75,11 @@ export class PlatformReportService implements OnModuleInit {
     phase: string,
     report_type: PlatformReportEnum,
   ) {
+    const failureContext = {
+      flow: 'n/a',
+      fileName: 'n/a',
+      bucket: 'n/a',
+    };
     try {
       const cleanResultCodeInput = Number(result_code);
       this._logger.log(`Result to be processed: ${cleanResultCodeInput}`);
@@ -289,8 +308,11 @@ export class PlatformReportService implements OnModuleInit {
       const portfolioAcronym =
         await this.getPortfolioAcronymForPhase(cleanPhaseInput);
       const bucketName = env.AWS_BUCKET_NAME;
+      failureContext.fileName = fileName;
+      failureContext.bucket = bucketName ?? 'n/a';
 
       if (this.isP25Portfolio(portfolioAcronym)) {
+        failureContext.flow = 'p25';
         const contributorsExtras = await this.getContributorsExtras(
           cleanResultCodeInput,
           cleanPhaseInput,
@@ -306,21 +328,23 @@ export class PlatformReportService implements OnModuleInit {
           ),
           apiKey: this.microserviceApiKey,
         };
-        const response = await firstValueFrom(
-          this.client.send<PdfGenerateUrlResponse>(
-            PLATFORM_REPORT_CONSTANTS.REPORT_EVENT_PATTERNS.PDF_GENERATE_URL,
-            p25Payload,
-          ),
+        const response = await this.sendRemote<PdfGenerateUrlResponse>(
+          PLATFORM_REPORT_CONSTANTS.REPORT_EVENT_PATTERNS.PDF_GENERATE_URL,
+          p25Payload,
         );
 
-        console.log('P25 queue response:', response);
+        this._logger.verbose(
+          `P25 queue response received, url present: ${Boolean(response?.data?.url)}`,
+        );
         if (!response?.data?.url) {
-          const error: returnErrorDto = {
+          // Fixed client text; the remote description is logged (redacted) only.
+          const error = {
             status: 500,
-            message:
-              response?.description ??
-              'No URL returned from PDF generation (P25)',
-            response: null,
+            message: PDF_TEXT_502,
+            logDetail:
+              typeof response?.description === 'string'
+                ? response.description
+                : undefined,
           };
           throw error;
         }
@@ -336,69 +360,114 @@ export class PlatformReportService implements OnModuleInit {
         bucketName,
         apiKey: this.microserviceApiKey,
       };
-      this.client.emit(
+      failureContext.flow = 'legacy';
+      const pdf = await this.sendRemote<string>(
         PLATFORM_REPORT_CONSTANTS.REPORT_EVENT_PATTERNS.PDF_GENERATE,
         legacyInfo,
+        LEGACY_PDF_REPLY_TIMEOUT_MS,
       );
-      const url = await this.fetchPDF(bucketName, fileName);
-      return url;
+      if (typeof pdf !== 'string' || !pdf.startsWith('https://')) {
+        const invalidReply: RemotePdfError = {
+          source: 'remote',
+          status: 502,
+          remoteMessage: 'invalid reply from the PDF generator',
+        };
+        throw invalidReply;
+      }
+      this._logger.log('PDF generated and URL received successfully');
+      return { pdf, fileName };
     } catch (error) {
-      return this._handlerError.returnErrorRes({ error, debug: true });
-    }
-  }
-
-  async generatePdf(info: any) {
-    try {
-      const url = env.MS_FM_URL + 'pdf/generate';
-      const response = await axios.post<ValidationResponse>(url, info, {
-        headers: { 'X-API-Key': this.microserviceApiKey },
-        responseType: 'json',
+      const sanitized = this.sanitizePdfError(
+        error,
+        result_code,
+        phase,
+        failureContext,
+      );
+      return this._handlerError.returnErrorRes({
+        error: sanitized,
+        debug: false,
       });
-
-      if (response.data.data) {
-        this._logger.log('PDF generated and uploaded successfully');
-        return { pdf: response.data.data, fileName: info.fileName };
-      } else {
-        this._logger.error('No data returned from the validation endpoint');
-        const error: returnErrorDto = {
-          status: 500,
-          message: 'No data returned from the validation endpoint',
-          response: null,
-        };
-        throw error;
-      }
-    } catch (error) {
-      this._logger.error('Error generating PDF:', error);
-      return this._handlerError.returnErrorRes({ error, debug: true });
     }
   }
 
-  async fetchPDF(bucketName: string, fileName: string): Promise<any> {
+  /**
+   * Request/reply to the Reports microservice. Any failure is rethrown as a tagged
+   * `RemotePdfError` carrying only the remote message/code strings (never the raw error).
+   */
+  private async sendRemote<T>(
+    pattern: string,
+    payload: unknown,
+    timeoutMs?: number,
+  ): Promise<T> {
     try {
-      this._logger.verbose(
-        `Fetching PDF from File Management: ${fileName} in ${bucketName} bucket S3`,
-      );
-      const url = env.MS_FM_URL + 'file-management/validation';
-      const response = await axios.post<ValidationResponse>(
-        url,
-        { bucketName, key: fileName },
-        {
-          headers: { 'X-API-Key': this.microserviceApiKey },
-          responseType: 'json',
-        },
-      );
-
-      if (response.data.data) {
-        this._logger.log('PDF generated and uploaded successfully');
-        return {
-          pdf: response.data.data,
-          fileName,
-        };
-      }
-      throw new Error('No data returned from the validation endpoint');
-    } catch (error) {
-      this._logger.error('Error fetching PDF:', error);
+      let reply$: Observable<T> = this.client.send<T>(pattern, payload);
+      if (timeoutMs) reply$ = reply$.pipe(timeout(timeoutMs));
+      return await firstValueFrom(reply$);
+    } catch (e) {
+      const remote: RemotePdfError = {
+        source: 'remote',
+        status: e instanceof TimeoutError ? 504 : 502,
+        remoteMessage: typeof e?.message === 'string' ? e.message : undefined,
+        remoteCode:
+          typeof e?.code === 'string' || typeof e?.code === 'number'
+            ? String(e.code)
+            : undefined,
+      };
+      throw remote;
     }
+  }
+
+  /** Redacts API key values, collapses whitespace (CR/LF too) and caps the length. */
+  private cleanText(value: unknown): string {
+    if (typeof value !== 'string' && typeof value !== 'number') return 'n/a';
+    let text = String(value);
+    for (const secret of [this.microserviceApiKey, env.MICROSERVICE_API_KEY]) {
+      if (secret) text = text.split(secret).join('***');
+    }
+    return text.replace(/\s+/g, ' ').trim().slice(0, LOG_TEXT_MAX);
+  }
+
+  // @akili-spec bugfix/platform-report-pdf-key-leak
+  /**
+   * Single allowlist sanitizer for the PDF flow: reads only a tag, a numeric status and
+   * string message/code, logs exactly one redacted line and returns a fresh error object.
+   */
+  private sanitizePdfError(
+    error: any,
+    resultCode: string,
+    phase: string,
+    ctx: { flow: string; fileName: string; bucket: string },
+  ) {
+    let status = 500;
+    let clientMessage = PDF_TEXT_500;
+    let logMessage: unknown;
+    let logCode: unknown;
+
+    if (error?.source === 'remote') {
+      status = error.status === 504 ? 504 : 502;
+      clientMessage = status === 504 ? PDF_TEXT_504 : PDF_TEXT_502;
+      logMessage = error.remoteMessage;
+      logCode = error.remoteCode;
+    } else {
+      if (
+        Number.isInteger(error?.status) &&
+        error.status >= 400 &&
+        error.status <= 599
+      ) {
+        status = error.status;
+        clientMessage =
+          typeof error.message === 'string' && error.message
+            ? this.cleanText(error.message)
+            : PDF_TEXT_500;
+      }
+      logMessage = error?.logDetail ?? error?.message;
+      logCode = error?.code;
+    }
+
+    this._logger.error(
+      `PDF generation failed result=${this.cleanText(resultCode)} phase=${this.cleanText(phase)} flow=${ctx.flow} file=${this.cleanText(ctx.fileName)} bucket=${this.cleanText(ctx.bucket)} status=${status} code=${this.cleanText(logCode)} ${this.cleanText(logMessage)}`,
+    );
+    return { status, message: clientMessage, response: { error: true } };
   }
 
   /**
@@ -477,8 +546,4 @@ export class PlatformReportService implements OnModuleInit {
       fileName,
     };
   }
-}
-
-interface ValidationResponse {
-  data: string;
 }

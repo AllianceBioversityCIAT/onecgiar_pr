@@ -7,6 +7,7 @@ import { ProgressRollup, rollUpIndicators } from './toc-progress-rollup';
 import { W1_W2_RESULT_SOURCE_FILTER } from '../../../../shared/constants/w1-w2-result-source-filter.constant';
 import { TOC_KPI_COVERAGE_STATUS_IDS } from '../../../../shared/constants/toc-kpi-coverage-status.constant';
 import { ResultStatusData } from '../../../../shared/constants/result-status.enum';
+import { buildOwnerCenterAliasJoin } from '../../../bilateral/utils/project-owner-center-sql.util';
 
 /**
  * @akili-spec changes/center-results-kpi-chips CRK-R-5 / CRK-DD-0.
@@ -1523,6 +1524,7 @@ export class AoWBilateralRepository {
   }
 
   async findBilateralProjectById(tocResultId: number, phaseUuid: string) {
+    const ownerAlias = buildOwnerCenterAliasJoin('cp', 'cc_alias');
     const query = `
       SELECT
         tr.id AS toc_result_id,
@@ -1539,13 +1541,18 @@ export class AoWBilateralRepository {
       JOIN ${env.DB_TOC}.toc_result_projects trp ON trp.toc_result_id_toc = tr.related_node_id
       -- trp.project_id is the ToC's own id; CLARISA is matched by code (short_name).
       LEFT JOIN clarisa_projects cp ON cp.short_name = trp.code
-      LEFT JOIN clarisa_institutions ci ON ci.id = cp.organization_code
+      ${ownerAlias.joinSql}
+      LEFT JOIN clarisa_institutions ci ON ci.id = COALESCE(cp.organization_code, cc_alias.institutionId)
       WHERE tr.id = ?
         AND tr.phase = ?
     `;
 
     try {
-      return await this.dataSource.query(query, [tocResultId, phaseUuid]);
+      return await this.dataSource.query(query, [
+        ...ownerAlias.params,
+        tocResultId,
+        phaseUuid,
+      ]);
     } catch (error) {
       throw this._handlersError.returnErrorRepository({
         error,
@@ -1559,6 +1566,11 @@ export class AoWBilateralRepository {
     programOfficialCode: string,
     phaseUuid: string,
   ) {
+    const ownerAlias = buildOwnerCenterAliasJoin(
+      'cp',
+      'cc_alias',
+      `${env.DB_NAME}.`,
+    );
     const query = `
       SELECT
         tr.id AS toc_result_id,
@@ -1575,7 +1587,8 @@ export class AoWBilateralRepository {
       JOIN ${env.DB_TOC}.toc_result_projects trp ON trp.toc_result_id_toc = tr.related_node_id
       -- trp.project_id is the ToC's own id; CLARISA is matched by code (short_name).
       LEFT JOIN ${env.DB_NAME}.clarisa_projects cp ON cp.short_name = trp.code
-      LEFT JOIN ${env.DB_NAME}.clarisa_institutions ci ON ci.id = cp.organization_code
+      ${ownerAlias.joinSql}
+      LEFT JOIN ${env.DB_NAME}.clarisa_institutions ci ON ci.id = COALESCE(cp.organization_code, cc_alias.institutionId)
       WHERE UPPER(TRIM(tr.official_code)) = UPPER(TRIM(?))
         AND tr.phase = ?
       ORDER BY trp.name ASC, tr.id ASC
@@ -1583,6 +1596,7 @@ export class AoWBilateralRepository {
 
     try {
       return await this.dataSource.query(query, [
+        ...ownerAlias.params,
         programOfficialCode,
         phaseUuid,
       ]);

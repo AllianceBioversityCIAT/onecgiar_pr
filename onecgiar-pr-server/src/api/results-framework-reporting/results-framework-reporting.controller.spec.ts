@@ -37,6 +37,7 @@ describe('ResultsFrameworkReportingController', () => {
             getDashboardStats: jest.fn(),
             getPortfolioTocCoverage: jest.fn(),
             getPortfolioBilateralProjects: jest.fn(),
+            getPortfolioBilateralProjectList: jest.fn(),
             getPortfolioContributionRequests: jest.fn(),
             getPortfolioResultDimensions: jest.fn(),
           },
@@ -146,6 +147,62 @@ describe('ResultsFrameworkReportingController', () => {
       const payload = { response: {}, status: 200 } as any;
       reportingService.getPortfolioBilateralProjects.mockResolvedValue(payload);
       expect(await controller.getPortfolioBilateralProjects('1')).toBe(payload);
+    });
+  });
+
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail (WCP-T-1)
+  describe('getPortfolioBilateralProjectList (WCP-T-1)', () => {
+    const handler = () =>
+      ResultsFrameworkReportingController.prototype
+        .getPortfolioBilateralProjectList;
+
+    it('is mounted at GET portfolio/bilateral-projects/list', () => {
+      expect(Reflect.getMetadata(PATH_METADATA, handler())).toBe(
+        'portfolio/bilateral-projects/list',
+      );
+      expect(Reflect.getMetadata(METHOD_METADATA, handler())).toBe(
+        RequestMethod.GET,
+      );
+    });
+
+    it('carries ValidRoleGuard and the Admin application role, same as the sibling route', () => {
+      const sibling =
+        ResultsFrameworkReportingController.prototype
+          .getPortfolioBilateralProjects;
+      expect(Reflect.getMetadata(GUARDS_METADATA, handler())).toEqual([
+        ValidRoleGuard,
+      ]);
+      expect(Reflect.getMetadata('role', handler())).toEqual({
+        roles: RoleEnum.ADMIN,
+        type: RoleTypeEnum.APPLICATION,
+      });
+      expect(Reflect.getMetadata('role', handler())).toEqual(
+        Reflect.getMetadata('role', sibling),
+      );
+    });
+
+    it.each([
+      ['7', 7],
+      [undefined, undefined],
+      ['', undefined],
+      ['abc', undefined],
+      ['0', undefined],
+      ['-3', undefined],
+    ])('passes versionId %p to the service as %p', (raw, expected) => {
+      controller.getPortfolioBilateralProjectList(raw as any);
+      expect(
+        reportingService.getPortfolioBilateralProjectList,
+      ).toHaveBeenCalledWith(expected);
+    });
+
+    it('returns what the service returns', async () => {
+      const payload = { response: {}, status: 200 } as any;
+      reportingService.getPortfolioBilateralProjectList.mockResolvedValue(
+        payload,
+      );
+      expect(await controller.getPortfolioBilateralProjectList('1')).toBe(
+        payload,
+      );
     });
   });
 

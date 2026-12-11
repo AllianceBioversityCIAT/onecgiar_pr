@@ -151,7 +151,43 @@ export const PORTFOLIO_OVERVIEW_COPY = {
     colCenter: 'Center',
     totalLabel: 'Total',
     tableCaptionProgram: 'W3/Bilateral projects by Program / Accelerator',
-    tableCaptionCenter: 'W3/Bilateral projects by Center'
+    tableCaptionCenter: 'W3/Bilateral projects by Center',
+    // Projects behind each KPI (spec changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail, WCP-T-3)
+    kpiW1w2Help: 'Discontinued W1/W2 results are not counted',
+    listHeading: (kpi: string, n: number) => `${kpi}: ${n} ${n === 1 ? 'project' : 'projects'}`,
+    listLoading: 'Loading the projects',
+    listError: 'The projects could not be loaded right now.',
+    listRetry: 'Retry',
+    listEmpty: 'No projects for this figure',
+    showAll: (n: number) => `Show all (${n})`,
+    ownerCenterLabel: 'Owner Center',
+    programsLabel: 'P/A',
+    leadProgramLabel: 'Lead P/A',
+    chipW3: 'W3/Bilateral results',
+    chipW1w2: 'W1/W2',
+    noStatus: 'No status',
+    none: 'None',
+    noLiveResults: 'No live W1/W2 results',
+    yes: 'Yes',
+    no: 'No',
+    exportLabel: 'Export to Excel',
+    exporting: 'Exporting…',
+    sheetMapped: 'Mapped projects',
+    sheetWithW3: 'With W3 results',
+    sheetW1w2: 'Contributing to W1-W2',
+    headers: {
+      projectCode: 'Project code',
+      projectName: 'Project name',
+      ownerCenter: 'Owner Center',
+      programs: 'Programs / Accelerators',
+      hasBilateral: 'With W3/Bilateral results',
+      hasW1w2: 'Contributing to W1/W2',
+      resultCode: 'Result code',
+      title: 'Result title',
+      leadProgram: 'Lead P/A',
+      status: 'Status',
+      link: 'Link'
+    }
   },
   // Contribution requests by P/A (spec changes/portfolio-overview-feedback-round/contribution-requests-by-pa, CRP-R-2..R-6)
   contributions: {
@@ -190,13 +226,35 @@ export const PORTFOLIO_OVERVIEW_COPY = {
     phaseLabel: 'Phase',
     error: 'Contribution requests could not be loaded right now.',
     retry: 'Retry',
-    loading: 'Loading contribution requests'
+    loading: 'Loading contribution requests',
+    // Excel export (spec changes/itsm-2153-portfolio-overview-adjustments/contribution-requests-export, CRX-R-1..R-3)
+    exportLabel: 'Export to Excel',
+    exporting: 'Exporting…',
+    sheetPrograms: 'By Program-Accelerator',
+    sheetPending: 'Pending requests',
+    headers: {
+      code: 'Program / Accelerator',
+      shortName: 'Short name',
+      receivedPending: 'Received - Pending',
+      receivedAccepted: 'Received - Accepted',
+      receivedDeclined: 'Received - Declined',
+      sentPending: 'Sent - Pending',
+      sentAccepted: 'Sent - Accepted',
+      sentDeclined: 'Sent - Declined',
+      resultCode: 'Result',
+      title: 'Title',
+      requestedBy: 'Requested by',
+      requestedTo: 'Requested to',
+      requestedDate: 'Requested date',
+      daysWaiting: 'Days waiting',
+      link: 'Link'
+    }
   },
   // Selection breakdown (spec changes/portfolio-selection-breakdown, PSB-R-4)
   breakdown: {
     title: 'Selection breakdown',
-    note: 'Counts use the lead Center of each result. Selecting a Center also keeps results that Center contributes to.',
-    centersHeading: 'By lead Center',
+    note: 'W3/Bilateral results are counted under the Center that owns each linked project. A result linked to projects of two Centers counts under both.',
+    centersHeading: 'By project owner Center',
     projectsHeading: 'By project',
     programsHeading: 'By lead Program / Accelerator',
     distinctProjects: (n: number) => (n === 1 ? '1 distinct project' : `${n} distinct projects`),
@@ -205,7 +263,7 @@ export const PORTFOLIO_OVERVIEW_COPY = {
     unavailable: 'Unavailable',
     showAll: (n: number) => `Show all (${n})`,
     showFewer: 'Show fewer',
-    noLeadCenter: 'No lead Center',
+    noOwnerCenter: 'No owner Center',
     noProject: 'No project',
     noLeadProgram: 'No lead P/A'
   },

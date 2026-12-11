@@ -1,7 +1,8 @@
 <!--
   Contribution requests by P/A (spec contribution-requests-by-pa, design 8). Same card as the projects block. Neutral
   surfaces; Pending / Accepted / Declined reuse the submitted / approved / rejected status tokens (never recombined).
-  Read-only: the only controls are the row expand buttons, the All pending toggle and Retry. No percentages.
+  Controls: the row expand buttons, the All pending toggle, Retry and the Export to Excel button (outline, never the
+  brand button; spec itsm-2153 contribution-requests-export). It only downloads what the screen shows. No percentages.
 -->
 <section
   class="rounded-[12px] border border-[var(--pr-border)] bg-[var(--pr-surface-card)] p-[20px]"
@@ -17,6 +18,20 @@
           <span class="font-medium">{{ copy.phaseLabel }}</span>
           <span class="font-semibold text-[var(--pr-text)]">{{ year() }}</span>
         </span>
+      }
+      @if (exportable()) {
+        <button
+          hlmBtn
+          variant="outline"
+          type="button"
+          class="ml-auto focus-visible:[box-shadow:var(--pr-focus-ring)]"
+          [disabled]="exporting()"
+          [attr.disabled]="exporting() ? '' : null"
+          [attr.aria-busy]="exporting()"
+          data-testid="contributions-export"
+          (click)="exportToExcel()">
+          {{ exporting() ? copy.exporting : copy.exportLabel }}
+        </button>
       }
     </div>
     @if (status() === 'ready') {

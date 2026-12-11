@@ -51,6 +51,11 @@ import type {
   BilateralProjectsByProgramDto,
   PortfolioBilateralProjectsResponseDto,
 } from './dto/portfolio-bilateral-projects.dto';
+import {
+  BilateralProjectListW1w2ResultDto,
+  PortfolioBilateralProjectListItemDto,
+  PortfolioBilateralProjectListResponseDto,
+} from './dto/portfolio-bilateral-project-list.dto';
 import type { PortfolioResultDimensionsResponseDto } from './dto/portfolio-result-dimensions.dto';
 // @akili-spec changes/portfolio-overview-feedback-round/contribution-requests-by-pa (CRP-T-2)
 import { ShareResultRequestRepository } from '../results/share-result-request/share-result-request.repository';
@@ -1097,6 +1102,22 @@ export class ResultsFrameworkReportingService {
   }
 
   /**
+   * The normalised approved mapping codes of a project fact row; empty means the
+   * project is not mapped. Shared by the aggregate and the list so a list can never
+   * disagree with its KPI (WCP-DD-2).
+   */
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail
+  private getMappedProgramCodes(row: {
+    approvedProgramCodes?: string[] | null;
+  }): Set<string> {
+    return new Set(
+      (row.approvedProgramCodes ?? [])
+        .map((code) => (code ?? '').trim().toUpperCase())
+        .filter((code) => code !== ''),
+    );
+  }
+
+  /**
    * Portfolio Overview W3 / bilateral projects section
    * (changes/portfolio-overview-revamp/w3-projects-section, WPS-T-2, design §5).
    * The repository returns one fact row per active project; this method only
@@ -1165,11 +1186,7 @@ export class ResultsFrameworkReportingService {
       let unmappedWithBilateralResults = 0;
 
       for (const row of rows) {
-        const codes = new Set(
-          (row.approvedProgramCodes ?? [])
-            .map((code) => normaliseCode(code))
-            .filter((code) => code !== ''),
-        );
+        const codes = this.getMappedProgramCodes(row);
         if (codes.size === 0) {
           if (row.hasBilateral) unmappedWithBilateralResults += 1;
           continue;
@@ -1257,6 +1274,138 @@ export class ResultsFrameworkReportingService {
       return this._handlersError.returnErrorRes({
         error: {
           message: 'The portfolio bilateral projects could not be retrieved.',
+          response: { error: true },
+          status: HttpStatus.INTERNAL_SERVER_ERROR,
+        },
+        debug: false,
+      });
+    }
+  }
+
+  /**
+   * The mapped projects behind the W3/Bilateral KPIs, one item each, with the live
+   * W1/W2 results of those that contribute (WCP-R-1..R-3, design §5-§7). Built from
+   * the same facts rows and the same "mapped" test as the aggregate.
+   */
+  // @akili-spec changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail
+  async getPortfolioBilateralProjectList(versionId?: number) {
+    try {
+      const version = await this.resolveReportingVersion(versionId);
+
+      // `version.id` is BIGINT and the MySQL driver returns it as a string.
+      const resolvedVersionId = Number(version?.id);
+      if (!Number.isFinite(resolvedVersionId) || resolvedVersionId <= 0) {
+        throwServiceError(
+          'No reporting version could be resolved for the portfolio bilateral projects.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      const phaseYear = Number(version.phase_year);
+
+      const centerIndex = buildCenterIndex(
+        await this._clarisaCenterRepository.find({
+          relations: { clarisa_institution: true },
+        }),
+      );
+      const rows =
+        await this._clarisaProjectsRepository.getPortfolioProjectFacts(
+          phaseYear,
+          resolvedVersionId,
+        );
+
+      const mappedRows = rows
+        .map((row) => ({ row, codes: this.getMappedProgramCodes(row) }))
+        .filter(({ codes }) => codes.size > 0);
+      const mappedIds = mappedRows.map(({ row }) => row.id);
+      const w1w2Ids = mappedRows
+        .filter(({ row }) => row.hasW1w2)
+        .map(({ row }) => row.id);
+
+      const nameRows =
+        await this._clarisaProjectsRepository.getPortfolioProjectNames(
+          mappedIds,
+        );
+      const resultRows =
+        await this._clarisaProjectsRepository.getPortfolioProjectW1w2Results(
+          w1w2Ids,
+          resolvedVersionId,
+        );
+
+      const namesById = new Map(nameRows.map((n) => [n.id, n]));
+      const resultsByProject = new Map<
+        number,
+        BilateralProjectListW1w2ResultDto[]
+      >();
+      const seenResults = new Set<string>();
+      for (const result of resultRows) {
+        const key = `${result.projectId}:${result.resultCode}`;
+        if (seenResults.has(key)) continue;
+        seenResults.add(key);
+        const list = resultsByProject.get(result.projectId) ?? [];
+        list.push({
+          resultCode: result.resultCode,
+          title: result.title ?? null,
+          leadProgramCode: result.leadProgramCode ?? null,
+          statusName: result.statusName ?? null,
+        });
+        resultsByProject.set(result.projectId, list);
+      }
+
+      const projects: PortfolioBilateralProjectListItemDto[] = mappedRows.map(
+        ({ row, codes }) => {
+          const owner = resolveProjectOwnerCenter(row, centerIndex);
+          const names = namesById.get(row.id);
+          return {
+            id: row.id,
+            code: names?.shortName ?? null,
+            name: names?.fullName ?? null,
+            ownerCenter: owner
+              ? {
+                  code: owner.code,
+                  acronym:
+                    centerIndex.byCode.get(owner.code)?.clarisa_institution
+                      ?.acronym ?? null,
+                }
+              : null,
+            programCodes: [...codes].sort(),
+            hasBilateral: row.hasBilateral,
+            hasW1w2: row.hasW1w2,
+            w1w2Results: row.hasW1w2
+              ? (resultsByProject.get(row.id) ?? [])
+              : [],
+          };
+        },
+      );
+      projects.sort(
+        (a, b) => (a.code ?? '').localeCompare(b.code ?? '') || a.id - b.id,
+      );
+
+      const response: PortfolioBilateralProjectListResponseDto = {
+        versionId: resolvedVersionId,
+        phaseYear,
+        projects,
+      };
+
+      return {
+        response,
+        message: 'Portfolio bilateral project list retrieved successfully.',
+        status: HttpStatus.OK,
+      };
+    } catch (error) {
+      // Same catch as getPortfolioBilateralProjects: a 4xx passes through, anything
+      // else becomes a generic 500 and only the error code is logged.
+      const status = Number(error?.status);
+      if (Number.isInteger(status) && status >= 400 && status < 500) {
+        return this._handlersError.returnErrorRes({ error, debug: true });
+      }
+
+      const errorCode =
+        typeof error?.code === 'string' ? ` (${error.code})` : '';
+      this._logger.error(`getPortfolioBilateralProjectList failed${errorCode}`);
+      return this._handlersError.returnErrorRes({
+        error: {
+          message:
+            'The portfolio bilateral project list could not be retrieved.',
           response: { error: true },
           status: HttpStatus.INTERNAL_SERVER_ERROR,
         },
@@ -1404,6 +1553,13 @@ export class ResultsFrameworkReportingService {
         );
       }
 
+      // Loaded after the version guard (BOC-T-1, A-7): one find, no per-project I/O.
+      const centerIndex = buildCenterIndex(
+        await this._clarisaCenterRepository.find({
+          relations: { clarisa_institution: true },
+        }),
+      );
+
       const raw =
         await this._resultRepository.getPortfolioResultDimensions(
           resolvedVersionId,
@@ -1420,6 +1576,17 @@ export class ResultsFrameworkReportingService {
         id: Number(row.id),
         shortName: row.short_name ?? '',
         fullName: row.full_name ?? '',
+        ownerCenterCode:
+          resolveProjectOwnerCenter(
+            {
+              organizationCode:
+                row.organization_code == null
+                  ? null
+                  : Number(row.organization_code),
+              sourceCenterAcronym: row.source_center_acronym ?? null,
+            },
+            centerIndex,
+          )?.code ?? null,
       }));
       const w3ProjectIds = (raw.projects ?? [])
         .filter((row) => Number(row.is_w3) > 0)
@@ -1440,6 +1607,17 @@ export class ResultsFrameworkReportingService {
       for (const [, code] of centerLinks) {
         if (!centers.has(code)) {
           centers.set(code, { code, acronym: code, name: code });
+        }
+      }
+      // Every project owner Center is a label the client can resolve (BOC-T-1, A-6).
+      for (const { ownerCenterCode: code } of projects) {
+        if (code && !centers.has(code)) {
+          const institution = centerIndex.byCode.get(code)?.clarisa_institution;
+          centers.set(code, {
+            code,
+            acronym: institution?.acronym ?? code,
+            name: institution?.name ?? code,
+          });
         }
       }
 

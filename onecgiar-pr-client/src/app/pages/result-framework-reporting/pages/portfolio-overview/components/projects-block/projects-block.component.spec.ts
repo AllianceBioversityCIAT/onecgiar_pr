@@ -10,7 +10,9 @@ import { PortfolioProjectsBlockComponent } from './projects-block.component';
 import { ResultsApiService } from '../../../../../../shared/services/api/results-api.service';
 import { CentersService } from '../../../../../../shared/services/global/centers.service';
 import { PORTFOLIO_OVERVIEW_COPY } from '../../../../../../internationalization/portfolio-overview.copy';
-import { PortfolioBilateralProjects, ProjectCounts } from '../../../../../../shared/interfaces/portfolio-bilateral-projects.interface';
+import { PortfolioBilateralProjectListItem, PortfolioBilateralProjects, ProjectCounts } from '../../../../../../shared/interfaces/portfolio-bilateral-projects.interface';
+import { ExportTablesService } from '../../../../../../shared/services/export-tables.service';
+import { Subject } from 'rxjs';
 
 // ECharts ships ESM; the chart wrapper is mocked the way the other overview specs do it.
 const mockChartInstance = { setOption: jest.fn(), resize: jest.fn(), clear: jest.fn(), dispose: jest.fn(), isDisposed: jest.fn(() => false), on: jest.fn() };
@@ -432,5 +434,234 @@ describe('PortfolioProjectsBlockComponent (WPS-T-4)', () => {
       expect(pending()).toHaveLength(0);
       expect(spy).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+// @akili-spec changes/itsm-2153-portfolio-overview-adjustments/w1w2-contributing-projects-detail (WCP-T-3)
+describe('PortfolioProjectsBlockComponent KPI lists (WCP-T-3)', () => {
+  const copy = PORTFOLIO_OVERVIEW_COPY.projects;
+  let http: HttpTestingController;
+  let listSpy: jest.SpyInstance;
+  let listCalls: { versionId: number | undefined; subject: Subject<any> }[];
+  let exportSpy: jest.Mock;
+
+  const project = (n: number, over: Partial<PortfolioBilateralProjectListItem> = {}): PortfolioBilateralProjectListItem => ({
+    id: n,
+    code: `P${n}`,
+    name: `Project ${n}`,
+    ownerCenter: { code: 'C1', acronym: 'AC' },
+    programCodes: ['SP01'],
+    hasBilateral: n % 2 === 0,
+    hasW1w2: n % 3 === 0,
+    w1w2Results: n % 3 === 0 ? [{ resultCode: 100 + n, title: `Result ${n}`, leadProgramCode: 'SP01', statusName: 'Submitted' }] : [],
+    ...over
+  });
+  const listBody = (versionId: number, projects: PortfolioBilateralProjectListItem[]) => ({ response: { versionId, phaseYear: 2026, projects } });
+  const aggregate = {
+    response: {
+      versionId: 36,
+      phaseName: 'R',
+      phaseYear: 2026,
+      totals: { mapped: 51, withBilateralResults: 25, w1w2Contributors: 17 },
+      byProgram: [],
+      byCenter: [],
+      unmappedWithBilateralResults: 0
+    }
+  };
+
+  function create(versionId: number | null = 36) {
+    listCalls = [];
+    exportSpy = jest.fn().mockResolvedValue(undefined);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ExportTablesService, useValue: { exportExcelSheets: exportSpy } },
+        { provide: CentersService, useValue: { getData: jest.fn().mockResolvedValue([]) } }
+      ]
+    });
+    http = TestBed.inject(HttpTestingController);
+    listSpy = jest.spyOn(TestBed.inject(ResultsApiService), 'GET_PortfolioBilateralProjectList').mockImplementation(((v?: number) => {
+      const subject = new Subject<any>();
+      listCalls.push({ versionId: v, subject });
+      return subject.asObservable();
+    }) as any);
+    const fixture = TestBed.createComponent(PortfolioProjectsBlockComponent);
+    fixture.componentRef.setInput('versionId', versionId);
+    fixture.detectChanges();
+    return fixture;
+  }
+  type Fixture = ReturnType<typeof create>;
+  const q = (f: Fixture, selector: string) => f.nativeElement.querySelector(selector) as HTMLElement | null;
+  const qa = (f: Fixture, selector: string) => Array.from(f.nativeElement.querySelectorAll(selector)) as HTMLElement[];
+  const click = (f: Fixture, testid: string) => {
+    (q(f, `[data-testid="${testid}"]`) as HTMLElement).click();
+    f.detectChanges();
+  };
+  const ready = async (f: Fixture) => {
+    const reqs = http.match(r => r.url.includes('portfolio/bilateral-projects') && !r.url.includes('/list'));
+    reqs.forEach(r => r.flush(aggregate));
+    await f.whenStable();
+    f.detectChanges();
+  };
+  const resolveList = async (f: Fixture, index: number, body: any) => {
+    listCalls[index].subject.next(body);
+    listCalls[index].subject.complete();
+    await f.whenStable();
+    f.detectChanges();
+  };
+
+  afterEach(() => {
+    http.match(() => true);
+    TestBed.resetTestingModule();
+  });
+
+  it('F1: first paint makes 1 aggregate call and 0 list calls (NFR-4)', async () => {
+    const f = create();
+    expect(http.match(r => r.url.includes('portfolio/bilateral-projects')).length).toBe(1);
+    await ready(f);
+    expect(listSpy).toHaveBeenCalledTimes(0);
+  });
+
+  it('F2: open W1/W2, close, open Mapped gives 1 list call', async () => {
+    const f = create();
+    await ready(f);
+    click(f, 'projects-kpi-w1w2');
+    await resolveList(f, 0, listBody(36, [project(1), project(3)]));
+    click(f, 'projects-kpi-w1w2');
+    click(f, 'projects-kpi-mapped');
+    expect(listSpy).toHaveBeenCalledTimes(1);
+    expect(qa(f, '[data-testid="projects-list-row"]').length).toBe(2);
+  });
+
+  const codes = (f: Fixture) => qa(f, '[data-testid="projects-list-row"]').map(r => /P\d+-\d+/.exec(r.textContent ?? '')?.[0]);
+  const forVersion = (v: number) => [project(1, { code: `P${v}-1` }), project(2, { code: `P${v}-2` })];
+
+  it('F3: a late response of the old version never renders, and the new version refetches and renders its own rows', async () => {
+    const f = create(35);
+    await ready(f);
+    click(f, 'projects-kpi-mapped');
+    expect(listCalls[0].versionId).toBe(35);
+    f.componentRef.setInput('versionId', 36);
+    f.detectChanges();
+    await ready(f);
+    expect(q(f, '[data-testid="projects-list-panel"]')).toBeNull();
+    click(f, 'projects-kpi-mapped');
+    expect(listCalls[1].versionId).toBe(36);
+    // v35 resolves late, while the v36 call is still pending
+    await resolveList(f, 0, listBody(35, forVersion(35)));
+    expect(codes(f)).toEqual([]);
+    expect(q(f, '[data-testid="projects-list-loading"]')).not.toBeNull();
+    await resolveList(f, 1, listBody(36, forVersion(36)));
+    expect(codes(f)).toEqual(['P36-1', 'P36-2']);
+    expect(listSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('F3c: a late response of the old version that lands while the panel is closed leaves no cached rows behind', async () => {
+    const f = create(35);
+    await ready(f);
+    click(f, 'projects-kpi-mapped');
+    f.componentRef.setInput('versionId', 36);
+    f.detectChanges();
+    await ready(f);
+    await resolveList(f, 0, listBody(35, forVersion(35)));
+    expect(f.componentInstance.listStatus()).toBe('idle');
+    click(f, 'projects-kpi-mapped');
+    expect(listCalls[1].versionId).toBe(36);
+    expect(codes(f)).toEqual([]);
+    await resolveList(f, 1, listBody(36, forVersion(36)));
+    expect(codes(f)).toEqual(['P36-1', 'P36-2']);
+  });
+
+  it('F3b: the version guard alone drops a response that lands after the input changed but before the reset ran', async () => {
+    const f = create(35);
+    await ready(f);
+    click(f, 'projects-kpi-mapped');
+    // the input is already 36 but no change detection has run, so no cancel was emitted yet
+    f.componentRef.setInput('versionId', 36);
+    // synchronous emit: nothing (no whenStable, no change detection) lets the reset effect run first
+    listCalls[0].subject.next(listBody(35, forVersion(35)));
+    listCalls[0].subject.complete();
+    expect(f.componentInstance.listStatus()).toBe('loading');
+    expect(f.componentInstance.listCount()).toBe(0);
+    f.detectChanges();
+    await ready(f);
+    expect(codes(f)).toEqual([]);
+    click(f, 'projects-kpi-mapped');
+    expect(listCalls[1].versionId).toBe(36);
+    await resolveList(f, 1, listBody(36, forVersion(36)));
+    expect(codes(f)).toEqual(['P36-1', 'P36-2']);
+  });
+
+  it('F4: aria-expanded toggles on the clicked card only and a second click closes', async () => {
+    const f = create();
+    await ready(f);
+    click(f, 'projects-kpi-w1w2');
+    const exp = (id: string) => q(f, `[data-testid="${id}"]`)?.getAttribute('aria-expanded');
+    expect([exp('projects-kpi-mapped'), exp('projects-kpi-with-bilateral'), exp('projects-kpi-w1w2')]).toEqual(['false', 'false', 'true']);
+    expect(q(f, '[data-testid="projects-kpi-w1w2"]')?.getAttribute('aria-controls')).toBe(q(f, '[data-testid="projects-list-panel"]')?.id);
+    click(f, 'projects-kpi-w1w2');
+    expect(q(f, '[data-testid="projects-list-panel"]')).toBeNull();
+    expect(exp('projects-kpi-w1w2')).toBe('false');
+  });
+
+  it('F5: 51 projects show 50 rows, then 51 after Show all; the export gets 51 either way', async () => {
+    const f = create();
+    await ready(f);
+    click(f, 'projects-kpi-mapped');
+    await resolveList(f, 0, listBody(36, Array.from({ length: 51 }, (_, i) => project(i + 1))));
+    expect(qa(f, '[data-testid="projects-list-row"]').length).toBe(50);
+    expect(q(f, '[data-testid="projects-list-show-all"]')?.textContent).toContain('51');
+    await f.componentInstance.exportToExcel();
+    expect(exportSpy.mock.calls[0][0][0].rows.length).toBe(51);
+    click(f, 'projects-list-show-all');
+    expect(qa(f, '[data-testid="projects-list-row"]').length).toBe(51);
+    await f.componentInstance.exportToExcel();
+    expect(exportSpy.mock.calls[1][0][0].rows.length).toBe(51);
+  });
+
+  it('F6: a second export while the first is pending is ignored; a rejection resets the label', async () => {
+    const f = create();
+    await ready(f);
+    click(f, 'projects-kpi-mapped');
+    await resolveList(f, 0, listBody(36, [project(1)]));
+    let reject!: (e: unknown) => void;
+    exportSpy.mockReturnValueOnce(new Promise((_, rej) => (reject = rej)));
+    const first = f.componentInstance.exportToExcel().catch(() => undefined);
+    await f.componentInstance.exportToExcel();
+    f.detectChanges();
+    expect(exportSpy).toHaveBeenCalledTimes(1);
+    expect(q(f, '[data-testid="projects-list-export"]')?.textContent).toContain(copy.exporting);
+    const exportBtn = q(f, '[data-testid="projects-list-export"]');
+    expect(exportBtn?.getAttribute('aria-busy')).toBe('true');
+    expect(exportBtn?.hasAttribute('disabled')).toBe(true);
+    reject(new Error('x'));
+    await first;
+    f.detectChanges();
+    expect(q(f, '[data-testid="projects-list-export"]')?.textContent).toContain(copy.exportLabel);
+  });
+
+  it('F7: the KPI value selector still reads inside the button', async () => {
+    const f = create();
+    await ready(f);
+    expect(q(f, '[data-testid="projects-kpi-w1w2"] [data-testid="projects-kpi-value"]')?.textContent?.trim()).toBe('17');
+    expect(q(f, '[data-testid="projects-kpi-w1w2"]')?.tagName).toBe('BUTTON');
+  });
+
+  it('shows the whole-portfolio caption in the panel when filters are active, and Retry refetches the list only', async () => {
+    const f = create();
+    await ready(f);
+    f.componentRef.setInput('programs', new Set(['SP01']));
+    click(f, 'projects-kpi-mapped');
+    listCalls[0].subject.error(new Error('boom'));
+    await f.whenStable();
+    f.detectChanges();
+    expect(q(f, '[data-testid="projects-list-error"]')).not.toBeNull();
+    click(f, 'projects-list-retry');
+    expect(listSpy).toHaveBeenCalledTimes(2);
+    expect(http.match(r => r.url.includes('portfolio/bilateral-projects')).length).toBe(0);
+    await resolveList(f, 1, listBody(36, []));
+    expect(q(f, '[data-testid="projects-list-empty"]')?.textContent).toContain(copy.listEmpty);
+    expect(q(f, '[data-testid="projects-list-caption"]')?.textContent).toContain(PORTFOLIO_OVERVIEW_COPY.filters.totalsWholePortfolio);
   });
 });
