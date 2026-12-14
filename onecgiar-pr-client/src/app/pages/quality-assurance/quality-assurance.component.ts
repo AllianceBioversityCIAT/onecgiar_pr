@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, OnDestroy, OnInit, signal, untracked } from '@angular/core';
 import { ApiService } from '../../shared/services/api/api.service';
 import { ResultLevelService } from '../results/pages/result-creator/services/result-level.service';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -19,6 +19,11 @@ export type QaSpEmbedMode = 'new' | 'legacy';
 export function resolveQaSpEmbed(value: unknown): QaSpEmbedMode {
   return value === 'new' ? 'new' : 'legacy';
 }
+/**
+ * Program role ids (Lead 3, Co-Lead 4, Coordinator 5, Member 6): the set `GET api/qa/sp-link` accepts.
+ * Guest and the other ids get a 403 there, so `new` mode does not offer those programs.
+ */
+export const QA_SP_PROGRAM_ROLE_IDS: readonly number[] = [3, 4, 5, 6];
 export const QA_SP_GENERIC_ERROR = 'Quality Assurance could not be opened. Please try again.';
 
 /**
@@ -45,9 +50,17 @@ export class QualityAssuranceComponent implements OnInit, OnDestroy {
     public resultLevelSE: ResultLevelService,
     public sanitizer: DomSanitizer,
     private qaSE: QualityAssuranceService
-  ) {}
+  ) {
+    // Roles can be (re)applied after the first load (cache first, server later): recompute the options then.
+    effect(() => {
+      void this.api.rolesSE.rolesVersion;
+      untracked(() => this.rebuildEntityOptions());
+    });
+  }
 
+  /** Admin catalog from `GET_AllInitiatives`. The selector binds `entityOptions`. */
   allInitiatives = [];
+  readonly entityOptions = signal<any[]>([]);
   official_code = null;
   // Environments carry a trailing slash (`https://qatest…/`); strip it so the iframe is `/sp`, not `//sp`.
   qaUrl = (environment.qaUrl ?? '').replace(/\/+$/, '');
@@ -95,8 +108,7 @@ export class QualityAssuranceComponent implements OnInit, OnDestroy {
 
   GET_AllInitiatives() {
     if (!this.api.rolesSE.isAdmin) {
-      this.official_code = this.api.dataControlSE.myInitiativesListReportingByPortfolio[0]?.official_code;
-      if (this.official_code) this.selectOptionEvent(this.official_code);
+      this.rebuildEntityOptions();
       return;
     }
 
@@ -104,8 +116,51 @@ export class QualityAssuranceComponent implements OnInit, OnDestroy {
 
     this.api.resultsSE.GET_AllInitiatives(activePortfolio).subscribe(({ response }) => {
       this.allInitiatives = response;
-      this.official_code = this.allInitiatives[0]?.official_code;
-      if (this.official_code) this.selectOptionEvent(this.official_code);
+      this.rebuildEntityOptions();
+    });
+  }
+
+  // @akili-spec bugfix/qa-sp-select-entity-programs
+  /**
+   * Rebuilds the selector options (admin: the catalog; non-admin in `new` mode: only programs where the
+   * user is Lead/Co-Lead/Coordinator/Member; non-admin in `legacy`: unfiltered), one entry per program.
+   * A recompute is not a user action: a still-valid selection is left alone (no new code); otherwise the
+   * first option is selected, or the selection is cleared when there is none.
+   */
+  private rebuildEntityOptions() {
+    const options = this.uniqueByInitiative(this.optionsSource());
+    this.entityOptions.set(options);
+
+    if (options.length === 0) {
+      if (this.official_code) {
+        this.official_code = null;
+        this.loadIframe();
+      }
+      return;
+    }
+    if (this.official_code && options.some(option => option.official_code === this.official_code)) return;
+    this.selectOptionEvent(options[0].official_code);
+  }
+
+  private optionsSource(): any[] {
+    if (this.api.rolesSE.isAdmin) return this.allInitiatives ?? [];
+    const myInitiatives: any[] = this.api.dataControlSE.myInitiativesListReportingByPortfolio ?? [];
+    if (this.qaSpEmbed !== 'new') return myInitiatives;
+
+    const programIds = new Set<number>(
+      (this.api.rolesSE.roles?.initiative ?? [])
+        .filter(row => QA_SP_PROGRAM_ROLE_IDS.includes(Number(row.role_id)))
+        .map(row => Number(row.initiative_id))
+    );
+    return myInitiatives.filter(initiative => programIds.has(Number(initiative.initiative_id)));
+  }
+
+  private uniqueByInitiative(list: any[]): any[] {
+    const seen = new Set<unknown>();
+    return list.filter(item => {
+      if (seen.has(item.initiative_id)) return false;
+      seen.add(item.initiative_id);
+      return true;
     });
   }
 
