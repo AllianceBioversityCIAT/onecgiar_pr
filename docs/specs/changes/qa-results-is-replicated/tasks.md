@@ -18,7 +18,7 @@
 
 ## T-1: Send `is_replicated` on each list item and document it
 
-- **Status:** [ ]
+- **Status:** [x]
 - **Size:** S
 - **Depends on:** none
 - **Requirements:** QRI-R-1, QRI-R-2, QRI-R-3 (all clauses above)

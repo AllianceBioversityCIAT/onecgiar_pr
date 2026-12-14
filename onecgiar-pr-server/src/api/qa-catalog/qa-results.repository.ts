@@ -62,6 +62,8 @@ export interface EligibleResultRow {
   program: { clarisa_id: number; code: string };
   result_type_key: string;
   submitted_at: string | null;
+  /** QRI-R-1: the result carries the `is_replicated` flag (null/absent in DB reads as false). */
+  is_replicated: boolean;
 }
 
 /** QRF-R-6 breakdown of the filtered set. */
@@ -119,6 +121,7 @@ export class QaResultsRepository {
     const sql = `SELECT r.id AS result_id,
   r.result_code AS result_code,
   r.result_type_id AS result_type_id,
+  r.is_replicated AS is_replicated,
   ci.id AS program_clarisa_id,
   ci.official_code AS program_code,
   (SELECT UNIX_TIMESTAMP(MAX(s.created_date))
@@ -135,6 +138,8 @@ LIMIT ? OFFSET ?`;
     return rows.map((row) => ({
       result_id: Number(row.result_id),
       result_code: Number(row.result_code),
+      // @akili-spec changes/qa-results-is-replicated
+      is_replicated: Number(row.is_replicated) === 1,
       program: {
         clarisa_id: Number(row.program_clarisa_id),
         code: String(row.program_code),
