@@ -1,4 +1,4 @@
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { QA_SP_GENERIC_ERROR, QA_SP_RELOAD_MESSAGE_TYPE, QualityAssuranceComponent, resolveQaSpEmbed } from './quality-assurance.component';
@@ -6,6 +6,9 @@ import { ApiService } from '../../shared/services/api/api.service';
 import { ResultLevelService } from '../results/pages/result-creator/services/result-level.service';
 import { QualityAssuranceService } from './quality-assurance.service';
 import { environment } from '../../../environments/environment';
+import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { CustomFieldsModule } from '../../custom-fields/custom-fields.module';
+import { RolesService } from '../../shared/services/global/roles.service';
 
 /**
  * P2-3911 — Science Program view of the new QA. The environment file is per-environment and
@@ -20,8 +23,8 @@ describe('QualityAssuranceComponent (P2-3911 SP link)', () => {
 
   const qaOrigin = new URL(environment.qaUrl).origin;
   const initiatives = [
-    { official_code: 'SP01', full_name: 'Program 1' },
-    { official_code: 'SP02', full_name: 'Program 2' }
+    { official_code: 'SP01', initiative_id: 1, full_name: 'Program 1' },
+    { official_code: 'SP02', initiative_id: 2, full_name: 'Program 2' }
   ];
 
   // Real DomSanitizer: the wrapped value is what Angular binds to the iframe.
@@ -36,7 +39,17 @@ describe('QualityAssuranceComponent (P2-3911 SP link)', () => {
       return of({ response: { code: `code+${codeCounter}/=`, expiresAt: '2026-11-17T12:01:00Z' } });
     });
     apiMock = {
-      rolesSE: { isAdmin: false, validateReadOnly: jest.fn() },
+      rolesSE: {
+        isAdmin: false,
+        validateReadOnly: jest.fn(),
+        roles: {
+          initiative: [
+            { role_id: 6, initiative_id: 1 },
+            { role_id: 6, initiative_id: 2 }
+          ]
+        },
+        rolesVersion: 0
+      },
       dataControlSE: {
         myInitiativesListReportingByPortfolio: initiatives,
         detailSectionTitle: jest.fn(),
@@ -332,5 +345,314 @@ describe('QualityAssuranceComponent (P2-3911 SP link)', () => {
       expect(el().querySelector('div.expand_icon')).toBeTruthy();
       expect(el().querySelector('.iframe_container').classList).not.toContain('iframe_container_new');
     });
+  });
+});
+
+/**
+ * QSE-FR-1.S1 — the REAL `app-pr-select` (CustomFieldsModule), not a stub: the bug was the select
+ * rendering its read-only text branch for non-admins because the global `RolesService.readOnly` is
+ * true. A stub cannot see that. Template tags other than the select are still ignored.
+ */
+describe('QualityAssuranceComponent (QSE select editability, real app-pr-select)', () => {
+  let fixture: ComponentFixture<QualityAssuranceComponent>;
+
+  const el = () => fixture.nativeElement as HTMLElement;
+
+  beforeEach(async () => {
+    const initiatives = [{ official_code: 'SP01', initiative_id: 1, full_name: 'Program 1' }];
+    const apiMock = {
+      rolesSE: {
+        isAdmin: false,
+        validateReadOnly: jest.fn(),
+        roles: { initiative: [{ role_id: 6, initiative_id: 1 }] },
+        rolesVersion: 0
+      },
+      dataControlSE: {
+        myInitiativesListReportingByPortfolio: initiatives,
+        detailSectionTitle: jest.fn(),
+        getCurrentPhases: () => of({ response: [] }),
+        reportingCurrentPhase: { portfolioAcronym: 'P25' },
+        show_qa_full_screen: false
+      },
+      resultsSE: {
+        GET_AllInitiatives: jest.fn(() => of({ response: initiatives })),
+        GET_QaSpLink: jest.fn(() => of({ response: { code: 'c', expiresAt: 'x' } })),
+        GET_ClarisaQaToken: jest.fn(() => of({ response: { token: 't' } }))
+      }
+    };
+
+    await TestBed.configureTestingModule({
+      declarations: [QualityAssuranceComponent],
+      imports: [HttpClientTestingModule, CustomFieldsModule],
+      providers: [
+        { provide: ApiService, useValue: apiMock },
+        { provide: QualityAssuranceService, useValue: {} },
+        { provide: ResultLevelService, useValue: {} }
+      ],
+      schemas: [NO_ERRORS_SCHEMA]
+    }).compileComponents();
+
+    // The global lock a non-admin gets from `validateReadOnly` (`readOnly = role_id != 1`).
+    TestBed.inject(RolesService).readOnly = true;
+
+    fixture = TestBed.createComponent(QualityAssuranceComponent);
+    fixture.componentInstance.qaSpEmbed = 'new';
+  });
+
+  afterEach(() => fixture.destroy());
+
+  it.each(['new', 'legacy'] as const)("renders the interactive dropdown for a read-only non-admin in '%s' mode, not the read-only text", mode => {
+    fixture.componentInstance.qaSpEmbed = mode;
+    fixture.detectChanges();
+
+    expect(el().querySelector('app-pr-select .custom_select')).not.toBeNull();
+    expect(el().querySelector('app-pr-select .text-secondary-400')).toBeNull();
+  });
+});
+
+/**
+ * QSE-FR-1.S2 / QSE-FR-2 — options and selection. Roles and the program list are the fixtures; the
+ * mixed role ids, the mixed id types (string in roles, number in the list) and the duplicate rows are
+ * deliberate: a fixture on which the filter, the numeric compare or the dedupe could be dropped
+ * unnoticed would prove nothing.
+ */
+describe('QualityAssuranceComponent (QSE entity options)', () => {
+  const GUEST = 2;
+  const MEMBER = 6;
+  let fixture: ComponentFixture<QualityAssuranceComponent>;
+  let component: QualityAssuranceComponent;
+  let getQaSpLink: jest.Mock;
+  let apiMock: any;
+  let rolesVersion: WritableSignal<number>;
+  let codeCounter: number;
+
+  const programs = [
+    { official_code: 'SP01', initiative_id: 1, full_name: 'Program 1' },
+    { official_code: 'SP02', initiative_id: 2, full_name: 'Program 2' },
+    { official_code: 'SP06', initiative_id: 6, full_name: 'Program 6' },
+    { official_code: 'SP09', initiative_id: 9, full_name: 'Program 9' }
+  ];
+  const el = () => fixture.nativeElement as HTMLElement;
+  const codes = () => component.entityOptions().map(o => o.official_code);
+  const setRoles = (initiative: any[] | undefined) => (apiMock.rolesSE.roles = initiative ? { initiative } : {});
+  const bumpRoles = () => {
+    rolesVersion.update(v => v + 1);
+    fixture.detectChanges();
+  };
+  const lastUrl = () => (component.sanitizedUrl() as any)?.changingThisBreaksApplicationSecurity as string;
+  const placeholder = () => el().querySelector('app-no-data-text[title="Select an Initiative to display the content"]');
+  const fourProgramRoles = [
+    { role_id: 3, initiative_id: '1' },
+    { role_id: 4, initiative_id: 2 },
+    { role_id: 5, initiative_id: '6' },
+    { role_id: 6, initiative_id: 9 }
+  ];
+
+  beforeEach(async () => {
+    codeCounter = 0;
+    rolesVersion = signal(0);
+    getQaSpLink = jest.fn(() => {
+      codeCounter += 1;
+      return of({ response: { code: `code${codeCounter}`, expiresAt: 'x' } });
+    });
+    apiMock = {
+      rolesSE: {
+        isAdmin: false,
+        validateReadOnly: jest.fn(),
+        roles: { initiative: fourProgramRoles },
+        get rolesVersion() {
+          return rolesVersion();
+        }
+      },
+      dataControlSE: {
+        myInitiativesListReportingByPortfolio: programs,
+        detailSectionTitle: jest.fn(),
+        getCurrentPhases: () => of({ response: [] }),
+        reportingCurrentPhase: { portfolioAcronym: 'P25' },
+        show_qa_full_screen: false
+      },
+      resultsSE: {
+        GET_AllInitiatives: jest.fn(() => of({ response: programs })),
+        GET_QaSpLink: getQaSpLink,
+        GET_ClarisaQaToken: jest.fn(() => of({ response: { token: 't' } }))
+      }
+    };
+
+    await TestBed.configureTestingModule({
+      declarations: [QualityAssuranceComponent],
+      providers: [
+        { provide: ApiService, useValue: apiMock },
+        { provide: QualityAssuranceService, useValue: {} },
+        { provide: ResultLevelService, useValue: {} }
+      ],
+      schemas: [NO_ERRORS_SCHEMA]
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(QualityAssuranceComponent);
+    component = fixture.componentInstance;
+    component.qaSpEmbed = 'new';
+  });
+
+  afterEach(() => fixture.destroy());
+
+  it('S1: four program roles list four programs, select SP01 and ask for one code', () => {
+    fixture.detectChanges();
+
+    expect(codes()).toEqual(['SP01', 'SP02', 'SP06', 'SP09']);
+    expect(component.official_code).toBe('SP01');
+    expect(getQaSpLink.mock.calls).toEqual([['SP01']]);
+  });
+
+  it('S2: a Guest-only program is not listed', () => {
+    setRoles([
+      { role_id: MEMBER, initiative_id: 1 },
+      { role_id: GUEST, initiative_id: 2 },
+      { role_id: 3, initiative_id: 6 }
+    ]);
+    fixture.detectChanges();
+
+    expect(codes()).toEqual(['SP01', 'SP06']);
+  });
+
+  it('S2: one program role lists and auto-selects exactly that program', () => {
+    setRoles([{ role_id: 3, initiative_id: 6 }]);
+    fixture.detectChanges();
+
+    expect(codes()).toEqual(['SP06']);
+    expect(component.official_code).toBe('SP06');
+    expect(getQaSpLink.mock.calls).toEqual([['SP06']]);
+  });
+
+  it('S3: no program role yet lists nothing, asks for no code, shows the placeholder, and fills when the roles arrive', () => {
+    setRoles(undefined);
+    fixture.detectChanges();
+
+    expect(component.entityOptions()).toEqual([]);
+    expect(getQaSpLink).not.toHaveBeenCalled();
+    expect(placeholder()).not.toBeNull();
+    expect(el().querySelector('.iframe_container')).toBeNull();
+
+    // Roles arrive AFTER the first render (cache first, server later): no reload, no observer fire.
+    setRoles([
+      { role_id: MEMBER, initiative_id: 1 },
+      { role_id: MEMBER, initiative_id: 2 }
+    ]);
+    bumpRoles();
+
+    expect(codes()).toEqual(['SP01', 'SP02']);
+    expect(component.official_code).toBe('SP01');
+    expect(getQaSpLink.mock.calls).toEqual([['SP01']]);
+    expect(el().querySelector('.iframe_container')).not.toBeNull();
+  });
+
+  it('S4: an admin gets the GET_AllInitiatives list, whatever the roles say, and allInitiatives is kept', () => {
+    apiMock.rolesSE.isAdmin = true;
+    setRoles(undefined);
+    fixture.detectChanges();
+
+    expect(apiMock.resultsSE.GET_AllInitiatives).toHaveBeenCalledWith('P25');
+    expect(component.entityOptions()).toEqual(programs);
+    expect(component.allInitiatives).toEqual(programs);
+    expect(getQaSpLink.mock.calls).toEqual([['SP01']]);
+  });
+
+  it('S5: legacy lists a Guest program too and asks for no new-QA code', () => {
+    component.qaSpEmbed = 'legacy';
+    setRoles([
+      { role_id: MEMBER, initiative_id: 1 },
+      { role_id: GUEST, initiative_id: 2 }
+    ]);
+    fixture.detectChanges();
+
+    expect(codes()).toEqual(['SP01', 'SP02', 'SP06', 'SP09']);
+    expect(getQaSpLink).not.toHaveBeenCalled();
+    expect(apiMock.resultsSE.GET_ClarisaQaToken).toHaveBeenCalledWith('SP01');
+  });
+
+  it.each(['new', 'legacy'] as const)("S6 '%s': Guest and Member rows on one program list it once", mode => {
+    component.qaSpEmbed = mode;
+    apiMock.dataControlSE.myInitiativesListReportingByPortfolio = [programs[0], { ...programs[0] }, programs[1]];
+    setRoles([
+      { role_id: GUEST, initiative_id: 1 },
+      { role_id: MEMBER, initiative_id: 1 },
+      { role_id: MEMBER, initiative_id: 2 }
+    ]);
+    fixture.detectChanges();
+
+    expect(codes()).toEqual(['SP01', 'SP02']);
+  });
+
+  describe('recompute (roles refreshed after the first render)', () => {
+    it('keeps a still-valid selection and asks for no new code', () => {
+      fixture.detectChanges();
+      expect(getQaSpLink).toHaveBeenCalledTimes(1);
+
+      setRoles([...fourProgramRoles, { role_id: MEMBER, initiative_id: 1 }]);
+      bumpRoles();
+      bumpRoles();
+
+      expect(codes()).toEqual(['SP01', 'SP02', 'SP06', 'SP09']);
+      expect(component.official_code).toBe('SP01');
+      expect(getQaSpLink).toHaveBeenCalledTimes(1);
+    });
+
+    it('selects the first remaining program when the selected one is dropped', () => {
+      fixture.detectChanges();
+
+      setRoles([
+        { role_id: MEMBER, initiative_id: 2 },
+        { role_id: MEMBER, initiative_id: 9 }
+      ]);
+      bumpRoles();
+
+      expect(codes()).toEqual(['SP02', 'SP09']);
+      expect(component.official_code).toBe('SP02');
+      expect(getQaSpLink.mock.calls.map(c => c[0])).toEqual(['SP01', 'SP02']);
+    });
+
+    it('clears the selection when no program is left: iframe hidden, no code requested', () => {
+      fixture.detectChanges();
+      expect(el().querySelector('.iframe_container')).not.toBeNull();
+
+      setRoles(undefined);
+      bumpRoles();
+
+      expect(component.entityOptions()).toEqual([]);
+      expect(component.official_code).toBeNull();
+      expect(component.showIframe()).toBe(false);
+      expect(el().querySelector('.iframe_container')).toBeNull();
+      expect(placeholder()).not.toBeNull();
+      expect(getQaSpLink).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the pending code request when no program is left', () => {
+      const pending = new Subject<any>();
+      getQaSpLink.mockReturnValueOnce(pending.asObservable());
+      fixture.detectChanges();
+      expect(pending.observed).toBe(true);
+
+      setRoles(undefined);
+      bumpRoles();
+      pending.next({ response: { code: 'stale', expiresAt: 'x' } });
+
+      expect(pending.observed).toBe(false);
+      expect(component.showIframe()).toBe(false);
+      expect(lastUrl()).toBeUndefined();
+    });
+  });
+
+  it('FR-1.S2: picking SP06 asks for SP06, and picking SP01 again gets a third, new code', () => {
+    fixture.detectChanges();
+    const first = lastUrl();
+
+    component.selectOptionEvent('SP06');
+    const second = lastUrl();
+    component.selectOptionEvent('SP01');
+    const third = lastUrl();
+
+    expect(getQaSpLink.mock.calls.map(c => c[0])).toEqual(['SP01', 'SP06', 'SP01']);
+    expect(second).toContain('code2');
+    expect(third).toContain('code3');
+    expect(new Set([first, second, third]).size).toBe(3);
   });
 });

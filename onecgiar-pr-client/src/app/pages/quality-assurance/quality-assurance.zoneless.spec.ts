@@ -31,6 +31,7 @@ class StubPrSelectComponent {
   @Input() placeholder: string;
   @Input() inlineStylesContainer: string;
   @Input() required: boolean;
+  @Input() editable: boolean;
   @Input() ngModel: any;
   @Output() ngModelChange = new EventEmitter<any>();
   nextValue: any = 'INIT-02';
@@ -54,7 +55,17 @@ describe('QualityAssuranceComponent (zoneless change detection)', () => {
     ];
 
     const apiMock = {
-      rolesSE: { isAdmin: false, validateReadOnly: jest.fn() },
+      rolesSE: {
+        isAdmin: false,
+        validateReadOnly: jest.fn(),
+        roles: {
+          initiative: [
+            { role_id: 6, initiative_id: 1 },
+            { role_id: 6, initiative_id: 2 }
+          ]
+        },
+        rolesVersion: 0
+      },
       dataControlSE: {
         myInitiativesListReportingByPortfolio: initiatives,
         detailSectionTitle: jest.fn(),
