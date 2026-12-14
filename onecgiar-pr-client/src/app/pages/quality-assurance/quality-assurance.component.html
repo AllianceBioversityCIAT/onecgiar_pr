@@ -1,7 +1,8 @@
 <div class="local_container section_container">
   <app-pr-select
     label="Select Entity"
-    [options]="this.api.rolesSE.isAdmin ? allInitiatives : this.api.dataControlSE.myInitiativesListReportingByPortfolio"
+    [options]="entityOptions()"
+    [editable]="true"
     [(ngModel)]="official_code"
     optionLabel="full_name"
     optionValue="official_code"
