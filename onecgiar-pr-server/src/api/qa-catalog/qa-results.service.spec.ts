@@ -33,6 +33,7 @@ const row = (
   program: { clarisa_id: program, code: `INIT-${program}` },
   result_type_key: type,
   submitted_at: at,
+  is_replicated: false,
   type,
 });
 
@@ -138,6 +139,7 @@ describe('QaResultsService.list', () => {
       program: { clarisa_id: 5, code: 'INIT-5' },
       result_type_key: 'policy_change',
       submitted_at: '2026-03-01T10:00:00.000Z',
+      is_replicated: false,
     });
   });
 
