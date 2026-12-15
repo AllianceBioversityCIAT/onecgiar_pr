@@ -47,6 +47,12 @@ One row per premise. Add a row for anything the design would have to be rewritte
 - **If false** is mandatory on every row, including `verified` ones — it is what makes a later refutation cheap to act on.
 - **Absent values:** no cell is left blank. A premise with nothing to check is not a premise; delete the row.
 - An endpoint-pair or parity claim is never `verified` from one side — both sides' predicates must be quoted side by side.
+- When the spec makes a previously immutable attribute mutable (owner, primary, status-locked field), add a premise listing every reader that renders a **past event** from that attribute's current value, and state how it will read the value at event time.
+- A claim of parity with a sibling ("same X contract as …") names the sibling's mechanism (class, mixin, input) at file:line and the measurement that proves it engages; a template comment is not evidence.
+- **Run every numeric gate once before approval.** Any count, sum, threshold or projected measurement a spec states as a gate must be executed against the current baseline at specify time, with the observed value recorded beside the expected one. A stated number that was never run is not a gate.
+- A citation to another document's changelog/narrative note is not a verification — it is a pointer to someone else's claim. Before a Premise Ledger row is marked verified, the cited behavior MUST be independently reproduced (a command run, a screenshot taken, a direct code read) against the *actual* reported symptom, not against a similarly-worded past incident.
+- When a premise documents a KNOWN EXCEPTION to a safety rule (e.g., "component X's local state is invisible to the shared check, so X is carved out"), explicitly ask whether the exception is a singleton or a member of a class — grep for the same *shape* of gap (a component-local signal/timer that delays reaching the shared state) across sibling components before accepting the carve-out as closed.
+- A fallback or remedy that names an existing artifact (token, helper, constant, file) gets its own premise row, verified by reading that artifact before approval.
 
 ---
 
@@ -57,7 +63,7 @@ One row per premise. Add a row for anything the design would have to be rewritte
 Reference the modules in `docs/trd/trd.md`:
 
 - **Server modules touched:** `api/<...>`, `shared/<...>`, `auth/<...>`, etc.
-- **Client modules touched:** `pages/<feature>/...`, `shared/services/api/...`.
+- **Client modules touched:** `pages/<feature>/...`, `shared/services/api/...`. Name the live create surface by tracing the user click (URL + screenshot footer) to the mounted component — a sibling modal with the same fields is out of scope unless that click actually opens it.
 - **External integrations touched:** CLARISA endpoints, ToC services, Cognito, RMQ queues, S3, SharePoint, Pusher.
 
 ### 2.2 Sequence / interaction diagram
@@ -125,6 +131,8 @@ For each endpoint:
 | **Errors** | List error codes + messages (no leaked internals). |
 | **Telemetry** | What gets logged on success / failure (without secrets). |
 
+If an existing UI already paints a code this spec will reuse, name the HTTP response field that carries it. A sibling GET that stores the mapping is not that field unless the serialize (or a live dump) shows it.
+
 ### 4.2 Bilateral / platform-report impact
 
 If this spec touches `/api/bilateral/*` or `/api/platform-report/*`:
@@ -164,6 +172,9 @@ Cite the relevant project-level workflow (W1..W8 in `docs/trd/trd.md`).
 - New / modified components (prefer extending `shared/components/` and `shared/sections-components/` before adding a feature-only component).
 - New API methods following `HTTP_METHOD_descriptiveName` in `shared/services/api/results-api.service.ts` or a feature-local API service.
 - State boundary: where the state lives (component-local / feature service / shared service).
+- Client `effect()` blocks that write persistence signals must compare-before-write; pair load and prune in separate effects with `untracked()` for side effects that must not become dependencies.
+- When designing entity/filter controls in a specific organizational scope (e.g. Center, Initiative), derive options from the organizational catalog (e.g. Center Projects), not the result row dataset, so zero-result items remain selectable and contributing foreign items do not pollute the domain.
+- When a DTO field is `0 | 1 | null`, client guards must reject `null`/`undefined` before `Number(x) === 0`; cite `Number(null) === 0` as the canonical trap.
 
 ### 6.3 Design system usage
 
@@ -172,6 +183,7 @@ Cite the relevant project-level workflow (W1..W8 in `docs/trd/trd.md`).
 - Responsive plan (which breakpoints behave specially — follow `docs/ux-ui/design.md` §9).
 - A11y notes — focus order, labels, live regions per `docs/ux-ui/design.md` §10.
 - i18n keys touched under `src/app/internationalization/`.
+- For every requirement of the form "A and B MUST NOT be shown at the same time", the design states both orderings: A starting while B is open, and B opening while A is active — a start-time guard alone covers half the invariant.
 
 ### 6.4 Real-time / notification UX
 
@@ -218,12 +230,13 @@ Cite the relevant project-level workflow (W1..W8 in `docs/trd/trd.md`).
 - Workflow tests: full status / phase transitions through `result-review-history`.
 - Payload tests: bilateral / platform-report shapes (compare to fixtures derived from `bilateral-result-summaries.en.md`).
 - Coverage uplift: name modules expected to cross the 60/60/60/50 thresholds (server) and 60/60/60/50 (client) per `docs/trd/trd.md` §10.
+- When a requirement is about UI visibility (`MUST show a banner/toast/modal`), the Testing Plan must require a DOM-level assertion taken after change detection runs — an assertion against only the underlying service's/store's in-memory state is not sufficient evidence of visibility.
 
 ---
 
 ## 11. Backwards Compatibility & Migration Plan
 
-- Database migration up/down ordering.
+- Database migration up/down ordering. Rollout steps that include a database migration MUST list "apply and verify the migration" as an explicit step per environment, naming the command and the verification query.
 - API contract: additive, deprecated, or `v2`?
 - Feature flag / global parameter rollout if needed.
 - Data backfill: required? where? rollback path?
@@ -234,6 +247,9 @@ Cite the relevant project-level workflow (W1..W8 in `docs/trd/trd.md`).
 ## 12. Design Decisions (ADRs)
 
 Capture each non-obvious choice. Lightweight ADR format — no need for a separate file unless the decision is huge.
+
+- A design decision that claims an existing shared component "already does X" (a UX pattern, an accessibility affordance, a behavior) MUST cite verified evidence from that component's own source file — never assume from observed UI behavior or memory alone.
+- When a Reviewer finds an async/child-writer-mutates-after-snapshot bug in one component, the remediation MUST include a sanity sweep of every other writer into the same tracked object for the identical unguarded pattern — not just a fix scoped to the one writer named in that review round.
 
 ### `<MOD>-DD-1` — Title
 
@@ -251,6 +267,7 @@ Promote cross-cutting decisions to `docs/ux-ui/design.md` §12 (UX) or `docs/trd
 - Known unknowns this design accepts.
 - Future work items that this spec deliberately defers.
 - Risks (operational, data-quality, downstream-consumer) and mitigations.
+- For every external system the design depends on (identity provider, cloud account, queue), the spike or Full-depth design MUST record the PROD counterpart: account, region, who holds deploy permissions, and the deploy mechanism. An open PROD-access question blocks the design decision, not the rollout.
 
 ---
 

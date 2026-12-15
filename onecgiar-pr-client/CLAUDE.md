@@ -395,6 +395,7 @@ The interceptor triggers green-checks refresh for Result Detail routes and IPSR 
 - Config: `cypress.config.js`; env example `cypress.env.js.example`.
 - Tests under `cypress/e2e/**/*.cy.ts` (spec pattern `cypress/e2e/**/*.{js,jsx,ts,tsx}`).
 - Cypress is the place to assert **full user flows** — submission, QA review, phase switching, share request.
+- Geometry assertions MUST read the real window (`win.innerWidth`, element rects), never `Cypress.config('viewportWidth'|'viewportHeight')` — those stay at the configured default after `cy.viewport()`; assert `win.innerWidth === requested` right after each `cy.viewport`.
 
 ### 🛑 Verifying in a REAL browser — two traps that cost a whole session (2026-08-21)
 
@@ -418,6 +419,10 @@ await page.evaluate(({t, u}) => {
 
 With both keys the same session reports `isAdmin: true`, `readOnly: false` and renders the actions.
 
+**Window-targeted scrolls land under the sticky `.app-shell-header`** (≈170 px at 375 px, banner wraps): any `scrollIntoView` / library auto-scroll (driver.js `block:'start'`) needs `scroll-margin-top` ≥ the header's bottom, and a design premise "element visible after scroll" must be HITL-checked at 375 px.
+
+**Cypress CT and Jest compile with webpack; `ng serve`/production use `@angular/build` (esbuild).** A CT green is not evidence for a CSS-cascade/positioning defect seen on `ng serve` — keep a HITL (or authenticated E2E) check on the live dev server in the DoD for such tasks.
+
 **2. Never trust a dev server you did not start.**
 
 A long-running `ng serve` can keep serving a **stale bundle** while the files on disk are already
@@ -433,6 +438,8 @@ window.ng.getComponent(document.querySelector('app-dashboard-lab')).someMethod.t
 If it does not match disk, start your **own** server on a free port (`npm start -- --port 4500`) and
 verify there. **Do not kill or restart a server someone else is using** — check the owner first with
 `lsof -tiTCP:4200 -sTCP:LISTEN` and `lsof -a -p <pid> -d cwd`.
+
+`ngc --noEmit` is not a compile gate: the esbuild dev server types template `$event`/`viewChild` options more strictly and, after an error, silently keeps serving the last good build. Before any browser check, confirm the served `main.js` (or chunk) contains the task's new symbols.
 
 **Bonus:** `window.ng.getComponent(el)` is the fastest way to read live signals/state
 (`canReportResults()`, `contributingCenters()`, …) without wiring up UI interactions — invaluable for
@@ -471,6 +478,8 @@ lay out. So the **custom-fields are validated with Cypress Component Testing**, 
 (NOT wired into CI — there is no Cypress GitHub Actions workflow)**; their purpose is to let a
 developer or an AI agent self-verify these components locally. Run them and expect green before
 committing any `custom-fields/` change:
+
+Before changing a page's behaviour — including from `/akili-quick` — run `npm run test:ct:changed` (or `npm run affected` to see why). A `*.cy.ts` reaches its subject through `templateUrl`, so a changed-files walk over imports does not surface it: `quick/bilateral-review-default-pending` updated the Jest spec and left nine CT gates red for a week.
 
 ```bash
 npm run test:ct            # runs all src/**/*.cy.ts headless — expect "All specs passed!"

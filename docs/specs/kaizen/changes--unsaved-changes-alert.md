@@ -55,7 +55,7 @@
 | Target | `docs/specs/general-setup/design.md` (or the nearest durable review-checklist home for dirty-tracking specs) |
 | Edit | When a Reviewer finds an async/child-writer-mutates-after-snapshot bug in one component, the remediation MUST include a sanity sweep of every other writer into the same tracked object for the identical unguarded pattern — not just a fix scoped to the one writer named in that review round. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

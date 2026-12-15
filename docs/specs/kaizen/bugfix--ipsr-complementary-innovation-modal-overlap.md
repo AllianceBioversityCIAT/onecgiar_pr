@@ -62,7 +62,7 @@
 | Target | `onecgiar-pr-client/CLAUDE.md` §9 (`### E2E (Cypress)`) |
 | Edit | Add: "Geometry assertions MUST read the real window (`win.innerWidth`, element rects), never `Cypress.config('viewportWidth'|'viewportHeight')` — those stay at the configured default after `cy.viewport()`; assert `win.innerWidth === requested` right after each `cy.viewport`." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -72,7 +72,7 @@
 | Target | `onecgiar-pr-client/CLAUDE.md` §9 (`### 🛑 Verifying in a REAL browser`) |
 | Edit | Add: "Cypress CT and Jest compile with webpack; `ng serve`/production use `@angular/build` (esbuild). A CT green is not evidence for a CSS-cascade/positioning defect seen on `ng serve` — keep a HITL (or authenticated E2E) check on the live dev server in the DoD for such tasks." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 

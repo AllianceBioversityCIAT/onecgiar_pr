@@ -55,7 +55,7 @@ Kind: guide-sync
 Target: onecgiar-pr-client/src/AGENTS.md
 Section: ## Common Pitfalls & Reactive Architecture
 Severity: high
-Status: pending
+Status: applied (2026-12-15)
 Content: |
   - **Native DOM alert callbacks and NgZone**: Services injecting raw DOM dialogs (e.g. `CustomizedAlertsFeService`) attach native `addEventListener` listeners that execute outside Angular's zone. Any HTTP request, signal mutation, or reload triggered from these callbacks must be wrapped in `this.zone.run(() => { ... })` to ensure `OnPush` components schedule change detection.
 ```

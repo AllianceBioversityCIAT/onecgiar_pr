@@ -62,7 +62,7 @@
 | Target | `onecgiar-pr-client/src/CLAUDE.md` → result-framework-reporting section (append) |
 | Edit | Add: "Every tab page under `result-framework-reporting/pages/` is a viewport-lock adopter: `host: { class: 'pr-viewport-page' }` + `:host { display: block; @include vp.pr-viewport-page }` in its own SCSS. Prove it in CT by computed `position: absolute` on the host and `documentElement.scrollHeight <= clientHeight` — a comment or an `overflow-y-auto` class on `#workArea` proves nothing." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -82,7 +82,7 @@
 | Target | `KZ-REH-1` |
 | Edit | Add `changes/bilateral-review-viewport-and-table-polish` as a counter-example (−58 % source after a ×2 re-baseline): the lesson should read "budget proof LOC per requirement; source estimates swing both ways once tests dominate". |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

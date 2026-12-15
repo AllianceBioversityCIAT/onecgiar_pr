@@ -41,4 +41,4 @@ No new lessons. The compile error recurs a root cause already on record, so it i
 | Target | `KZ-bugfix--lead-center-full-catalog-1` |
 | Edit | Add source `changes/bilateral-science-program-filter` with this recurrence note: T-1's verification named only `npx jest` + `npx ng lint --quiet`; an untyped call to the generic `filterOutAvisaInitiatives` fell back to its constraint type and broke `ng serve` with TS2339, while 2 Reviewer PASSes and Jest stayed green. The user found it in the DoD browser check; attempt 3 added `ng build`. Evidence: execution.md — T-1 "Manual verification (user-driven)". |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

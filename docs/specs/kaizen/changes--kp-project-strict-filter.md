@@ -65,7 +65,7 @@
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add source `changes/kp-project-strict-filter` as a recurrence. Client eslint again needed `ESLINT_USE_FLAT_CONFIG=false`, rediscovered by the T-3 Implementer. Raise the severity to High: this is the third spec. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 

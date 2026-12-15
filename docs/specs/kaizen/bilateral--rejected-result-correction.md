@@ -58,7 +58,7 @@
 | Target | `docs/specs/general-setup/design.md` (Premise Ledger guidance) |
 | Edit | When the spec makes a previously immutable attribute mutable (owner, primary, status-locked field), add a premise listing every reader that renders a **past event** from that attribute's current value, and state how it will read the value at event time. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 | Upstream | Recommend to the AKILI methodology repo (generic: no stack or domain) |
 
 ### P2
@@ -90,7 +90,7 @@
 | Target | `KZ-results--intermediate-outcome-aow-visibility--target-tooltip-1` |
 | Edit | Add source spec `bilateral/rejected-result-correction` (design named host components without checking where they mount: `bilateral-sp-selector` only in the creation wizard; header status badge unbound in the editor — execution.md T-7, T-8 corrections). Recurrence noted; keep severity High. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P5
 

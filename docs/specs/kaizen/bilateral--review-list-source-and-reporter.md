@@ -86,7 +86,7 @@
 | Target | `docs/specs/general-setup/design.md` |
 | Edit | Add to the Design Impact checklist: "**Run every numeric gate once before approval.** Any count, sum, threshold or projected measurement a spec states as a gate must be executed against the current baseline at specify time, with the observed value recorded beside the expected one. A stated number that was never run is not a gate." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -96,7 +96,7 @@
 | Target | `methodology` |
 | Edit | `/akili-specify`: require that every numeric gate a spec states (grep count, width sum, falsifier threshold, projected measurement) be **executed once against the current baseline at specify time** and the observed value recorded beside the expected one. Review reads arithmetic for plausibility; only execution falsifies it. Evidence: five wrong numbers survived a judgment-day round that caught 5 MAJOR findings, and every one was caught later by running it. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P3
 
@@ -106,7 +106,7 @@
 | Target | `onecgiar-pr-client/src/CLAUDE.md` |
 | Edit | Add to the testing gotchas: "**Never read geometry or paint off a `:host { display: contents }` component.** It generates no box, so `offsetHeight` is `0` and `backgroundColor` is `rgba(0,0,0,0)` — valid-looking values that make the gate pass measuring nothing. Target a painted inner element, and assert `alpha === 255` before computing any contrast ratio." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

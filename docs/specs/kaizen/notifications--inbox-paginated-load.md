@@ -59,7 +59,7 @@
 | Target | KZ-changes--reporting-favorite-indicators-1 (also KZ-MRF-3) |
 | Edit | Add source `notifications/inbox-paginated-load`. Recurrence: a peer session was live in the shared checkout on a file the spec would touch; the worktree was made only after T-1, which left stale copies. Raise to High if not already. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 

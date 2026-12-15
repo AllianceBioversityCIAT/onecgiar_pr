@@ -76,7 +76,7 @@
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add source `changes/kp-related-relevance-ranking` as a recurrence. tasks.md KRR-T-4 again prescribed `npx eslint <touched files> --quiet` for the client, which has no flat config; the Implementer switched to `npx ng lint --quiet --lint-file-patterns <files>`. Merge with the other recurrences at apply time. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

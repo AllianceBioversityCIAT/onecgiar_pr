@@ -42,7 +42,7 @@ No new lessons. Both signals repeat root causes that already have lessons, so th
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add source `changes/portfolio-overview-revamp/centers-new-vs-replicated` as a recurrence (sixth spec). This time tasks.md named `npx ng lint --quiet --lint-file-patterns <files>`: it ran clean in T-1, but in T-3 the Implementer got "Unknown arguments: quiet, lint-file-patterns" and fell back to `ESLINT_USE_FLAT_CONFIG=false npx eslint <files> --quiet`. The recipe is fragile in both forms; one verified client lint-on-files command should be pinned in root `AGENTS.md`. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

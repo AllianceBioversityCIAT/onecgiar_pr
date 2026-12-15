@@ -88,6 +88,8 @@
 
 The local stack is **disposable**: agents may freely start, seed, and reset it to verify work. It is the opposite of §1–§5, which are governed.
 
+**Exception:** the shared local `.env` points at the LAN DB `prdb` (192.168.20.22) and the prod mailer queue — local writes are NOT disposable. Browser checks must not click Accept, Decline-confirm, mark-read or any other write control unless the user authorizes that specific write.
+
 | Element | Value |
 |---|---|
 | **Primary route (recommended)** | Native Node — two terminals:<br>`cd onecgiar-pr-server && npm run start:dev` (port `PORT`, default 3000)<br>`cd onecgiar-pr-client && npm start` (http://localhost:4200) |

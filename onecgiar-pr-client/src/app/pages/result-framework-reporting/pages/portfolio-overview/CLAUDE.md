@@ -102,7 +102,7 @@ design block `showPortfolio` of `PRMS Reporting.dc.html` (read 2026-08-24).
 - **`isPartial()`** (`meta.total` > what we asked for) only feeds the Results detail note (`detail-partial`). The orange header notice was **removed on request** 2026-10-22; do not re-add it without asking.
 - 🛑 **Two counts, two questions.** `total()` is the open-phase count (KPI tile); `fetchedCount()` is the raw server count captured in `load()` before `apply()`'s phase filter. Any partial note MUST bind to `fetchedCount()`.
 - ⚠️ **"Replicated" means `is_replicated`, not "innovation".** Card-3's "Innovations replicated from 2025" assumes replicated W3 rows are innovations only (P-3, prod 2026-10-14); if that stops holding, change the label.
-- 🛑 **`tests/mocks/spartanBrainMock.ts` must declare every input a Helm host directive re-exposes**, or NG0311: `BrnSeparator` (`orientation`/`decorative`, deck), `BrnTooltip` (`brnTooltip`/`position`/`hideDelay`/ `showDelay`/`tooltipDisabled`, Rejected tile) and `BrnTabs` (`activationMode`, typology tabs).
+- 🛑 **`tests/mocks/spartanBrainMock.ts` must declare every input a Helm host directive re-exposes**, or NG0311: `BrnSeparator` (`orientation`/`decorative`, deck), `BrnTooltip` (`brnTooltip`/`position`/`hideDelay`/ `showDelay`/`tooltipDisabled`, Rejected tile) and `BrnTabs` (`activationMode`, typology tabs). The mock must also match each Brain directive's **form**: a structural directive (`BrnCommandEmpty`, `*hlmPopoverPortal`) mocked as an attribute lets `<p brnCommandEmpty>` pass jsdom and throw NG0201 in the browser (global-filters, 2026-10-16).
 
 ## Status section & removed rankings (2026-10-14, spec `…/remove-rankings-status-copy`)
 

@@ -48,7 +48,7 @@ One pivot and one Reviewer FAIL. Not a clean run.
 | Target | `docs/specs/general-setup/design.md` §4.1 |
 | Edit | After the endpoint table, add: "If an existing UI already paints a code this spec will reuse, name the HTTP response field that carries it. A sibling GET that stores the mapping is not that field unless the serialize (or a live dump) shows it." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

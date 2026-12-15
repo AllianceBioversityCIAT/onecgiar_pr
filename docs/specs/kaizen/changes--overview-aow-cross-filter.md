@@ -55,7 +55,7 @@
 | Target | `docs/specs/general-setup/task.md` |
 | Edit | Add to the verification guidance: "A DoD that specifies a measurement MUST also specify the **condition** it is taken under — viewport, scroll/collapse state, data-loaded state, and page-level vs element-level scope. A number recorded without its condition is not falsifiable, and a true measurement of the wrong quantity is more dangerous than none, because it closes the question." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -65,7 +65,7 @@
 | Target | `docs/specs/general-setup/task.md` |
 | Edit | Add: "When a spec has an approved mockup, at least one task DoD MUST name it as a gate — 'matches `mockup/<file>` for <the specific structure>'. An approved mockup that no DoD references cannot fail anything, and a Reviewer auditing only the design prose will pass a diff that contradicts it." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 
@@ -85,7 +85,7 @@
 | Target | AKILI methodology repo — `/akili-specify` task-authoring guidance |
 | Edit | Same rule as P1, generalized: measurement DoDs carry their condition. Names no stack, domain or local convention. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P5
 
@@ -95,7 +95,7 @@
 | Target | AKILI methodology repo — `/akili-specify` + `/akili-execute` |
 | Edit | Same rule as P2, generalized: an approved design artifact must be referenced by a DoD to function as a gate. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P6
 
@@ -125,7 +125,7 @@
 | Target | `KZ-OAH-1` (from `changes/overview-aow-progress-hero`) |
 | Edit | Raise to **High** and add `changes/overview-aow-cross-filter` as a source: **third occurrence**, same component. A px/`max-content` track starving a `minmax(0,1fr)` text column — the AoW row identity column (0px at 1100 and 768) and the breakdown's 62px code column (`INTERMEDIATE` overflowing onto the name). Its standardization is still `pending`; the lesson was diagnosed correctly three times and never reached the code. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P9
 

@@ -90,4 +90,4 @@ All await the default-branch apply phase; nothing below was written on this bran
 | Target | `KZ-MRF-3` (two sessions on one worktree) |
 | Edit | Add `bugfix/kpi-count-reconciliation` as a source; extend the row: "…or commits the other session's in-progress files under its own message (non-compiling HEAD). Diff and stage by explicit pathspec; run `git log -3` and `tsc --noEmit` before each commit." Severity stays High. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

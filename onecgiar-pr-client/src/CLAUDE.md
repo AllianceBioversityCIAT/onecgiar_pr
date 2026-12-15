@@ -97,6 +97,7 @@ Modules (`.module.ts`) are excluded from coverage. Routing modules (`*-routing.m
 - Type-specific result-detail sub-pages (`rd-result-types-pages/`) are selected by the numeric `prHide` = server `ResultTypeEnum` value. A new server result type needs a new sub-page AND a `prHide` entry in `routing-data.ts → rdResultTypesPages`.
 - `rd-theory-of-change`, `rd-partners`, `rd-links-to-results` are P22 only; `rd-contributors-and-partners` is P25 only and excluded from coverage.
 - `requests/received` rows open a right-side drawer (`components/contribution-request-drawer/`) alongside the row's original popup flow — both live, never together (CRD-DD-10). See that folder's `CLAUDE.md` and the sibling `notification-item/CLAUDE.md`.
+- Every tab page under `result-framework-reporting/pages/` is a viewport-lock adopter: `host: { class: 'pr-viewport-page' }` + `:host { display: block; @include vp.pr-viewport-page }` in its own SCSS. Prove it in CT by computed `position: absolute` on the host and `documentElement.scrollHeight <= clientHeight` — a comment or an `overflow-y-auto` class on `#workArea` proves nothing.
 
 ### 3.4 Adding a new feature module under `pages/`
 
@@ -153,6 +154,7 @@ Two layers: **API services** (HTTP) under `services/api/` and **state/orchestrat
 - `customized-alerts-fe` (banners) vs `customized-alerts-fs` (full-screen dialogs) — pick the right one per scenario.
 - `variables/pusher-blocked-routes.ts` lists routes where Pusher must NOT fire.
 - `services/global/` catalog services are read-mostly in-memory caches — keep them lightweight.
+- `ExportTablesService.exportExcel` saves `<name>_<timestamp>.xlsx` unless called with `{ exactFileName: true }` (5th arg). When a spec fixes the file name, pass the flag and assert at `FileSaver.saveAs`, not on the mocked `exportExcel` argument (filtered-detail-export, 2026-10-16).
 - ⚠️ `global/centers.service.ts` is fetched **once** at bootstrap. P2-3554: the request retries (`retry` + `defer`, each attempt re-issues it) and treats a 200-with-empty-list as a failed attempt; `getData()` is idempotent once loaded, so a screen that needs the list may call it again to recover. Before that, one bad response emptied **every** centres dropdown app-wide until a reload.
 
 ---
@@ -191,6 +193,7 @@ Reusable UI primitives. **Each component lives in its own folder** with the cano
 
 - `page-header/` — every page should use it.
 - `steper-navigation/` (sic) — don't rename the typo.
+- **Never read geometry or paint off a `:host { display: contents }` component.** It generates no box, so `offsetHeight` is `0` and `backgroundColor` is `rgba(0,0,0,0)` — valid-looking values that make the gate pass measuring nothing. Target a painted inner element, and assert `alpha === 255` before computing any contrast ratio.
 
 ### 8.1 Adding a new shared component
 
@@ -305,6 +308,7 @@ Bespoke form-field components used throughout the app (`pr-input`, `pr-select`, 
 - The result-level palette `--pr-color-result-level-1..4` is semantic — do not reuse it for anything else.
 - `.pr-code` / `.pr-figure` / `.pr-figure-sm` carry `font-variant-numeric: tabular-nums` — dropping it breaks figure-column alignment.
 - Poppins survives only as a fallback alias in the font stack (not loaded, not the brand face). Instrument Sans and Inter were deliberately not adopted.
+- **CSS Grid gotcha:** a `grid-cols-[repeat(auto-fit,minmax(Fpx,1fr))]` floor has two independent failure modes, not one: columns below `F` collapse into fewer tracks (fine), but a bare `F` cannot itself shrink below `F` — content narrower than `F` overflows instead of degrading. When raising `F` to fix a narrow-column defect (e.g. a child component's own CSS `@container` collapse threshold), prefer `minmax(min(Fpx,100%),1fr)` over a bare `minmax(Fpx,1fr)` so sub-`F` widths still degrade gracefully instead of overflowing. (`bugfix/field-card-save-pill-truncation`, `FCT-T-1` attempt 3.)
 
 ---
 

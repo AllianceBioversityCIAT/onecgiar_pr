@@ -78,7 +78,7 @@
 | Target | `KZ-REH-1` |
 | Edit | Add `changes/bilateral-review-ux-polish` as a source (+22 % source, +51 % tests after a ×2 re-baseline); recurrence 6. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

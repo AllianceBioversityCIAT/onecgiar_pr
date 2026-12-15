@@ -74,7 +74,7 @@
 | Target | `onecgiar-pr-client/CLAUDE.md` §9 (next to "Never trust a dev server you did not start") |
 | Edit | Add: "`ngc --noEmit` is not a compile gate: the esbuild dev server types template `$event`/`viewChild` options more strictly and, after an error, silently keeps serving the last good build. Before any browser check, confirm the served `main.js` (or chunk) contains the task's new symbols." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 | Upstream | Methodology: recommend that `/akili-execute` browser-verification steps gate on "served bundle contains the change". |
 
 ### P2
@@ -85,7 +85,7 @@
 | Target | `docs/infrastructure.md` §6 (Local Environment contract), after the "disposable" sentence |
 | Edit | Add: "Exception: the shared local `.env` points at the LAN DB `prdb` (192.168.20.22) and the prod mailer queue — local writes are NOT disposable. Browser checks must not click Accept, Decline-confirm, mark-read or any other write control unless the user authorizes that specific write." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 

@@ -57,7 +57,7 @@
 | Target | `docs/specs/general-setup/task.md` → Verification guidance (append) |
 | Edit | Add: "A task that relocates a component with its own stylesheet adds a computed-style gate (e.g. `getComputedStyle(root).position` or a font/colour the sheet sets) in CT or the live look — a build that compiles is not proof the sheet resolved (`@use` depth fails silently)." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -67,7 +67,7 @@
 | Target | `docs/specs/general-setup/design.md` → §2 premises rule (append) |
 | Edit | Add: "A claim of parity with a sibling ('same X contract as …') names the sibling's mechanism (class, mixin, input) at file:line and the measurement that proves it engages; a template comment is not evidence." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 
@@ -87,7 +87,7 @@
 | Target | `KZ-REH-1` |
 | Edit | Add `changes/sp-bilateral-review-tab` as a source (+18 % over the tripwire on 1,500 added source). |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P5
 

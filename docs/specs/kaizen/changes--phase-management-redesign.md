@@ -66,7 +66,7 @@
 | Target | `KZ-BOR-1` |
 | Edit | Add source `changes/phase-management-redesign` as a recurrence. A design §6.3 mockup token table (tile tint, card shadow, row tint, rem text sizes) contradicted client Hard UI rules 7/10/12/20; it caused one Reviewer FAIL (T-5) and left three decisions open at T-7. Keep severity High. This reinforces KZ-BOR-1's pending P1/P2 (Skill Map pointer plus the design-template citation rule) as the fix. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 
@@ -76,4 +76,4 @@
 | Target | `KZ-notifications--bell-quick-inbox-2` |
 | Edit | Add source `changes/phase-management-redesign` as a recurrence. Beyond browser-click writes, simply *running* the local server is a write risk: `ReplicatedInnovationRemindersCron` (`@Cron(EVERY_HOUR)`, no env gate) can dispatch PENDING reminder campaigns through `cgiar_ms_prod_mailer_queue`. The "local is disposable" claim in `docs/infrastructure.md` §6 and in root `AGENTS.md` (AKILI baseline, "Local stack") should name this hazard (stop the server before :00, or prefer PRTest for visual checks). Keep severity High. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

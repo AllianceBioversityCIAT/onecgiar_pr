@@ -67,7 +67,7 @@
 | Target | `onecgiar-pr-client/CLAUDE.md` §9 "Verifying in a REAL browser" (gotcha list) |
 | Edit | "**Window-targeted scrolls land under the sticky `.app-shell-header`** (≈170 px at 375 px, banner wraps): any `scrollIntoView` / library auto-scroll (driver.js `block:'start'`) needs `scroll-margin-top` ≥ the header's bottom, and a design premise 'element visible after scroll' must be HITL-checked at 375 px." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -77,7 +77,7 @@
 | Target | `docs/specs/general-setup/design.md` (interaction-rules / overlay guidance) |
 | Edit | "For every requirement of the form 'A and B MUST NOT be shown at the same time', the design states both orderings: A starting while B is open, and B opening while A is active — a start-time guard alone covers half the invariant." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 
@@ -87,7 +87,7 @@
 | Target | methodology |
 | Edit | Template rule for AKILI `general-setup/design.md`: mutual-exclusion invariants ("MUST NOT … at the same time") must be designed for both orderings, not as a one-sided precondition; `/akili-specify` Correction Closure should flag a single-sided guard against such a clause. Source: KZ-bilateral--ai-draft-spotlight-2. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P4
 

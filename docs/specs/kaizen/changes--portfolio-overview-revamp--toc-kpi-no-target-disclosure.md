@@ -92,7 +92,7 @@
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add source `changes/portfolio-overview-revamp/toc-kpi-no-target-disclosure`. tasks.md TND-T-2 again prescribed `npx eslint <touched files> --quiet`, which fails without a flat config, and the Implementer needed `ESLINT_USE_FLAT_CONFIG=false`. The same root cause is tracked as `KZ-bilateral--replicated-innovations-2026-pa--center-overview-w3-scope-1`, so merge both at apply time. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P6
 
