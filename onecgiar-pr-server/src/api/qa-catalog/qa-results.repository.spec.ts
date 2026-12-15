@@ -131,6 +131,7 @@ describe('QaResultsRepository.findPage', () => {
           program_clarisa_id: 5,
           program_code: 'SP05',
           submitted_epoch: 1700000000,
+          is_replicated: 1,
         },
         {
           result_id: 41232,
@@ -139,6 +140,7 @@ describe('QaResultsRepository.findPage', () => {
           program_clarisa_id: 7,
           program_code: 'SP07',
           submitted_epoch: null,
+          is_replicated: 0,
         },
       ],
     ]);
@@ -149,6 +151,7 @@ describe('QaResultsRepository.findPage', () => {
         program: { clarisa_id: 5, code: 'SP05' },
         result_type_key: 'knowledge_product',
         submitted_at: '2023-11-14T22:13:20.000Z',
+        is_replicated: true,
       },
       {
         result_id: 41232,
@@ -156,8 +159,40 @@ describe('QaResultsRepository.findPage', () => {
         program: { clarisa_id: 7, code: 'SP07' },
         result_type_key: 'innovation_package',
         submitted_at: null,
+        is_replicated: false,
       },
     ]);
+  });
+});
+
+describe('QaResultsRepository.findPage is_replicated (QRI-R-1)', () => {
+  // @akili-spec changes/qa-results-is-replicated
+  const rawRow = (id: number, isReplicated: unknown) => ({
+    result_id: id,
+    result_code: 9000 + id,
+    result_type_id: 6,
+    program_clarisa_id: 5,
+    program_code: 'SP05',
+    submitted_epoch: 1700000000,
+    is_replicated: isReplicated,
+  });
+
+  it('selects r.is_replicated in the page SQL', async () => {
+    const { repo, sqlOf } = makeRepo();
+    await repo.findPage(PAGE);
+    expect(sqlOf()).toContain('r.is_replicated');
+  });
+
+  it('maps 1 / 0 / null / "0" to true / false / false / false', async () => {
+    const { repo } = makeRepo([
+      [rawRow(1, 1), rawRow(2, 0), rawRow(3, null), rawRow(4, '0')],
+    ]);
+    const items = await repo.findPage(PAGE);
+    expect(items.map((i) => i.is_replicated)).toHaveLength(4);
+    expect(items[0].is_replicated).toBe(true);
+    expect(items[1].is_replicated).toBe(false);
+    expect(items[2].is_replicated).toBe(false);
+    expect(items[3].is_replicated).toBe(false);
   });
 });
 
