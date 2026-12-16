@@ -65,4 +65,9 @@ export interface BilateralCenterResult {
    * it, not compare with strict `=== true`/`=== false`.
    */
   is_replicated: boolean;
+  /** ITSM-1927 (RRX-R-3) — newest rejection record; `null` when none. Only exported when the row is at status 7. */
+  rejection_comment?: string | null;
+  rejection_initiative_code?: string | null;
+  rejection_initiative_name?: string | null;
+  rejected_at?: string | null;
 }

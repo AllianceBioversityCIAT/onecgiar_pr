@@ -1,7 +1,16 @@
 // @akili-spec bilateral/center-mds-export (CME-T-3, CME-R-3, CME-R-4, CME-R-5, CME-DD-2)
 import type { Workbook } from 'exceljs';
 import { MdsCatalogField, MdsCellValue, MdsExportRow, MdsSheetName } from './mds-export.types';
+import { rejectionExportCells } from '../../../services/bilateral-rejection-export';
 import { MDS_IDENTITY_KEYS, MDS_SHEET_ORDER, MDS_TYPE_SHEET_BY_RESULT_TYPE_ID, MDS_TYPE_SHEET_LEAD_KEYS } from './mds-field-catalog';
+
+/** Excel's hard limit on characters per cell. */
+const EXCEL_CELL_LIMIT = 32767;
+
+/** Rejection columns only carry data while the row is at status Rejected (RRX-S-1.2). */
+function isRejectedStatusName(status: string | null): boolean {
+  return (status ?? '').trim().toLowerCase() === 'rejected';
+}
 
 function cellValue(row: MdsExportRow, key: string): MdsCellValue {
   if (MDS_IDENTITY_KEYS.includes(key)) {
@@ -16,6 +25,13 @@ function cellValue(row: MdsExportRow, key: string): MdsCellValue {
         return row.result_type ?? null;
       case 'status':
         return row.status ?? null;
+      case 'rejection_comment':
+      case 'rejected_by':
+      case 'rejected_at': {
+        const [comment, by, on] = rejectionExportCells(row, isRejectedStatusName(row.status));
+        const text = key === 'rejection_comment' ? comment.slice(0, EXCEL_CELL_LIMIT) : key === 'rejected_by' ? by : on;
+        return text === '' ? null : text;
+      }
       case 'role':
         return row.role ?? null;
       default:

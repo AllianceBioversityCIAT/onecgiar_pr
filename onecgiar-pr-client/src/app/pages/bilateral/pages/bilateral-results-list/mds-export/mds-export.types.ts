@@ -9,6 +9,10 @@ export interface MdsExportRow {
   result_type_id: number;
   result_type: string | null;
   status: string | null;
+  rejection_comment?: string | null;
+  rejection_initiative_code?: string | null;
+  rejection_initiative_name?: string | null;
+  rejected_at?: string | null;
   role: string | null;
   phase_name: string | null;
   version_id: number;

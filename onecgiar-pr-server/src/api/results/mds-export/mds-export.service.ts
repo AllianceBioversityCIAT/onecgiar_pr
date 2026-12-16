@@ -14,9 +14,13 @@ import { MdsExportRepository } from './mds-export.repository';
 import {
   MdsExportResponse,
   MdsExportRow,
+  MdsRejectionFields,
   MdsRepositoryRow,
   MdsRole,
 } from './mds-export.types';
+
+/** What the list's scope row contributes to an exported row: the role and the rejection record. */
+type MdsScopeInfo = MdsRejectionFields & { role: MdsRole };
 
 /**
  * Authorized MDS export of a bilateral center (spec `bilateral/center-mds-export`, CME-T-2).
@@ -45,14 +49,14 @@ export class MdsExportService {
 
     const versionIds = [...new Set(dto.versionIds)];
     const requestedIds = [...new Set(dto.resultIds)];
-    const roleById = await this.collectScope(
+    const scopeById = await this.collectScope(
       centerCode,
       versionIds,
       dto.scope === 'bilateral',
     );
 
     // Client order, only ids that are in the center's scope for the requested versions.
-    const scopedIds = requestedIds.filter((id) => roleById.has(id));
+    const scopedIds = requestedIds.filter((id) => scopeById.has(id));
     const repositoryRows: Map<number, MdsRepositoryRow> = scopedIds.length
       ? await this.mdsExportRepository.getMdsRows(scopedIds)
       : new Map();
@@ -60,7 +64,8 @@ export class MdsExportService {
     const rows: MdsExportRow[] = [];
     for (const id of scopedIds) {
       const row = repositoryRows.get(id);
-      if (row) rows.push({ ...row, role: roleById.get(id) ?? null });
+      const scope = scopeById.get(id);
+      if (row && scope) rows.push({ ...row, ...scope });
     }
     const excludedCount = requestedIds.length - rows.length;
 
@@ -106,12 +111,16 @@ export class MdsExportService {
     }
   }
 
-  /** Union of the list's rows across every version, with the role the list shows for each. */
+  /**
+   * Union of the list's rows across every version, with the role the list shows for each and its
+   * rejection record (`changes/itsm-1927-rejection-rationale-export` RRX-R-3). The first row seen
+   * for an id wins; a scope row that lacks a rejection field yields `null`, never `undefined`.
+   */
   private async collectScope(
     centerCode: string,
     versionIds: number[],
     bilateralScope: boolean,
-  ): Promise<Map<number, MdsRole>> {
+  ): Promise<Map<number, MdsScopeInfo>> {
     const perVersion = await Promise.all(
       versionIds.map((versionId) =>
         this.resultRepository.getResultsByBilateralCenter(
@@ -122,14 +131,21 @@ export class MdsExportService {
         ),
       ),
     );
-    const roleById = new Map<number, MdsRole>();
+    const scopeById = new Map<number, MdsScopeInfo>();
     for (const scopeRows of perVersion) {
       for (const scopeRow of scopeRows ?? []) {
         const id = Number(scopeRow.id);
-        if (!roleById.has(id)) roleById.set(id, this.roleOf(scopeRow));
+        if (scopeById.has(id)) continue;
+        scopeById.set(id, {
+          role: this.roleOf(scopeRow),
+          rejection_comment: scopeRow.rejection_comment ?? null,
+          rejection_initiative_code: scopeRow.rejection_initiative_code ?? null,
+          rejection_initiative_name: scopeRow.rejection_initiative_name ?? null,
+          rejected_at: scopeRow.rejected_at ?? null,
+        });
       }
     }
-    return roleById;
+    return scopeById;
   }
 
   /**

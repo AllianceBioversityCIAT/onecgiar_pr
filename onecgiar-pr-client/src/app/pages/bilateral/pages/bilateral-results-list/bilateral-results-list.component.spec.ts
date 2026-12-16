@@ -515,6 +515,70 @@ describe('BilateralResultsListComponent', () => {
 
       clickSpy.mockRestore();
     });
+
+    describe('rejection columns (RRX-R-1)', () => {
+      const rejection = {
+        rejection_comment: 'Evidence link broken',
+        rejection_initiative_code: 'SP03',
+        rejection_initiative_name: 'Breeding for Tomorrow',
+        rejected_at: '2026-11-10',
+      };
+      const onlyCode = () => Object.fromEntries(BILATERAL_COLUMNS.map(c => [c.key, c.key === 'code']));
+
+      /** Runs the export and returns the CSV text from the Blob handed to `URL.createObjectURL`. */
+      const exportedLines = async (): Promise<string[]> => {
+        const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        component.exportCsv();
+        clickSpy.mockRestore();
+        const blob = createObjectURL.mock.calls[0][0] as Blob;
+        const text = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsText(blob);
+        });
+        return text.split('\n');
+      };
+
+      it('ends the header with the three titles and a rejected row with its values', async () => {
+        component.results.set([result({ id: 1, status_id: 7, status_name: 'Rejected', ...rejection })]);
+
+        const lines = await exportedLines();
+
+        expect(lines[0].endsWith('"Rejection justification","Rejected by","Rejected on"')).toBe(true);
+        expect(lines[1].endsWith('"Evidence link broken","SP03 - Breeding for Tomorrow","2026-11-10"')).toBe(true);
+      });
+
+      it('leaves the cells empty on a non-rejected row that still carries the fields', async () => {
+        component.results.set([result({ id: 1, status_id: 6, status_name: 'Approved', ...rejection })]);
+
+        const lines = await exportedLines();
+
+        expect(lines[1].endsWith('"","",""')).toBe(true);
+        expect(lines[1]).not.toContain('Evidence link broken');
+      });
+
+      it('keeps the three columns when the picker hides the others', async () => {
+        component.results.set([result({ id: 1, status_id: 7, status_name: 'Rejected', ...rejection })]);
+        component.columnVisibility.set(onlyCode());
+
+        const lines = await exportedLines();
+
+        expect(lines[0]).toBe('"Code","Rejection justification","Rejected by","Rejected on"');
+        expect(lines[1].endsWith('"Evidence link broken","SP03 - Breeding for Tomorrow","2026-11-10"')).toBe(true);
+      });
+
+      it('writes a comment with quotes and a newline as one escaped cell', async () => {
+        component.results.set([
+          result({ id: 1, status_id: 7, status_name: 'Rejected', ...rejection, rejection_comment: 'He said "no", see\nline 2' }),
+        ]);
+        component.columnVisibility.set(onlyCode());
+
+        const lines = await exportedLines();
+
+        expect(lines.slice(1).join('\n')).toBe('"8706","He said ""no"", see\nline 2","SP03 - Breeding for Tomorrow","2026-11-10"');
+      });
+    });
   });
 
   describe('filteredResults', () => {
