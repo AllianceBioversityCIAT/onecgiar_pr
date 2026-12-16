@@ -130,7 +130,7 @@
 
 | Field | Value |
 |---|---|
-| Status | [ ] |
+| Status | [~] |
 | Size | S (~40 LOC incl. tests) |
 | Depends on | T-2 (helper) |
 | Requirements | RRX-R-2 (S-2.1, S-2.2) |

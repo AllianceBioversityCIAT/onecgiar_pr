@@ -14,7 +14,7 @@ export const MDS_TYPE_SHEET_BY_RESULT_TYPE_ID: Readonly<Record<number, MdsSheetN
 };
 
 /** Catalog keys read from the row's identity fields instead of `values` (design §6). */
-export const MDS_IDENTITY_KEYS: readonly string[] = ['code', 'title', 'phase', 'type', 'status', 'role', 'origin'];
+export const MDS_IDENTITY_KEYS: readonly string[] = ['code', 'title', 'phase', 'type', 'status', 'rejection_comment', 'rejected_by', 'rejected_at', 'role', 'origin'];
 
 /** Code, Title, Phase lead every type sheet. */
 export const MDS_TYPE_SHEET_LEAD_KEYS: readonly string[] = ['code', 'title', 'phase'];
@@ -28,6 +28,9 @@ export const MDS_FIELD_CATALOG: readonly MdsCatalogField[] = [
   f(S, 'phase', 'Phase'),
   f(S, 'type', 'Result type'),
   f(S, 'status', 'Status'),
+  f(S, 'rejection_comment', 'Rejection justification'),
+  f(S, 'rejected_by', 'Rejected by'),
+  f(S, 'rejected_at', 'Rejected on'),
   f(S, 'role', 'Role'),
   f(S, 'origin', 'Origin'),
   f(S, 'description', 'Description'),

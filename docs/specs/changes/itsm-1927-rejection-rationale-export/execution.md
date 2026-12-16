@@ -172,3 +172,67 @@ Running totals (budget 3 tasks · ~170 LOC · 4 review rounds; overrun approved 
 - Tasks: 2 of 3.
 - LOC: about 331 including tests (production about 115).
 - Review rounds: 2.
+
+### T-3 — Client: MDS workbook rejection columns
+
+| Field | Value |
+|---|---|
+| Final status | `[~]`: Reviewer PASS on attempt 2. TEST HITL (MDS export matches CSV) is still pending and is a Done criterion |
+| Date | 2026-12-16 |
+| Attempts | 2 (1 FAIL, 1 PASS) |
+| Skills | `angular-developer`, `tdd` |
+| Effort | attempt 1 `medium`; attempt 2 `high` (bumped one level on rework) |
+| Requirements | RRX-R-2 (S-2.1, S-2.2) |
+
+**Attempt 1**
+- Files changed (`onecgiar-pr-client/src/app/pages/bilateral/pages/bilateral-results-list/`):
+  - `mds-export/mds-export.types.ts`: +4 optional fields, no `status_id`.
+  - `mds-export/mds-field-catalog.ts`: 3 Summary entries after `status`, and the 3 keys in `MDS_IDENTITY_KEYS`.
+  - `mds-export/mds-workbook.ts`: `cellValue` cases via `rejectionExportCells(row, isRejectedStatusName(row.status))`, local `EXCEL_CELL_LIMIT = 32767`, and `''` → `null`.
+  - `mds-export/mds-workbook.spec.ts`
+  - `CLAUDE.md`
+  - Size: 62+/4-.
+- Baseline red (catalog entries added before `EXPECTED_HEADERS` was updated):
+  - `headers equal the design 8.2 fixture on every sheet (b)` → `- Expected - 0, + Received + 3`, which received `+ "Rejection justification"`, `+ "Rejected by"` and `+ "Rejected on"` after `"Status"`.
+  - The Summary column shift also turned two existing assertions red. `getCell(24)` gave `Expected: "A; B; C", Received: null`. These were rewritten as `EXPECTED_HEADERS['Summary'].indexOf('Countries'/'Evidence') + 1`, which the Reviewer judged a faithful adjustment.
+- New-test reds:
+  - Filled cells: `Expected: "Missing evidence", Received: "API"`.
+  - Approved row: `Expected: true, Received: false`.
+  - Truncation: `Expected: 32767, Received: 3`.
+- Falsifiers on the post-change code, each reverted:
+  - (a) Keys outside `MDS_IDENTITY_KEYS` → `Received: null`, and the truncation test throws `TypeError`.
+  - (b) Gate `return true` → the Approved test goes red.
+  - (c) Slice removed → `Expected: 32767, Received: 40000`.
+- Verification: mds-export + `bilateral-results-list.mds-export.spec.ts` → 2 suites, 23 tests passed. Lint: "All files pass linting." `ng build`: complete.
+- Evidence re-run (Leader-inline): **VERIFIED** (23/23, build complete).
+- Reviewer: **FAIL**, verbatim issue:
+  > The test names cite the wrong scenarios in `mds-workbook.spec.ts`. `'leaves them empty for an Approved row carrying an older rejection (S-2.2)'` is tagged S-2.2, but the non-rejected case belongs to S-2.1. The truncation test `'cuts a 40,000-character comment to the Excel cell limit'` cites no scenario, although truncation is S-2.2. Violated Rule: `requirements.md` §RRX-R-2 (RRX-S-2.1 "AND a non-rejected row leaves them empty"; RRX-S-2.2 truncation) and the `tasks.md` Coverage table. Remediation: rename the Approved test's tag to `(S-2.1)` and add `(S-2.2)` to the truncation test name; no assertion changes.
+- The Reviewer confirmed everything else conformant:
+  - catalog placement and identity keys (server `MDS_VALUE_KEYS` untouched);
+  - `cellValue` reuses the helper;
+  - gate, limit and `null` handling;
+  - types;
+  - the Disqualifier (the truncation test reads the built workbook cell);
+  - scope.
+
+**Attempt 2**
+- Files changed: `mds-export/mds-workbook.spec.ts`, where two test names were retagged (`:180` → `(S-2.1)`, `:185` → `+ (S-2.2)`), and `CLAUDE.md`, where the `Verified:` stamp gained `+ MDS Summary rejection columns (RRX-R-2)`. The stamp was an `[advisory-grade]` item. No assertion or production change.
+- Verification: 2 suites, 23 tests passed; lint exit 0.
+- Evidence re-run (Leader-inline): **VERIFIED**.
+- Reviewer: **PASS**. The tags now match RRX-S-2.1/S-2.2. Production files are byte-identical to attempt 1, so the attempt-1 findings still hold, and the doc changes are accurate.
+- runtime events: none.
+
+spawns:
+- implementer attempt 1: 14 calls, 117912 tokens, ended partial (Not Done = assumptions only, no owed items);
+- reviewer attempt 1: not reported by host, ended fail;
+- implementer attempt 2: 9 calls, 118511 tokens, ended complete;
+- reviewer attempt 2: not reported by host, ended complete.
+
+**ADVISORY (Reviewer, attempt 1; never gating):** `cellValue` calls `rejectionExportCells` 3 times per row. This is harmless at the 5,000-row cap.
+
+**HITL pending (Done criterion):** on **TEST**, export MDS for CENTER-02 / v36. The Summary row of result 10210 must show `Adjust the title of the result` / `SP13 - Genebank` / `2026-12-09`, matching the CSV. This also settles P-15 in the field. It needs this branch running against TEST, either deployed or locally.
+
+Running totals:
+- Tasks: 3 of 3 implemented (T-1, T-2 closed; T-3 awaiting HITL).
+- LOC: about 397 including tests (production about 140).
+- Review rounds: 4 (T-1 PASS; T-2 PASS; T-3 FAIL, then PASS). That is equal to the 4 budgeted. The LOC overrun was approved at the T-1 gate.

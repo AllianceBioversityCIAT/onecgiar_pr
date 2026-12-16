@@ -1,6 +1,6 @@
 # bilateral-results-list
 
-**Verified:** 2026-12-16 · branch feature/itsm-1927-rejection-rationale-export · CSV rejection columns (RRX-R-1) · prior: 2026-12-07 · branch qa-development-2026-ss · Export menu keyboard handling moved to `shared/utils/menu-keyboard.util.ts` (SonarCloud duplication on release PR #819; behavior unchanged) · prior: 2026-12-02 · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
+**Verified:** 2026-12-16 · branch feature/itsm-1927-rejection-rationale-export · CSV rejection columns (RRX-R-1) + MDS Summary rejection columns (RRX-R-2) · prior: 2026-12-07 · branch qa-development-2026-ss · Export menu keyboard handling moved to `shared/utils/menu-keyboard.util.ts` (SonarCloud duplication on release PR #819; behavior unchanged) · prior: 2026-12-02 · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
 
 ## What it is
 The W3/Bilateral results table a Centre user lands on at `/bilateral/:centerAcronym`. One row per
@@ -164,7 +164,7 @@ The Export button is a `role="menu"` (`exportMenuOpen`, closed by the page's doc
 Arrow/Home/End/Tab handling and the enabled-item query come from `shared/utils/menu-keyboard.util.ts`, shared with `programme-results` (its Export menu copied this one).
 - **List (CSV)** → `exportCsv()`, unchanged (no endpoint). Visible to everyone.
 - **MDS (Excel)** → `exportMds()`. Hidden when `!canManageW3()`; disabled with a reason when the flat `filteredResults()` is 0 or above 5,000 (**rows, not `totalCount()` groups**); busy while `mdsExporting()`. Sends `POST_bilateralCenterMdsExport({ centerId, versionIds: selectedPhaseIds(), scope?: fetchScope(), resultIds })` (`results/bilateral-center-results/mds-export`, `res.response = { rows, excludedCount }`), awaits `buildMdsWorkbook(rows, MDS_FIELD_CATALOG)` and `saveAs`es `bilateral-mds-<ACRONYM>-<PHASE|multi-phase>-<YYYY-MM-DD>.xlsx` (plain `phase_name`, not the list's portfolio-concatenated one). Error toast on failure; info toast when `excludedCount > 0`.
-- `mds-export/` holds the pure workbook side: `mds-field-catalog.ts` (the MDS field list, a client spec pins its keys), `mds-workbook.ts` (async, lazy-loads exceljs), `mds-export.types.ts`.
+- `mds-export/` holds the pure workbook side: `mds-field-catalog.ts` (the MDS field list, a client spec pins its keys), `mds-workbook.ts` (async, lazy-loads exceljs), `mds-export.types.ts`. Summary sheet: `Rejection justification`, `Rejected by`, `Rejected on` follow `Status` (identity keys; filled only when `status` is `Rejected`, comment cut to 32,767 chars) via `services/bilateral-rejection-export.ts` (RRX-R-2).
 
 ## "Update result" (P2-3229, P2-3653)
 `canUpdateResult()` delegates to `ApiService.canUpdateBilateral` so this list and the Results Center
