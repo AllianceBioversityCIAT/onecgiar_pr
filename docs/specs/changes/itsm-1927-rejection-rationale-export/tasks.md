@@ -32,7 +32,7 @@
 
 | Field | Value |
 |---|---|
-| Status | [ ] |
+| Status | [x] |
 | Size | S (~70 LOC incl. tests) |
 | Depends on | — |
 | Requirements | RRX-R-3 (S-3.1, S-3.2, S-3.3); RRX-S-1.2 (server guard) |
