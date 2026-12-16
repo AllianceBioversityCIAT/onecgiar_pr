@@ -89,3 +89,13 @@ Both tasks PASS. Pending Review (status 5) results now read `Pending review` in 
 **Open HITL (from tasks.md, not a task):**
 - On TEST, export the P25 portfolio results and check that the `Status` cell of a status-5 Q2 code reads `Pending review`.
 - On TEST, read `submission_status` in the full metadata export for the same code (P-10 / OQ-3).
+
+## HITL — TEST export check (2026-12-16)
+
+| Check | Result |
+|---|---|
+| Environment | **TEST** (`prtest.ciat.cgiar.org`), after `staging` `3d3c1ee59` deployed (staging CI green) |
+| Screen: Portfolio overview → Results detail | Status-5 rows read `Pending review` (e.g. 10315, 10314, 10313, P25 W3/Bilateral) |
+| Excel: `PRMS_portfolio_results_Reporting_2026_-_P25_2026-12-16.xlsx`, `Status` column | `Pending review` 223 · `Submitted` 145 · `Editing` 777 · `Quality Assessed` 78 · `Approved` 44 · `Rejected` 14 · `Discontinued` 3 (total 1284). 223 + 145 = 368, which matches the `Submitted` bucket card, so EXL-R-3 holds. Code 10315 reads `Pending review` |
+| Verdict | **PASS**. Validation WARN #1 (real `.xlsx` content) is closed |
+| OQ-3 `submission_status` in the full metadata export | Not run. That export is an async job that emails a download link; left to Santiago. It is outside this spec's scope (P-10) |

@@ -112,7 +112,7 @@ There is no `## Constitution Impact` block, because no module was created or res
 
 | # | Severity | Action | Owner |
 |---|---|---|---|
-| 1 | WARN | After `staging` deploys to TEST: export the P25 portfolio results and confirm the `Status` cell of a status-5 Q2 code reads `Pending review`. With the same code, read `submission_status` in the TEST full metadata export (P-10 / OQ-3). Record both in `execution.md` | Santiago |
+| 1 | ~~WARN~~ CLOSED 2026-12-16 (TEST PASS, see execution.md HITL; OQ-3 still open) | After `staging` deploys to TEST: export the P25 portfolio results and confirm the `Status` cell of a status-5 Q2 code reads `Pending review`. With the same code, read `submission_status` in the TEST full metadata export (P-10 / OQ-3). Record both in `execution.md` | Santiago |
 | 2 | WARN | In the next `staging → master` release PR, add "ITSM-1987: client-only, no `/api/bilateral/*` payload change" | Santiago / release author |
 
 ## 12. Archive Readiness Recommendation
