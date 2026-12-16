@@ -595,6 +595,56 @@ describe('ResultRepository (unit)', () => {
     expectCenterResultsParams(params, 'BIO', 36, 0);
   });
 
+  // @akili-spec changes/itsm-1927-rejection-rationale-export RRX-R-3 (S-3.1, S-3.2, S-3.3), DD-1, DD-2.
+  // The row carries the newest REJECT/REJECTED history record, only at status 7. The join key is a
+  // single history id (never result_id), so a result rejected twice cannot multiply rows; the status
+  // guard sits inside the join value so the sub-select is reached only for rejected rows.
+  describe('getResultsByBilateralCenter rejection record (RRX-R-3)', () => {
+    const getSql = async () => {
+      queryMock.mockResolvedValueOnce([]);
+      await repo.getResultsByBilateralCenter('BIO', 36);
+      return queryMock.mock.calls[0] as [string, unknown[]];
+    };
+
+    it('selects the four rejection aliases', async () => {
+      const [sql] = await getSql();
+      expect(sql).toContain('rrh.comment AS rejection_comment');
+      expect(sql).toContain('rci.official_code AS rejection_initiative_code');
+      expect(sql).toContain('rci.name AS rejection_initiative_name');
+      expect(sql).toContain(
+        "DATE_FORMAT(rrh.created_at, '%Y-%m-%d') AS rejected_at",
+      );
+    });
+
+    it('joins rrh on its own id, with the status-7 guard wrapping the newest-REJECT sub-select (S-3.1)', async () => {
+      const [sql] = await getSql();
+      expect(sql).toMatch(
+        /LEFT JOIN result_review_history rrh\s+ON rrh\.id = CASE\s+WHEN r\.status_id = 7 THEN \(\s*SELECT h2\.id\s+FROM result_review_history h2\s+WHERE h2\.result_id = r\.id\s+AND h2\.action IN \('REJECT', 'REJECTED'\)\s+ORDER BY h2\.created_at DESC, h2\.id DESC\s+LIMIT 1\s*\)\s*END/,
+      );
+      expect(sql).toContain("IN ('REJECT', 'REJECTED')");
+      expect(sql).toContain('ORDER BY h2.created_at DESC, h2.id DESC');
+      expect(sql).toContain('LIMIT 1');
+    });
+
+    it('never joins the history on result_id, which would multiply rows (S-3.2)', async () => {
+      const [sql] = await getSql();
+      expect(sql).not.toMatch(/rrh\.result_id/);
+    });
+
+    it('joins the SP on the record initiative with a LEFT JOIN so a null initiative keeps the row (S-3.3)', async () => {
+      const [sql] = await getSql();
+      expect(sql).toMatch(
+        /LEFT JOIN clarisa_initiatives rci\s+ON rci\.id = rrh\.initiative_id/,
+      );
+    });
+
+    it('adds no bind parameter', async () => {
+      const [sql, params] = await getSql();
+      expect((sql.match(/\?/g) ?? []).length).toBe(params.length);
+      expectCenterResultsParams(params, 'BIO', 36, 0);
+    });
+  });
+
   // SR-164368: result 8641 has two active results_center rows for the same center, and the plain
   // JOIN listed it twice — every center Overview count went up by one. results_center is now
   // collapsed to one row per result before the join; params and placeholders are unchanged.

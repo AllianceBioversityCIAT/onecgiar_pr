@@ -79,8 +79,24 @@ export interface MdsRepositoryRow {
 /** Role of a result in the center's list: `Lead` / `Contributor`, or null (empty cell) when neither applies. */
 export type MdsRole = 'Lead' | 'Contributor' | null;
 
-/** One exported result (design 6): the repository row plus the `role` taken from the list scope. */
-export interface MdsExportRow extends MdsRepositoryRow {
+/**
+ * Rejection record of a result at status Rejected, as the list scope row carries it
+ * (spec `changes/itsm-1927-rejection-rationale-export` RRX-R-3). All four are `null` when the
+ * result is not rejected or the scope row has no such field.
+ */
+export interface MdsRejectionFields {
+  rejection_comment: string | null;
+  rejection_initiative_code: string | null;
+  rejection_initiative_name: string | null;
+  /** `YYYY-MM-DD`, formatted in SQL. */
+  rejected_at: string | null;
+}
+
+/**
+ * One exported result (design 6): the repository row plus the `role` and the rejection fields,
+ * both taken from the list scope.
+ */
+export interface MdsExportRow extends MdsRepositoryRow, MdsRejectionFields {
   role: MdsRole;
 }
 
