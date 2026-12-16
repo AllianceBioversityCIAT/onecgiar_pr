@@ -262,3 +262,10 @@ Execute-time spec edit: T-2 Falsifier (d) was amended, because `ng build` exclud
 Premises settled on TEST: P-5 (index on `result_id`), P-13 (index seek and `eq_ref` plan), P-15 (status name `Rejected`).
 
 Next: `/akili-validate`, then `/akili-archive`. Merge to `staging` on Santiago's OK (no PR into staging). The release PR note must say: "Not an `/api/bilateral/*` change … Fetcher untouched". Reply on ITSM-1927 after the PROD deploy.
+
+**HITL re-check after the TEST restart (2026-12-16, at Santiago's request "ya reinicio prtest puedes probar?"):**
+- Environment: frontend ETag `6b22b4c2-c34aa`, the same build as the first check; backend returns 200.
+- How it was run: the same in-memory capture in Chrome, on CENTER-02 → Results.
+- CSV: 202 lines. The header ends with `Rejection justification | Rejected by | Rejected on`. Row 10210 reads `Adjust the title of the result | SP13 - Genebank | 2026-12-09`. 6/6 rejected rows are filled.
+- MDS Summary: the columns after `Status` are `Rejection justification | Rejected by | Rejected on`. Row 10210 matches the CSV. 6/6 rejected rows are filled. No non-rejected row has rejection cells.
+- Verdict: results identical to the first check. PASS stands.
