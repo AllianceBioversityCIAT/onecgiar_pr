@@ -177,7 +177,7 @@ Running totals (budget 3 tasks · ~170 LOC · 4 review rounds; overrun approved 
 
 | Field | Value |
 |---|---|
-| Final status | `[~]`: Reviewer PASS on attempt 2. TEST HITL (MDS export matches CSV) is still pending and is a Done criterion |
+| Final status | PASS (Reviewer PASS on attempt 2 + TEST HITL MDS = CSV, recorded below) |
 | Date | 2026-12-16 |
 | Attempts | 2 (1 FAIL, 1 PASS) |
 | Skills | `angular-developer`, `tdd` |
@@ -236,3 +236,29 @@ Running totals:
 - Tasks: 3 of 3 implemented (T-1, T-2 closed; T-3 awaiting HITL).
 - LOC: about 397 including tests (production about 140).
 - Review rounds: 4 (T-1 PASS; T-2 PASS; T-3 FAIL, then PASS). That is equal to the 4 budgeted. The LOC overrun was approved at the T-1 gate.
+
+**HITL — T-3 closed (TEST, run by the Leader in Santiago's Chrome at his request "prueba tu apenas reinicie", 2026-12-16):**
+- Deploy: `feature/itsm-1927-rejection-rationale-export` was merged into `performance-refactor` as `992ec638a` and pushed. Before the push, the merged tree passed the touched specs: server 159/159, client 164/164, `tsc -p tsconfig.app.json` exit 0. The TEST frontend `main.js` ETag changed at 16:01:54Z (`6b22ae74-c34aa` → `6b22b4c2-c34aa`), and a loaded chunk contained `Rejection justification`.
+- How the exports were captured: in `https://prtest.ciat.cgiar.org/bilateral/CENTER-02/results`, `URL.createObjectURL` and anchor `click` were wrapped in-page so the exported Blob was read in memory. The wrappers were restored afterwards.
+- **CSV (Export > List):** `bilateral-results-CENTER-02.csv`, 202 lines. The header ends with `Rejection justification | Rejected by | Rejected on`. Row 10210 ends with `Adjust the title of the result | SP13 - Genebank | 2026-12-09`. 6 rows are `Rejected`. The backend fields are live, so T-1 is deployed.
+- **MDS (Export > MDS):** 6 sheets (Summary + 5 type sheets). On Summary, the headers after `Status` are `Rejection justification`, `Rejected by`, `Rejected on`, and there are 165 data rows. Row 10210 reads `Rejected | Adjust the title of the result | SP13 - Genebank | 2026-12-09`, the same as the CSV and the dialog. All 6 of the 6 rejected rows are filled. **0** non-rejected rows carry any rejection cell (RRX-S-1.2 / S-2.1). This also settles P-15 in the field: the server status name is `Rejected`.
+
+T-3 Final status → **PASS** (Reviewer PASS on attempt 2 + TEST HITL).
+
+## Summary
+
+All 3 tasks are PASS on 2026-12-16: T-1 `cf43852c4`, T-2 `9a9207a9b`, T-3 `a8996d38b`. The work is deployed to TEST via `performance-refactor` `992ec638a` and verified end to end on CENTER-02 / v36.
+
+| Measure | Budget | Actual |
+|---|---|---|
+| Tasks | 3 | 3 |
+| LOC (incl. tests) | ~170 | ~397 (production ~140) |
+| Review rounds | 4 | 4 (T-3 needed 1 rework, for test-name scenario tags only) |
+
+The LOC overrun was approved by Santiago at the T-1 gate.
+
+Execute-time spec edit: T-2 Falsifier (d) was amended, because `ng build` excludes spec fixtures.
+
+Premises settled on TEST: P-5 (index on `result_id`), P-13 (index seek and `eq_ref` plan), P-15 (status name `Rejected`).
+
+Next: `/akili-validate`, then `/akili-archive`. Merge to `staging` on Santiago's OK (no PR into staging). The release PR note must say: "Not an `/api/bilateral/*` change … Fetcher untouched". Reply on ITSM-1927 after the PROD deploy.
