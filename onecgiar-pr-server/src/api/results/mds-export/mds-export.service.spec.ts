@@ -153,6 +153,69 @@ describe('MdsExportService (CME-T-2)', () => {
     ]);
   });
 
+  // @akili-spec changes/itsm-1927-rejection-rationale-export RRX-R-3, DD-3
+  it('carries the rejection fields of the scope row onto the exported row, role untouched', async () => {
+    resultRepository.getResultsByBilateralCenter.mockResolvedValue([
+      {
+        id: 1,
+        source: 'Result',
+        is_leading_result: 1,
+        rejection_comment: 'Evidence link broken',
+        rejection_initiative_code: 'SP03',
+        rejection_initiative_name: 'Breeding for Tomorrow',
+        rejected_at: '2026-11-10',
+      },
+    ]);
+    const out = await service.exportRows(
+      user,
+      dto({ versionIds: [1], resultIds: [1] }),
+    );
+    expect(out.rows[0]).toMatchObject({
+      result_id: 1,
+      role: 'Lead',
+      rejection_comment: 'Evidence link broken',
+      rejection_initiative_code: 'SP03',
+      rejection_initiative_name: 'Breeding for Tomorrow',
+      rejected_at: '2026-11-10',
+    });
+  });
+
+  it('yields null, never undefined, for a scope row without rejection fields', async () => {
+    resultRepository.getResultsByBilateralCenter.mockResolvedValue([
+      { id: 1, source: 'Result', is_leading_result: 0 },
+    ]);
+    const out = await service.exportRows(
+      user,
+      dto({ versionIds: [1], resultIds: [1] }),
+    );
+    expect(out.rows[0].rejection_comment).toBeNull();
+    expect(out.rows[0].rejection_initiative_code).toBeNull();
+    expect(out.rows[0].rejection_initiative_name).toBeNull();
+    expect(out.rows[0].rejected_at).toBeNull();
+    expect(out.rows[0].role).toBe('Contributor');
+  });
+
+  it('keeps the first-seen scope row (and its rejection fields) when an id repeats across versions', async () => {
+    resultRepository.getResultsByBilateralCenter.mockImplementation(
+      async (_c: string, v: number) => [
+        {
+          id: 1,
+          source: 'Result',
+          is_leading_result: 1,
+          rejection_comment: `from v${v}`,
+          rejected_at: '2026-11-10',
+        },
+      ],
+    );
+    const out = await service.exportRows(
+      user,
+      dto({ versionIds: [1, 2], resultIds: [1] }),
+    );
+    expect(out.rows).toHaveLength(1);
+    expect(out.rows[0].rejection_comment).toBe('from v1');
+    expect(out.rows[0].rejection_initiative_code).toBeNull();
+  });
+
   it('keeps a real 0 and null/empty values untouched (CME-R-5)', async () => {
     const out = await service.exportRows(user, dto({ resultIds: [1, 3] }));
     expect(out.rows[0].values.capdev_female).toBe(0);

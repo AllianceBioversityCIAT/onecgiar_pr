@@ -4457,12 +4457,35 @@ left join results_by_inititiative rbi3 on rbi3.result_id = r.id
             )
           )
           ELSE NULL
-        END AS tagged_center_project_ids
+        END AS tagged_center_project_ids,
+        -- @akili-spec changes/itsm-1927-rejection-rationale-export RRX-R-3: the newest rejection
+        -- record of a result at status Rejected (null otherwise). Joined below by history id.
+        rrh.comment AS rejection_comment,
+        rci.official_code AS rejection_initiative_code,
+        rci.name AS rejection_initiative_name,
+        DATE_FORMAT(rrh.created_at, '%Y-%m-%d') AS rejected_at
       FROM result r
       LEFT JOIN center_rc rc ON rc.result_id = r.id
       LEFT JOIN tagged tg ON tg.result_id = r.id
       INNER JOIN result_type rt ON rt.id = r.result_type_id AND rt.is_active = 1
       INNER JOIN result_status rs ON rs.result_status_id = r.status_id
+      -- RRX-R-3 (DD-1, DD-2): the join key is ONE history id, so a result rejected twice cannot
+      -- multiply rows. The status guard sits inside the join value, so the sub-select runs only
+      -- for rejected rows (the rest join on NULL). Same newest-REJECT rule as rejectionsSql in
+      -- getPortfolioResultDimensions: both spellings, created_at then id, newest first.
+      LEFT JOIN result_review_history rrh
+             ON rrh.id = CASE
+               WHEN r.status_id = 7 THEN (
+                 SELECT h2.id
+                 FROM result_review_history h2
+                 WHERE h2.result_id = r.id
+                   AND h2.action IN ('REJECT', 'REJECTED')
+                 ORDER BY h2.created_at DESC, h2.id DESC
+                 LIMIT 1
+               )
+             END
+      LEFT JOIN clarisa_initiatives rci
+             ON rci.id = rrh.initiative_id
       WHERE r.version_id = ?
         AND r.source IN ('API', 'Result')
         AND r.is_active = 1

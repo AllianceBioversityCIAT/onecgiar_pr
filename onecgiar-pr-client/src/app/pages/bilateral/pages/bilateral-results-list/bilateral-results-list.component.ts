@@ -57,6 +57,7 @@ import { SpTabEmptyStateComponent } from '../../../result-framework-reporting/pa
 // to a shared interface file so both the Results tab and the Overview's pure modules can import
 // the row shape without page-to-page coupling; re-exported below for existing imports.
 import type { BilateralCenterResult } from '../../services/bilateral-center-result.interface';
+import { REJECTION_EXPORT_HEADERS, rejectionExportCells } from '../../services/bilateral-rejection-export';
 // @akili-spec bilateral/center-overview-tab (COV-T-7, COV-R-13, COV-R-14, COV-DD-3) — the shared
 // query-param contract and filter predicate. The Results tab is now a reader/writer of this
 // contract; `applyResultsTabDefaults` is what protects the byte-identical no-param default (W3 +
@@ -1554,11 +1555,17 @@ export class BilateralResultsListComponent implements OnInit, OnDestroy {
     const rows = this.filteredResults();
     const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
-    const header = cols.map(c => escape(c.title)).join(',');
+    // ITSM-1927 (RRX-R-1) — export-only rejection columns, always appended after the picker columns.
+    const header = [...cols.map(c => c.title), ...REJECTION_EXPORT_HEADERS].map(escape).join(',');
     // 'source' and 'fundingSource' share attr: 'source' (BSC-DD-2) — disambiguate by key so the
     // CSV doesn't duplicate the funding text into the Origin column.
     const lines = rows.map(r =>
-      cols.map(c => escape(this.cellText(r, c.key === 'fundingSource' ? 'fundingSource' : c.attr))).join(','),
+      [
+        ...cols.map(c => this.cellText(r, c.key === 'fundingSource' ? 'fundingSource' : c.attr)),
+        ...rejectionExportCells(r, Number(r.status_id) === 7),
+      ]
+        .map(escape)
+        .join(','),
     );
     const csv = [header, ...lines].join('\n');
 

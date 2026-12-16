@@ -2,6 +2,7 @@
 // Expected values are hard-coded from requirements.md scenarios, never computed with the code under test.
 import type { PortfolioResultDimensions } from '../../../../../../shared/interfaces/portfolio-result-dimensions.interface';
 import type { PortfolioDimensionsState, RawResult } from '../../services/portfolio-overview.service';
+import { resolveStatusSlot } from '../../services/portfolio-status-slot';
 import {
   buildDetailLabels,
   exportFileName,
@@ -283,5 +284,33 @@ describe('rejection columns in the export (PRE-R-7, PRE-R-9)', () => {
   it('PRE-R-9: a comment within the limit is not cut', () => {
     const [[reason]] = cells([rejected(7)], 'ready', 'b'.repeat(32767));
     expect(reason.length).toBe(32767);
+  });
+});
+
+// @akili-spec bugfix/itsm-1987-export-status-label (EXL-T-1)
+describe('ITSM-1987 row status label (EXL)', () => {
+  const cases: [string, Partial<RawResult>, string][] = [
+    ['1 id 5 Pending Review', { status_id: 5, status_name: 'Pending Review' }, 'Pending review'],
+    ['2 id "5" Pending Review', { status_id: '5', status_name: 'Pending Review' }, 'Pending review'],
+    ['3 no id, padded name', { status_id: undefined, status_name: '  pending REVIEW ' }, 'Pending review'],
+    ['4 id "3" Pending Review', { status_id: '3', status_name: 'Pending Review' }, 'Pending review'],
+    ['5 id 5 Approved', { status_id: 5, status_name: 'Approved' }, 'Approved'],
+    ['6 Editing', { status_id: 1, status_name: 'Editing' }, 'Editing'],
+    ['7 Quality Assessed', { status_id: 2, status_name: 'Quality Assessed' }, 'Quality Assessed'],
+    ['8 Submitted', { status_id: 3, status_name: 'Submitted' }, 'Submitted'],
+    ['9 Discontinued', { status_id: 4, status_name: 'Discontinued' }, 'Discontinued'],
+    ['10 Approved', { status_id: 6, status_name: 'Approved' }, 'Approved'],
+    ['11 Rejected', { status_id: 7, status_name: 'Rejected' }, 'Rejected'],
+    ['12 nothing', { status_id: undefined, status_name: undefined }, 'Editing']
+  ];
+
+  it.each(cases)('%s -> label in the screen rows and the Excel Status column', (_name, over, expected) => {
+    const detail = toDetailRows([row(over)], 'ready', NO_LABELS);
+    expect(detail[0].status).toBe(expected);
+    expect(toExportRows(detail, 'https://x')[0].Status).toBe(expected);
+  });
+
+  it('keeps Pending Review in the Submitted slot', () => {
+    expect(resolveStatusSlot({ status_id: 5, status_name: 'Pending Review' } as RawResult)).toBe('submitted');
   });
 });

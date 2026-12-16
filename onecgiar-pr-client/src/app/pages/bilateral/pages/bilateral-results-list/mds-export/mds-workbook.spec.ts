@@ -63,6 +63,9 @@ const EXPECTED_HEADERS: Record<string, string[]> = {
     'Phase',
     'Result type',
     'Status',
+    'Rejection justification',
+    'Rejected by',
+    'Rejected on',
     'Role',
     'Origin',
     'Description',
@@ -156,7 +159,39 @@ describe('buildMdsWorkbook', () => {
     expect(sum.getRow(2).getCell(1).value).toBe(1001);
     expect(sum.getRow(2).getCell(2).value).toBe('T1');
     expect(sum.getRow(2).getCell(3).value).toBe('Reporting 2025');
-    expect(sum.getRow(2).getCell(24).value).toBe('A; B; C');
-    expect(sum.getRow(2).getCell(26).value).toBe('l1; l2');
+    expect(sum.getRow(2).getCell(EXPECTED_HEADERS['Summary'].indexOf('Countries') + 1).value).toBe('A; B; C');
+    expect(sum.getRow(2).getCell(EXPECTED_HEADERS['Summary'].indexOf('Evidence') + 1).value).toBe('l1; l2');
+  });
+
+  describe('rejection columns (RRX-R-2)', () => {
+    const rejection = { rejection_comment: 'Missing evidence', rejection_initiative_code: 'SP03', rejection_initiative_name: 'Climate Action', rejected_at: '2026-12-01' };
+    const summaryCell = async (r: MdsExportRow, header: string) => {
+      const wb = await buildMdsWorkbook([r], MDS_FIELD_CATALOG);
+      return wb.getWorksheet('Summary')!.getRow(2).getCell(EXPECTED_HEADERS['Summary'].indexOf(header) + 1).value;
+    };
+
+    it('fills the three cells for a Rejected row (S-2.1)', async () => {
+      const r = { ...row(1, 1), status: 'Rejected', ...rejection };
+      expect(await summaryCell(r, 'Rejection justification')).toBe('Missing evidence');
+      expect(await summaryCell(r, 'Rejected by')).toBe('SP03 - Climate Action');
+      expect(await summaryCell(r, 'Rejected on')).toBe('2026-12-01');
+    });
+
+    it('leaves them empty for an Approved row carrying an older rejection (S-2.1)', async () => {
+      const r = { ...row(1, 1), status: 'Approved', ...rejection };
+      for (const h of ['Rejection justification', 'Rejected by', 'Rejected on']) expect(isEmpty(await summaryCell(r, h))).toBe(true);
+    });
+
+    it('cuts a 40,000-character comment to the Excel cell limit (S-2.2)', async () => {
+      const r = { ...row(1, 1), status: 'Rejected', ...rejection, rejection_comment: 'x'.repeat(40000) };
+      const v = await summaryCell(r, 'Rejection justification');
+      expect((v as string).length).toBe(32767);
+    });
+
+    it('leaves the type sheets unchanged', async () => {
+      const r = { ...row(1, 1), status: 'Rejected', ...rejection };
+      const wb = await buildMdsWorkbook([r], MDS_FIELD_CATALOG);
+      expect(headerOf(wb.getWorksheet('Policy change')!)).toEqual(EXPECTED_HEADERS['Policy change']);
+    });
   });
 });
