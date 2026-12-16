@@ -113,3 +113,62 @@ Results 9626 and 9743 are live TEST examples of RRX-S-3.3: the comment and date 
 Running totals (budget 3 tasks · ~170 LOC · 4 review rounds): 1 of 3 tasks reached review · 179 LOC including tests (production ~75) · 1 review round. **Budget watch:** T-1 alone used 179 of the ~170 LOC budget, mostly in tests (~113). The design's ~60 production LOC estimate is near its limit (~75 so far). This is flagged at this gate.
 
 Decisions: budget overrun (179 LOC vs ~170 for the whole spec) presented at the T-1 gate; Santiago chose to continue ("10210 matches, continue", 2026-12-16). Issues: missing `node_modules` in the worktree (worked around with a junction).
+
+### T-2 — Client: shared rejection helper + CSV columns
+
+| Field | Value |
+|---|---|
+| Final status | PASS |
+| Date | 2026-12-16 |
+| Attempts | 1 |
+| Skills | `angular-developer`, `tdd` (as listed) |
+| Effort | `medium` |
+| Requirements | RRX-R-1 (S-1.1, S-1.2, S-1.3); RRX-S-3.3 (label) |
+
+**Attempt 1**
+- Files changed (`onecgiar-pr-client/src/app/pages/bilateral/`):
+  - `services/bilateral-center-result.interface.ts`: +4 optional fields.
+  - `services/bilateral-rejection-export.ts`: new.
+  - `services/bilateral-rejection-export.spec.ts`: new.
+  - `pages/bilateral-results-list/bilateral-results-list.component.ts`: `exportCsv`.
+  - `pages/bilateral-results-list/bilateral-results-list.component.spec.ts`: +4 tests in `rejection columns (RRX-R-1)`.
+  - `pages/bilateral-results-list/CLAUDE.md`: export-only paragraph and `Verified` re-stamp.
+  - Size: about 152 insertions, 3 deletions. Production about 40 lines (helper 27, `exportCsv` +8, interface +5).
+- Red run (helper stub returning `['','','']`; the first suite-level missing-module red was not counted):
+  - Helper, rejected row: `- "Evidence link broken", - "SP03 - Breeding for Tomorrow", - "2026-11-10" + "", + "", + ""`.
+  - Helper, null SP: expected `["Evidence link broken","","2026-11-10"]`, received `["","",""]`.
+  - Component, header `endsWith(...)`: `Expected: true Received: false`.
+  - Component, status-6 row: `Expected: true Received: false`.
+  - Component, hidden columns: `Expected: "\"Code\",\"Rejection justification\",\"Rejected by\",\"Rejected on\"" Received: "\"Code\""`.
+  - Component, quote/newline: expected `"8706","He said ""no"", see / line 2","SP03 - Breeding for Tomorrow","2026-11-10"`, received `"8706"`.
+- Falsifiers, run against the post-change code and each reverted:
+  - (a) Ignore `isRejected`: 2 red (helper not-rejected; component non-rejected row).
+  - (b) Append the columns only when more than one column is visible: 2 red (hidden columns; quote case).
+  - (c) Bypass `escape`: 1 red (quote/newline).
+  - (d), as amended and run by the Leader: `rejected_at?: number | null` in the production interface → `ng build` `ERROR TS2345: Argument of type 'BilateralCenterResult' is not assignable to parameter of type 'RejectionExportFields'.` The file was restored byte-identical (`cmp`).
+  - (d), as originally written: the spec-fixture mutation left `ng build` green, because `tsconfig.app.json` excludes specs. `tsc -p tsconfig.spec.json` did catch it (TS2345 at :544/:553/:562), but that config already reports 8 errors in this spec file (:1300, :1719, :1901, :1908, :1956, :2113, :2115, :2116), so it is not a usable gate.
+- Implementer verification:
+  - `npx jest src/app/pages/bilateral --silent --reporters=summary --no-coverage --maxWorkers=2` → 71 suites, 2923 tests passed. This includes the `BILATERAL_COLUMNS` pins, `bilateral-results-list.mds-export.spec.ts`, and the `bilateral-result-filter` / `bilateral-overview.aggregate` consumers.
+  - `ng lint --quiet` → "All files pass linting."
+  - `ng build` → complete.
+- Evidence re-run (Leader-inline): **VERIFIED**.
+  - The 2 target specs: `Test Suites: 2 passed; Tests: 141 passed, 141 total`.
+  - Lint: "All files pass linting."
+  - `ng build`: "Application bundle generation complete."
+- Reviewer: **PASS**. The `isRejected` early return gates all 3 cells, and null fields become `''`. The label is identical to the dialog's (`reviewEntryProgramLabel` → `scienceProgramLabel`). The columns are appended after the visible ones through the same `escape`, independently of the picker. `BILATERAL_COLUMNS`, the picker, the template and the storage key are untouched. The interface additions are optional only. The `CLAUDE.md` text is accurate. The tests read the real Blob through `FileReader`. Every T-2 test bullet is covered, and there is no T-3 scope.
+- runtime events: none.
+
+spawns: implementer 28 calls, 170942 tokens, ended complete; reviewer not reported by host, ended complete.
+
+**ADVISORY (Reviewer, 4R; never gating):**
+- RELIABILITY: `exportedLines()` reads `createObjectURL.mock.calls[0]`. Using `mock.calls.at(-1)` would avoid reading a stale Blob if a test exports twice.
+- READABILITY: the quote/newline test relies on the fixture's default `"8706"` code. An explicit `result_code` would make it clearer.
+
+**Decisions:**
+- Execute-time spec edit: `tasks.md` T-2 Falsifier (d) was amended. Reason: `ng build` cannot see spec fixtures, so the gate now mutates the production interface. No requirement meaning changed. The edit is carried into the Reviewer brief, which found it conformant, and it goes once more into the T-3 Reviewer brief.
+- Env: there are git-ignored `node_modules` junctions, and `src/environments/environment*.ts` was copied from the main checkout. Not committed.
+
+Running totals (budget 3 tasks · ~170 LOC · 4 review rounds; overrun approved by Santiago at the T-1 gate):
+- Tasks: 2 of 3.
+- LOC: about 331 including tests (production about 115).
+- Review rounds: 2.

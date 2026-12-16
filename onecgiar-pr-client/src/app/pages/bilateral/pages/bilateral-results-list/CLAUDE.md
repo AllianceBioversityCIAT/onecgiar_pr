@@ -1,6 +1,6 @@
 # bilateral-results-list
 
-**Verified:** 2026-12-07 · branch qa-development-2026-ss · Export menu keyboard handling moved to `shared/utils/menu-keyboard.util.ts` (SonarCloud duplication on release PR #819; behavior unchanged) · prior: 2026-12-02 · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
+**Verified:** 2026-12-16 · branch feature/itsm-1927-rejection-rationale-export · CSV rejection columns (RRX-R-1) · prior: 2026-12-07 · branch qa-development-2026-ss · Export menu keyboard handling moved to `shared/utils/menu-keyboard.util.ts` (SonarCloud duplication on release PR #819; behavior unchanged) · prior: 2026-12-02 · center-mds-export CI fix (CME tests split into `bilateral-results-list.mds-export.spec.ts`, Jest heap) · prior: 2026-10-27 · center-overview-pa-contribution CPA-T-7
 
 ## What it is
 The W3/Bilateral results table a Centre user lands on at `/bilateral/:centerAcronym`. One row per
@@ -41,6 +41,12 @@ Skipping 3 renders an empty `<td>`; skipping 4 breaks only the export, silently.
 **Not every field is a column.** `result_type_id` and `submitter` (P2-3653) ride on the payload for
 the "Update result" rule and the confirmation modal, and are deliberately absent from
 `BILATERAL_COLUMNS` — only steps 1 and the server SELECT apply to them.
+
+**Export-only exception (ITSM-1927, `RRX-R-1`).** The CSV always appends three more columns after the
+visible picker columns: `Rejection justification`, `Rejected by`, `Rejected on` (`REJECTION_EXPORT_HEADERS`,
+`rejectionExportCells` in `../../services/bilateral-rejection-export.ts`). They are not in `BILATERAL_COLUMNS`,
+the picker or the table, so hiding columns never drops them and no storage-key bump applies. Cells are filled
+only when `Number(status_id) === 7`; a resubmitted row never shows an older rejection.
 
 **`source`/`fundingSource` are a special case (`bilateral/results-list-source-column-split`,
 `BSC-T-1`/`BSC-DD-1`/`BSC-DD-2`).** The old single `Source` cell rendering both the `W3`/`W1/W2`

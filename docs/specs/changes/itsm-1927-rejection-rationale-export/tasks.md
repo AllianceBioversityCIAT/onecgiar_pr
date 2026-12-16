@@ -79,7 +79,7 @@
 
 | Field | Value |
 |---|---|
-| Status | [ ] |
+| Status | [x] |
 | Size | S (~60 LOC incl. tests) |
 | Depends on | T-1 (field names only; tests mock the payload) |
 | Requirements | RRX-R-1 (S-1.1, S-1.2, S-1.3); RRX-S-3.3 (label) |
@@ -114,7 +114,7 @@
 
 | Verification field | Value |
 |---|---|
-| Falsifier | (a) Gate on non-null fields only (ignore `isRejected`) → the status-6 case goes red. (b) Append the columns only when they are visible → the hidden-columns case goes red. (c) Bypass `escape` → the quote/newline case goes red. (d) Compile gate: assign `rejected_at: 5` in the interface fixture → `ng build` red while Jest stays green |
+| Falsifier | (a) Gate on non-null fields only (ignore `isRejected`) → the status-6 case goes red. (b) Append the columns only when they are visible → the hidden-columns case goes red. (c) Bypass `escape` → the quote/newline case goes red. (d) Compile gate: type `rejected_at` as `number | null` in the production `BilateralCenterResult` interface → `ng build` red (`TS2345` at the `rejectionExportCells` call). *Amended 2026-12-16 at execute: `ng build` excludes specs (`tsconfig.app.json`), so a spec-fixture mutation can never turn it red* |
 | Red run | predicted — greenfield artifact (observed in T-2): the helper and the new CSV assertions do not exist yet. The `execution.md` entry quotes the red verbatim |
 | Disqualifier | A red from a missing import or a Blob/URL mock (`URL.createObjectURL` undefined in jsdom) is not the behavioral red. If the Blob text cannot be read, the test proves nothing, so fix the harness first |
 | Consumers | `bilateral-results-list.component.spec.ts` (`exportCsv` :496-510, :2181; `BILATERAL_COLUMNS` pins :190-233, unchanged); `bilateral-results-list.mds-export.spec.ts` (shares the component); `BilateralCenterResult` importers: `bilateral-result-filter.ts`, `bilateral-overview.aggregate.ts` (additive optional fields) |
