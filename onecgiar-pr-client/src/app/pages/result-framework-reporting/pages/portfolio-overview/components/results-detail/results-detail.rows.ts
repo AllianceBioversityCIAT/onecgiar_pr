@@ -4,6 +4,7 @@
 // HTTP, no state. Empty cells are explicit strings (FDE-DD-3) so "none" and "unknown" stay distinct.
 import type { PortfolioResultDimensions } from '../../../../../../shared/interfaces/portfolio-result-dimensions.interface';
 import type { PortfolioDimensionsState, RawResult } from '../../services/portfolio-overview.service';
+import { resultStatusLabel } from '../../../../../../shared/constants/result-status-tokens';
 import { scienceProgramLabel } from '../../../../../../shared/utils/science-program-label.util';
 import { PORTFOLIO_STATUS_SLOTS, resolveStatusSlot } from '../../services/portfolio-status-slot';
 import { TYPOLOGY_LEVEL_LABELS } from '../../services/portfolio-filters';
@@ -56,6 +57,9 @@ export interface DetailLabels {
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const orNone = (value: unknown): string => text(value) || NONE;
+
+/** ITSM-1987: Pending Review shares the Submitted slot but keeps its own label on screen and in the file. */
+const isPendingReview = (row: RawResult): boolean => Number(row.status_id) === 5 || text(row.status_name).toLowerCase().includes('pending review');
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
@@ -129,7 +133,7 @@ export function toDetailRows(rows: readonly RawResult[], mapStatus: PortfolioDim
       level: TYPOLOGY_LEVEL_LABELS[levelOf(row.result_type)],
       program: orNone(row.submitter),
       source: text(row.source_name) === W3_SOURCE ? 'W3/Bilateral' : 'W1/W2',
-      status: statusLabels.get(slot) ?? NONE,
+      status: slot === 'submitted' && isPendingReview(row) ? resultStatusLabel(5) : (statusLabels.get(slot) ?? NONE),
       rejectionReason: rejection.reason,
       rejectedBy: rejection.by,
       rejectedOn: rejection.on,
