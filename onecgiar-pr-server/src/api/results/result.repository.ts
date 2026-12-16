@@ -4470,7 +4470,7 @@ left join results_by_inititiative rbi3 on rbi3.result_id = r.id
       INNER JOIN result_type rt ON rt.id = r.result_type_id AND rt.is_active = 1
       INNER JOIN result_status rs ON rs.result_status_id = r.status_id
       -- RRX-R-3 (DD-1, DD-2): the join key is ONE history id, so a result rejected twice cannot
-      -- multiply rows. The status guard sits inside the join value, so the sub-select runs only
+      -- multiply rows. The status guard sits inside the join value, so the sub-select is meant to run only
       -- for rejected rows (the rest join on NULL). Same newest-REJECT rule as rejectionsSql in
       -- getPortfolioResultDimensions: both spellings, created_at then id, newest first.
       LEFT JOIN result_review_history rrh

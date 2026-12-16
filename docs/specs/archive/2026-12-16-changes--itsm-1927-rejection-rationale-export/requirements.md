@@ -113,7 +113,7 @@ Every row of `GET /api/results/bilateral-center-results`, and the scope rows the
 
 | Dimension | Target |
 |---|---|
-| Performance | The list stays one SQL statement; the rejection lookup is an indexed sub-select (`result_review_history.result_id` FK index) evaluated only for rows at status 7. `EXPLAIN` checked on **TEST** |
+| Performance | The list stays one SQL statement; the rejection lookup is an indexed sub-select (`result_review_history.result_id` FK index) intended to run only for rows at status 7. `EXPLAIN` checked on **TEST**: index seek of about 2 rows per result, `eq_ref` on the outer join; skipping for other rows is not proven (validation W-3) |
 | Security | No new logging of comments or ids (`.cursorrules`); the endpoint guards are unchanged |
 | Compatibility | Additive fields only; other consumers of the list (Overview, Portfolio Centers block) ignore them |
 
