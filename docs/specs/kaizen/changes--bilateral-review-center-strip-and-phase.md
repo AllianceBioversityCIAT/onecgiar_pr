@@ -79,7 +79,7 @@ All await the default-branch apply phase; nothing below was written on this bran
 | Target | `KZ-REH-1` |
 | Edit | Add `changes/bilateral-review-center-strip-and-phase` as a source (source +694 vs 320, +117 %); recurrence 5; raise severity to High — the pattern now spans five specs and the re-baseline rule (×2 of the naive count) should move into `docs/specs/general-setup/design.md` §12. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

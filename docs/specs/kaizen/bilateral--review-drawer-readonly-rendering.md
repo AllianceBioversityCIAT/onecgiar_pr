@@ -62,7 +62,7 @@ Not a clean run: the two vacuous gates and the budget overrun are real signals.
 | Target | `docs/specs/general-setup/task.md` — §3 Verification fields, beside the `Falsifier` bullet |
 | Edit | Add: "An **absence** assertion (no operable control, no node, no call) is paired in the same task with a **presence** case under the opposite input. A harness whose default already satisfies the absence — a flag that starts on, a list that starts empty — makes the absence case pass without the change under test; the presence case is the only thing that detects it." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -72,7 +72,7 @@ Not a clean run: the two vacuous gates and the budget overrun are real signals.
 | Target | AKILI methodology — `/akili-specify` Step 3.2, Falsifiability block, rule 3 (*real-artifact lock*) |
 | Edit | Extend the rule: a gate is also inert when the **harness default** independently satisfies its expected state. Require the paired opposite-input case, and name the class — global service flags, feature flags shipped off, empty-by-default collections — alongside the existing fragment/plumbing examples. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P3
 
@@ -82,7 +82,7 @@ Not a clean run: the two vacuous gates and the budget overrun are real signals.
 | Target | `onecgiar-pr-client/CLAUDE.md` — §9, near "RULE — run the component tests to validate any change to `custom-fields/`" |
 | Edit | Add: "Before changing a page's behaviour — including from `/akili-quick` — run `npm run test:ct:changed` (or `npm run affected` to see why). A `*.cy.ts` reaches its subject through `templateUrl`, so a changed-files walk over imports does not surface it: `quick/bilateral-review-default-pending` updated the Jest spec and left nine CT gates red for a week." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 
@@ -92,7 +92,7 @@ Not a clean run: the two vacuous gates and the budget overrun are real signals.
 | Target | AKILI methodology — `/akili-quick` Step 2 (*Verify*) |
 | Edit | Replace "the component's existing test if one already covers the surface" with a sweep: enumerate **every** suite that owns the surface (unit, component, e2e — including suites CI skips) and run them all. "Lightest applicable check" must mean the lightest check that still covers the surface, not the first suite found. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P5
 
@@ -102,7 +102,7 @@ Not a clean run: the two vacuous gates and the budget overrun are real signals.
 | Target | `KZ-REH-1` (LOC budgets under-count) — **eighth recurrence** (REH → AIS → KCR → RGS → RAC → MWB → COT → **RDR**) |
 | Edit | Raise severity and record the new mode: here the *implementation* came in **under** estimate (31 lines vs ~21 planned) while the two gates cost 3× their budget (~365 vs ~125). The budget was not wrong about the change; it was wrong about the evidence. Budget the gates separately from the diff. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P6
 

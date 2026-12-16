@@ -50,7 +50,7 @@
 | Target | `onecgiar-pr-client/src/CLAUDE.md`, shared services / gotchas |
 | Edit | Add: "`ExportTablesService.exportExcel` saves `<name>_<timestamp>.xlsx` unless called with `{ exactFileName: true }` (5th arg). When a spec fixes the file name, pass the flag and assert at `FileSaver.saveAs`, not on the mocked `exportExcel` argument (filtered-detail-export, 2026-10-16)." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

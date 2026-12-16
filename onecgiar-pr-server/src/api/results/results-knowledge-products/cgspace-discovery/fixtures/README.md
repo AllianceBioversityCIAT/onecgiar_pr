@@ -90,6 +90,7 @@ Confirmed **wrong** for CGSpace (absent from live responses): `dc.date.issued`, 
   `Book Chapter` (10447); `affiliation?prefix=Inter` → `International Livestock Research Institute` (16588),
   `International Institute of Tropical Agriculture` (10620), `International Center for Tropical Agriculture` (9464).
 - **Sort:** not exercised here; design §3.3 pins `dc.date.accessioned,DESC` for empty `query`.
+- Before adding a facet to `RepositoryAdapterFacets`, confirm the name exists on that host's `GET /discover/facets` response; omit the key when absent so `translateParams` skips it.
 
 ## 5. MQAP resolution of a `10947` item via the uuid URL (design §13 / JD-21)
 

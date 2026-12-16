@@ -80,7 +80,7 @@
 | Target | `KZ-REH-1` (LOC budgets under-count) |
 | Edit | Add `changes/user-guide-pdf` as a source (fifth recurrence: REH → AIS → KCR → COV → UGP; 650–850 estimated / ~2,000 delivered, tooling spec with zero tests — the under-count is not only the tests share: verification/guard code and adaptation to an external DOM were unmodelled). Raise severity to **High**. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

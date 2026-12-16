@@ -64,7 +64,7 @@
 | Target | `docs/specs/general-setup/requirements.md` — §2 Context guidance |
 | Edit | Add: "Every data-source claim the spec rests on (a table, an endpoint, a status vocabulary, a URL/phase model) names its **writer and reader in code** (`grep`/`git log -S`), or is marked *unverified* and routed to Judgment Day — a premise nobody wrote to since 2023 is not a data source." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -104,7 +104,7 @@
 | Target | `KZ-MRF-3` |
 | Edit | Sixth recurrence (`changes/my-work-board`): two foreign sweeps of a running spec's tree (one captured its `execution.md`), cross-session coordination expired unapproved, take-over authorised by the user. Raise severity to **High**; recommend a per-session `git worktree` be enforced by the Orca workspace, not by convention. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P6
 
@@ -134,7 +134,7 @@
 | Target | `docs/trd/trd.md` — `W1` prose (see `pending-archive.md` `MWB-PA-1` for the verbatim replacement) |
 | Edit | Replace "Submit transitions to `status_id=2` … QA reviewer transitions to `status_id=3`" with the code-verified order: submit → 3 (Submitted), QA → 2 (Quality Assessed) or back to 1 (`submissions.service.ts`). |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P9
 

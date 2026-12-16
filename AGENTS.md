@@ -181,6 +181,8 @@ These documents are the **constitutional baseline** every AKILI command (`/akili
 | `onecgiar-pr-client` | `npx jest --silent --reporters=summary --no-coverage` | `npx ng lint --quiet` |
 | Migrations | `npm run migration:check` (server) | — |
 
+**`onecgiar-pr-client` typecheck + layout gates are mandatory for every client task**, alongside the table above: `npx tsc --noEmit -p tsconfig.app.json` and `CT_DEV_SERVER_PORT=<free port> npx cypress run --component --spec "<module>/**/*.cy.ts"` — Jest does not typecheck template/type-only imports and does not lay out.
+
 **CodeGraph:** initialized (`.codegraph/`, index not committed). For existing-code analysis use `codegraph_explore` / `codegraph_search` / `codegraph_callers` / `codegraph_impact` before broad grepping; run `codegraph sync` after large refactors.
 
 **Shared-file write discipline:** on a spec branch, lifecycle side-effect writes (kaizen standardizations, `/akili-archive` guide/TRD syncs, `/akili-audit` outputs) **never** edit `CLAUDE.md`, `AGENTS.md`, `.agents/`, packaged templates, or `docs/trd/trd.md`. Record each as a pending item and apply it on the **apply-capable branch** — the pinned integration branch when one exists, otherwise the default branch, never both. Files an approved `tasks.md` names as the spec's own deliverable are exempt.

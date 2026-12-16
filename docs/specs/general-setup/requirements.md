@@ -37,6 +37,8 @@ Two or three short paragraphs:
 
 Reference the PRD link: `docs/prd.md` (specific goal `G#`, story `US-*`, acceptance criterion `AC-#`).
 
+Every data-source claim the spec rests on (a table, an endpoint, a status vocabulary, a URL/phase model) names its **writer and reader in code** (`grep`/`git log -S`), or is marked *unverified* and routed to Judgment Day — a premise nobody wrote to since 2023 is not a data source.
+
 ---
 
 ## 3. In Scope / Out of Scope
@@ -79,6 +81,8 @@ Cite the project-level user stories these refine (e.g., `Refines US-S1, US-Q2`).
 ## 6. Functional Requirements
 
 State each requirement as a single, testable behaviour. Avoid "fast", "intuitive", "scalable" without a number.
+
+A requirement that defines a counting/threshold rule spanning more than one state source (e.g. two arrays, a combined total) MUST include a concrete worked-example row in the Acceptance Criteria table with specific values for every source, confirmed before design approval — not just a prose description of the formula.
 
 ### Required (MUST)
 
@@ -154,6 +158,7 @@ Cross-cutting project ACs that already apply (do NOT restate, do refer):
 ### Assumptions
 
 - Anything assumed but not contractually guaranteed (e.g., "CLARISA `clarisa-policy-types` is cached and the cache TTL is acceptable for this flow").
+- Features that email or notify people: before approval, show the requester a PROD dry-run table (recipients per role, max copies per person, unreachable count) and record their sign-off on the recipient rules.
 
 ---
 
@@ -163,6 +168,8 @@ Number open questions and resolve them before moving to `design.md`. Unresolved 
 
 - `<MOD>-OQ-1` …
 - `<MOD>-OQ-2` …
+
+An open question that excludes part of the requester's explicit ask MUST be resolved at the approval gate with a rendered or mocked example of each option. It must not be parked "until a third party decides".
 
 ---
 

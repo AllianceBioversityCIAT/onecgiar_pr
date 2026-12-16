@@ -62,7 +62,7 @@
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add the source `changes/portfolio-overview-kpi-breakdown` as a recurrence: `npx eslint` failed again because the client has no `eslint.config.*`, and the T-1 Implementer substituted `ng lint --lint-file-patterns`. This is the fourth spec. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 

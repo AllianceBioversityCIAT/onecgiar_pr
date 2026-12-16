@@ -88,4 +88,4 @@ All await the default-branch apply phase; nothing below was written on this bran
 | Target | `KZ-MRF-3` (two sessions on one worktree) |
 | Edit | Add `changes/indicator-reported-results` as a source; note "explicit-pathspec diffs + commits and a `git log -3` check before each commit prevented any sweep on this run — the defence works". Severity stays High. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

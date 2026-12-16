@@ -47,7 +47,7 @@
 | Target | `docs/specs/general-setup/requirements.md` |
 | Edit | Add to the Functional Requirements guidance: "A requirement that defines a counting/threshold rule spanning more than one state source (e.g. two arrays, a combined total) MUST include a concrete worked-example row in the Acceptance Criteria table with specific values for every source, confirmed before design approval — not just a prose description of the formula." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

@@ -49,7 +49,7 @@
 | Target | `docs/specs/general-setup/design.md` |
 | Edit | In the Premise Ledger section's guidance, add: "When a premise documents a KNOWN EXCEPTION to a safety rule (e.g., 'component X's local state is invisible to the shared check, so X is carved out'), explicitly ask whether the exception is a singleton or a member of a class — grep for the same *shape* of gap (a component-local signal/timer that delays reaching the shared state) across sibling components before accepting the carve-out as closed." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -59,7 +59,7 @@
 | Target | methodology |
 | Edit | Propose adding to `/akili-execute`'s Reviewer guidance (or the `reviewer.md` persona): when a design document names an accepted exception to a safety invariant, the Reviewer's checklist should include "does this exception generalize to other components with the same structural shape?" as a standing adversarial check — not only when the Leader explicitly asks for it (as happened here), since a routine review pass would plausibly miss it otherwise. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P3
 

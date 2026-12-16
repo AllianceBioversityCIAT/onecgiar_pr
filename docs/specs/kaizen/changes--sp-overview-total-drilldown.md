@@ -52,7 +52,7 @@ No new lessons. The budget and lint signals repeat root causes that already have
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add source `changes/sp-overview-total-drilldown` as a recurrence: tasks.md named `npx eslint <files> --quiet`, which fails (ESLint 9, no flat config); Implementers fell back to `ESLINT_USE_FLAT_CONFIG=false npx eslint …` (T-2, T-3) and `npx ng lint --lint-file-patterns …` (T-1). One verified client lint-on-files command still needs pinning in root `AGENTS.md`. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 

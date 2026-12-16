@@ -50,4 +50,4 @@
 | Target | `docs/specs/general-setup/design.md` |
 | Edit | Add to the Design Decisions (ADR) guidance: "A design decision that claims an existing shared component 'already does X' (a UX pattern, an accessibility affordance, a behavior) MUST cite verified evidence from that component's own source file — never assume from observed UI behavior or memory alone." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

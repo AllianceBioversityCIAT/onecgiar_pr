@@ -51,7 +51,7 @@
 | Target | `docs/specs/general-setup/design.md` |
 | Edit | In the Premise Ledger guidance add: "A fallback or remedy that names an existing artifact (token, helper, constant, file) gets its own premise row, verified by reading that artifact before approval." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

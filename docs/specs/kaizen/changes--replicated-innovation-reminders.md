@@ -56,7 +56,7 @@
 | Target | `docs/specs/general-setup/requirements.md` (assumptions / open questions section) |
 | Edit | "Features that email or notify people: before approval, show the requester a PROD dry-run table (recipients per role, max copies per person, unreachable count) and record their sign-off on the recipient rules." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 | Upstream | Recommend to the AKILI methodology repo (generic) |
 
 ### P2

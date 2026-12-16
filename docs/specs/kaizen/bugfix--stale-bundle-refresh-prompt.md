@@ -49,7 +49,7 @@
 | Target | `docs/specs/general-setup/design.md` (Testing Plan guidance) |
 | Edit | When a requirement is about UI visibility ("MUST show a banner/toast/modal"), the Testing Plan must require a DOM-level assertion taken after change detection runs — an assertion against only the underlying service's/store's in-memory state is not sufficient evidence of visibility. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 | Upstream | see P2 |
 
 ### P2
@@ -60,7 +60,7 @@
 | Target | `methodology` |
 | Edit | Recommend the AKILI Testing Plan / Falsifier template (`docs/specs/general-setup/design.md` and `task.md`'s Verification section) state generically: a UI-visibility requirement's Falsifier/Testing Plan must name a rendered-output check (DOM query, snapshot, or screenshot), not only a data-layer/service-state check, whenever the feature's visibility is gated by a mechanism separate from the data write (a keyed host, a flag, a conditional slot). |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |
 
 ### P3
 
@@ -70,6 +70,6 @@
 | Target | `KZ-results--intermediate-outcome-aow-visibility--target-tooltip-1` |
 | Edit | Add source spec `bugfix/stale-bundle-refresh-prompt` (design's Premise Ledger verified `PrToastService` could render a sticky keyed toast but never checked `PrToastComponent`'s host-key filter or that a host existed for the new key — execution.md `## Pivot Record: SBR-T-1`). Third recorded occurrence of this root cause (tooltip case; `bilateral/rejected-result-correction`'s host-mounting case; this one). Recurrence noted; severity already at ceiling (High) — recommend prioritizing P1's application at the next apply pass given the recurrence count. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 **Step 3 (`/akili-archive` Constitution & Graph Sync) pending items: none.** No `## Constitution Impact` block exists in `execution.md` (no new module/package, no module-boundary move — the change is confined to `AppComponent`/`app.component.html` plus one new i18n constants file, all within the existing `onecgiar-pr-client` client module). The factual-claims sweep of root `CLAUDE.md`/`AGENTS.md` found no assertion this cycle falsified. No TRD/ADR impact (`execution.md` Pivot Record: "ADR impact: none"). This spec is not listed in any `family.md` manifest. `.codegraph/` exists — a re-index is recommended (Step 3 item 6, runs on any branch).

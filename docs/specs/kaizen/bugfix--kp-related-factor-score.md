@@ -74,4 +74,4 @@
 | Target | `KZ-changes--kp-related-relevance-ranking-2` |
 | Edit | Add source `bugfix/kp-related-factor-score` as a recurrence, and raise severity to High (it caused a Pivot). The tier label (`evaluateProjectMatch`) and the Solr score each decided "does the Center match" with different semantics (name equality vs a phrase match on a tokenized field), and design §7 asserted they agree "by construction". Generalize the lesson: when two components compute the same fact, either share one implementation or add a test or probe that ties them together. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

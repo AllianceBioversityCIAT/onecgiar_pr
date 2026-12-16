@@ -48,7 +48,7 @@
 | Target | `onecgiar-pr-client/src/CLAUDE.md` (§19 styles or §21 patterns) |
 | Edit | Add a CSS Grid gotcha note: "A `grid-cols-[repeat(auto-fit,minmax(Fpx,1fr))]` floor has two independent failure modes, not one: columns below `F` collapse into fewer tracks (fine), but a bare `F` cannot itself shrink below `F` — content narrower than `F` overflows instead of degrading. When raising `F` to fix a narrow-column defect (e.g. a child component's own CSS `@container` collapse threshold), prefer `minmax(min(Fpx,100%),1fr)` over a bare `minmax(Fpx,1fr)` so sub-`F` widths still degrade gracefully instead of overflowing. (`bugfix/field-card-save-pill-truncation`, `FCT-T-1` attempt 3.)" |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -58,4 +58,4 @@
 | Target | methodology |
 | Edit | Propose adding to `/akili-specify`'s rendered-measurement checklist (Step 3.2, Falsifiability block, item 6): when a task locks a CSS Grid `minmax(F,1fr)` value (or any similar two-sided geometry constant), the Falsifier must prove BOTH directions the constant can fail — the direction the original defect report named, AND the opposite direction a naive fix is likely to introduce (e.g. raising a floor to fix a collapse can introduce an overflow; the reverse applies to lowering a ceiling). A single-direction falsifier that passes is evidence for half the claim, not the whole one. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |

@@ -63,7 +63,7 @@
 | Target | root `CLAUDE.md` → "Agent-lean verification" table |
 | Edit | Add a row: `onecgiar-pr-client` typecheck + layout gates — `npx tsc --noEmit -p tsconfig.app.json` and `CT_DEV_SERVER_PORT=<free port> npx cypress run --component --spec "<module>/**/*.cy.ts"` are mandatory for every client task; Jest does not typecheck template/type-only imports and does not lay out. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
