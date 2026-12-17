@@ -291,6 +291,17 @@
     font-size: 13px;
     font-weight: 500;
     color: var(--pr-text);
+    // 17-dic-2026 (Ángel, Add user de User management): en una columna estrecha —el modal de 600px
+    // con la pista segmentada de 372px a la derecha— las píldoras REQUIRED y «Unsaved changes» no
+    // encogen (`flex: none`) y el título, con `min-width: 0` + `overflow-wrap: anywhere`, se quedaba
+    // con ~0px: «Is CGIAR?» salía una letra por renglón. Las píldoras bajan de renglón antes que
+    // partir el título, y el título solo corta dentro de una palabra si esa palabra sola no cabe.
+    flex-wrap: wrap;
+    row-gap: 4px;
+
+    .fch_title {
+      overflow-wrap: break-word;
+    }
   }
 
   .field_card_desc {
