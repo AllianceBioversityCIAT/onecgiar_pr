@@ -1537,7 +1537,10 @@ export class BilateralService {
       const emailDomain = (userData.email.split('@')[1] || '').toLowerCase();
       const isCgiar = /cgiar/.test(emailDomain);
       const createUserDto: CreateUserDto = {
-        first_name: userData.name ?? '(no name)',
+        first_name:
+          typeof userData.name === 'string' && userData.name.trim() !== ''
+            ? userData.name
+            : '(no name)',
         last_name: '(external)',
         email: userData.email,
         is_cgiar: isCgiar,
@@ -1549,7 +1552,11 @@ export class BilateralService {
         const createdUserWrapper = await this._userService.createFull(
           createUserDto,
           adminUser?.id,
-          { skipCgiarAdLookup: true, skipAllEmails: true },
+          {
+            skipCgiarAdLookup: true,
+            skipAllEmails: true,
+            skipCognitoRegistration: true,
+          },
         );
 
         let createdUser: any = createdUserWrapper;
@@ -1563,8 +1570,9 @@ export class BilateralService {
         }
 
         if (!createdUser?.id) {
+          const failure = `message=${createdUserWrapper?.message ?? 'n/a'}, status=${createdUserWrapper?.status ?? 'n/a'}`;
           throw new Error(
-            `User creation failed: createFull did not return a valid user object for email=${createUserDto.email}`,
+            `User creation failed: createFull did not return a valid user object for email=${createUserDto.email} (${failure})`,
           );
         }
 
@@ -1574,7 +1582,7 @@ export class BilateralService {
         return createdUser;
       } catch (error) {
         this.logger.error(
-          `Failed to create user for email ${createUserDto.email}:`,
+          `Failed to create user for email ${createUserDto.email}: message=${(error as any)?.message ?? 'n/a'}, status=${(error as any)?.status ?? 'n/a'}`,
           error instanceof Error ? error.stack : JSON.stringify(error),
         );
         throw new BadRequestException(
