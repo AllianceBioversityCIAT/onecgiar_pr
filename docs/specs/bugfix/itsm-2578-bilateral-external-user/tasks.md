@@ -60,7 +60,7 @@
 
 | Field | Value |
 |---|---|
-| Status | [ ] pending |
+| Status | [x] done (PASS 2026-12-21; TEST HITL H-1 pending, owner Santiago) |
 | Size | S |
 | Depends on | BEU-T-1 |
 | Requirements | BEU-FR-1 (SC-1 caller side, SC-2, SC-3), BEU-FR-2 (SC-4 THEN / BUT), BEU-FR-4 (SC-6 THEN / AND / BUT) |
@@ -98,10 +98,10 @@
 
 **Done criteria**
 
-- [ ] Assertion-level reds of (a), (b), (e) quoted before the fix; falsifiers 1–5 executed and quoted after.
-- [ ] Full `bilateral.service.spec.ts` green, plus `tsc` and eslint.
-- [ ] Change-log row added; payload sections untouched.
-- [ ] HITL TEST result recorded in `execution.md` (or recorded as pending with owner Santiago).
+- [x] Assertion-level reds of (a), (b), (e) quoted before the fix; falsifiers 1–5 executed and quoted after.
+- [x] Full `bilateral.service.spec.ts` green, plus `tsc` and eslint.
+- [x] Change-log row added; payload sections untouched.
+- [x] HITL TEST result recorded in `execution.md` (or recorded as pending with owner Santiago).
 
 ## 4. Dependency graph
 
