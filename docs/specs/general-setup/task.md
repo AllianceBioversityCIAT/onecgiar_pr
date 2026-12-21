@@ -57,6 +57,8 @@ Use the exact field set below per task so `/akili-execute` can parse it.
 
 Absent value: a task with no `Review:` line is treated as `checklist`.
 
+A task whose `Red run` is `n/a` (documentation, prose, HITL-only) is never `skip-eligible`. Mark it `checklist`, because Review intensity condition 1 needs an executed red.
+
 ### `<MOD>-T-1` — Short imperative title
 
 - **Type:** `db | server | client | infra | tests | docs | rollout`

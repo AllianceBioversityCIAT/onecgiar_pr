@@ -85,11 +85,16 @@ export class UserService {
    * @param token User token
    * @param options.skipCgiarAdLookup When true, CGIAR users are created without validating against Active Directory (e.g. for bilateral API)
    * @param options.skipAllEmails When true, no confirmation/welcome/validation emails are sent (e.g. for bilateral API)
+   * @param options.skipCognitoRegistration When true, non-CGIAR users are created in PRMS only (no auth microservice call, no confirmation email)
    */
   async createFull(
     createUserDto: CreateUserDto,
     token: number,
-    options?: { skipCgiarAdLookup?: boolean; skipAllEmails?: boolean },
+    options?: {
+      skipCgiarAdLookup?: boolean;
+      skipAllEmails?: boolean;
+      skipCognitoRegistration?: boolean;
+    },
   ): Promise<returnFormatUser | returnErrorDto> {
     try {
       await this.validateUserInput(createUserDto);
@@ -149,11 +154,18 @@ export class UserService {
    */
   private async registerExternalUser(
     createUserDto: CreateUserDto,
-    options?: { skipAllEmails?: boolean },
+    options?: { skipAllEmails?: boolean; skipCognitoRegistration?: boolean },
   ): Promise<boolean> {
     let shouldSendConfirmationEmail = !options?.skipAllEmails;
 
     await this.handleNonCgiarUser(createUserDto);
+
+    // @akili-spec bugfix/itsm-2578-bilateral-external-user (BEU-FR-1, DD-1) —
+    // PRMS-only creation: no allow-list read, no auth microservice call and
+    // no confirmation email.
+    if (options?.skipCognitoRegistration) {
+      return false;
+    }
 
     // @akili-spec changes/cognito-email-otp-login (OTP-T-17, design.md
     // §19.2, requirements.md OTP-AC-24) — a center user whose email

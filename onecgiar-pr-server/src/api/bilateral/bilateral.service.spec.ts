@@ -1087,6 +1087,129 @@ describe('BilateralService (unit)', () => {
     ).resolves.toEqual({ id: 9, email: 'u@x.com' });
   });
 
+  describe('findOrCreateUser PRMS-only creation (ITSM-2578, BEU-FR-1/2/4)', () => {
+    const expectedOptions = {
+      skipCgiarAdLookup: true,
+      skipAllEmails: true,
+      skipCognitoRegistration: true,
+    };
+
+    it('SC-1: a new external email is created PRMS-only (skipCognitoRegistration) and returns the id', async () => {
+      const { service, stubs } = makeService();
+      stubs.userRepository.findOne.mockResolvedValueOnce(null);
+      stubs.userService.createFull.mockResolvedValueOnce({ id: 77 });
+
+      const result = await service.findOrCreateUser(
+        { email: 'ext@partner.org', name: 'Ext Person' },
+        { id: 5 },
+      );
+
+      expect(result).toEqual({ id: 77 });
+      expect(stubs.userService.createFull).toHaveBeenCalledTimes(1);
+      expect(stubs.userService.createFull).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'ext@partner.org',
+          is_cgiar: false,
+          last_name: '(external)',
+        }),
+        5,
+        expectedOptions,
+      );
+    });
+
+    it.each([
+      ['whitespace-only', { email: 'a@partner.org', name: '   ' }, '(no name)'],
+      ['empty', { email: 'a@partner.org', name: '' }, '(no name)'],
+      ['missing', { email: 'a@partner.org' }, '(no name)'],
+      [
+        'padded (sent as is)',
+        { email: 'a@partner.org', name: ' Sadie ' },
+        ' Sadie ',
+      ],
+    ])('SC-4: %s name -> first_name', async (_label, payload, expected) => {
+      const { service, stubs } = makeService();
+      stubs.userRepository.findOne.mockResolvedValueOnce(null);
+      stubs.userService.createFull.mockResolvedValueOnce({ id: 1 });
+
+      await service.findOrCreateUser(payload, { id: 5 });
+
+      expect(stubs.userService.createFull.mock.calls[0][0].first_name).toBe(
+        expected,
+      );
+    });
+
+    it('SC-2: an existing user is returned and createFull is not called', async () => {
+      const { service, stubs } = makeService();
+      stubs.userRepository.findOne.mockResolvedValueOnce({
+        id: 9,
+        email: 'u@x.com',
+      });
+
+      await expect(
+        service.findOrCreateUser({ email: 'u@x.com' }, { id: 1 }),
+      ).resolves.toEqual({ id: 9, email: 'u@x.com' });
+      expect(stubs.userService.createFull).not.toHaveBeenCalled();
+    });
+
+    it('SC-3: a @cgiar.org new email is created with is_cgiar true and the same options', async () => {
+      const { service, stubs } = makeService();
+      stubs.userRepository.findOne.mockResolvedValueOnce(null);
+      stubs.userService.createFull.mockResolvedValueOnce({ id: 31 });
+
+      await service.findOrCreateUser(
+        { email: 'someone@cgiar.org', name: 'Some One' },
+        { id: 5 },
+      );
+
+      expect(stubs.userService.createFull).toHaveBeenCalledWith(
+        expect.objectContaining({ is_cgiar: true }),
+        5,
+        expectedOptions,
+      );
+    });
+
+    it('SC-6: a createFull failure logs its message and status and throws the unchanged text', async () => {
+      const { service, stubs } = makeService();
+      stubs.userRepository.findOne.mockResolvedValueOnce(null);
+      stubs.userService.createFull.mockResolvedValueOnce({
+        message: 'Email configuration is invalid',
+        status: 500,
+      });
+
+      await expect(
+        service.findOrCreateUser(
+          { email: 'ext@partner.org', name: 'Ext' },
+          { id: 5 },
+        ),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Unable to create user account for ext@partner.org. Please contact support.',
+        ),
+      );
+
+      const firstArg = (service.logger.error as jest.Mock).mock.calls[0][0];
+      expect(firstArg).toContain('Email configuration is invalid');
+      expect(firstArg).toContain('500');
+    });
+
+    it('SC-6: a thrown createFull error also logs its message and status in the first argument', async () => {
+      const { service, stubs } = makeService();
+      stubs.userRepository.findOne.mockResolvedValueOnce(null);
+      stubs.userService.createFull.mockRejectedValueOnce({
+        message: 'Email configuration is invalid',
+        status: 500,
+      });
+
+      await expect(
+        service.findOrCreateUser({ email: 'ext@partner.org' }, { id: 5 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      const firstArg = (service.logger.error as jest.Mock).mock.calls[0][0];
+      expect(firstArg).toContain('Email configuration is invalid');
+      expect(firstArg).toContain('500');
+    });
+  });
+
   it('handleNonPooledProject should return if there is no valid list', async () => {
     const { service } = makeService();
     await expect(

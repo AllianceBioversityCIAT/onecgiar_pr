@@ -62,7 +62,7 @@ Not `/api/bilateral/*`: the payload doc and the Fetcher are untouched (RRX scope
 ## 7. Backend Module Design
 
 - **Repository (DD-1, DD-2):** two LEFT JOINs after the existing joins.
-  - `result_review_history` aliased `rrh`, joined on `rrh.id = CASE WHEN r.status_id = 7 THEN (correlated sub-select: same result, action IN ('REJECT','REJECTED'), ORDER BY created_at DESC, id DESC, LIMIT 1) END`. The status guard sits **inside** the join value, so the sub-select is only reached for rejected rows; other rows join on NULL and get nothing (JD-1, P-13).
+  - `result_review_history` aliased `rrh`, joined on `rrh.id = CASE WHEN r.status_id = 7 THEN (correlated sub-select: same result, action IN ('REJECT','REJECTED'), ORDER BY created_at DESC, id DESC, LIMIT 1) END`. The status guard sits **inside** the join value, so the sub-select is intended to run only for rejected rows; other rows join on NULL and get nothing (JD-1, P-13). The TEST `EXPLAIN` shows an index seek of about 2 rows per result; it cannot show that MySQL skips the sub-select for other rows (validation W-3).
   - `clarisa_initiatives`, aliased `rci`, joined on `rrh.initiative_id`. Neither alias is used elsewhere in the query (P-14).
   - Because the join key is a single `id`, rows cannot multiply. The status guard and the action literals sit in the SQL text, so there are no new `?` placeholders and the bind order pinned by the spec is unchanged (P-7).
 - **MDS service (DD-3):** `collectScope` returns `Map<number, { role, rejection fields }>`. Each rejection field is normalized with `?? null`, so a scope row that lacks it still yields `null`, never `undefined` (RRX-R-3, JD-5). The first-seen rule is unchanged. `exportRows` spreads both into the row. `roleOf` is unchanged.

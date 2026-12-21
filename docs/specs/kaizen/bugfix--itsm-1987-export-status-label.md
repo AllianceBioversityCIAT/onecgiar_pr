@@ -48,7 +48,7 @@
 | Target | `docs/specs/general-setup/task.md` |
 | Edit | Under the `Review` field guidance, add: "A task whose `Red run` is `n/a` (documentation, prose, HITL-only) is never `skip-eligible`. Mark it `checklist`, because Review intensity condition 1 needs an executed red." |
 | Severity | Low |
-| Status | pending |
+| Status | applied (2026-12-16) |
 
 ### P2
 
