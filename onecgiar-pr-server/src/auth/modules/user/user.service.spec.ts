@@ -671,6 +671,105 @@ describe('UserService', () => {
         expect(awsCognitoService.createUser).toHaveBeenCalled();
       });
     });
+
+    // @akili-spec bugfix/itsm-2578-bilateral-external-user (BEU-T-1,
+    // BEU-FR-1 / BEU-SC-1, BEU-FR-3 / BEU-SC-5)
+    describe('BEU-T-1: skipCognitoRegistration option', () => {
+      const buildDto = (overrides: Record<string, unknown> = {}) => ({
+        email: 'new.person@uvm.edu',
+        is_cgiar: false,
+        first_name: 'Sadie Shelton',
+        last_name: '(external)',
+        role_platform: 2,
+        role_assignments: [],
+        ...overrides,
+      });
+
+      let saveSpy: jest.SpyInstance;
+      let sendEmailSpy: jest.SpyInstance;
+
+      beforeEach(() => {
+        (awsCognitoService.createUser as jest.Mock).mockReset();
+        (awsCognitoService.createUser as jest.Mock).mockResolvedValue({});
+        (globalParameterCacheService.getParam as jest.Mock).mockReset();
+        (globalParameterCacheService.getParam as jest.Mock).mockResolvedValue(
+          'ilri.org',
+        );
+        jest.spyOn(service, 'findOneByEmail').mockResolvedValue({
+          response: null,
+          message: null,
+          status: HttpStatus.OK,
+        });
+        saveSpy = jest.spyOn(service as any, 'saveUserToDB').mockResolvedValue({
+          response: { id: 30, first_name: 'Sadie Shelton' },
+          message: 'The user has been successfully created',
+          status: 201,
+        });
+        const emailService = (service as any)
+          ._emailNotificationManagementService as EmailNotificationManagementService;
+        sendEmailSpy = jest.spyOn(emailService, 'sendEmail');
+        sendEmailSpy.mockClear();
+        mockTemplateRepository.findOne.mockResolvedValue({
+          name: 'email_template_new_external_user',
+          template: '<p>Welcome</p>',
+        });
+        jest
+          .spyOn(Handlebars, 'compile')
+          .mockReturnValue(() => '<p>template</p>');
+      });
+
+      it('(a) creates the user in PRMS only: no Cognito call, no email', async () => {
+        const result = await service.createFull(
+          buildDto() as any,
+          mockTokenDto.id,
+          { skipAllEmails: true, skipCognitoRegistration: true },
+        );
+
+        expect(saveSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ is_cgiar: false }),
+          mockTokenDto.id,
+        );
+        expect(awsCognitoService.createUser).not.toHaveBeenCalled();
+        expect(sendEmailSpy).not.toHaveBeenCalled();
+        expect(result.status).toBe(201);
+        expect((result.response as User).id).toBe(30);
+      });
+
+      it('(b) still calls Cognito when only skipAllEmails is set', async () => {
+        await service.createFull(buildDto() as any, mockTokenDto.id, {
+          skipAllEmails: true,
+        });
+
+        expect(saveSpy).toHaveBeenCalled();
+        expect(awsCognitoService.createUser).toHaveBeenCalled();
+      });
+
+      it('(c) admin path without options registers in Cognito with emailConfig', async () => {
+        await service.createFull(buildDto() as any, mockTokenDto.id);
+
+        expect(awsCognitoService.createUser).toHaveBeenCalledWith(
+          expect.objectContaining({
+            emailConfig: expect.any(Object),
+          }),
+        );
+      });
+
+      it('keeps PRMS-side validation: empty names with the option return the fields error', async () => {
+        const result = await service.createFull(
+          buildDto({ first_name: '', last_name: '' }) as any,
+          mockTokenDto.id,
+          { skipAllEmails: true, skipCognitoRegistration: true },
+        );
+
+        expect(result).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining('Some fields contain errors'),
+          }),
+        );
+        expect(saveSpy).not.toHaveBeenCalled();
+        expect(awsCognitoService.createUser).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('findAll', () => {
