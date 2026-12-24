@@ -67,7 +67,7 @@ All await the default-branch apply phase; nothing below was written on this bran
 | Target | `KZ-REH-1` (LOC budgets under-count) |
 | Edit | Add `changes/results-aow-column-filter` as a source (5th recurrence); raise severity to **High**; note "source LOC also overruns when a task extracts a SQL CTE into TS aggregation or adds a multi-state client join — size those at 3× the 'thin endpoint / simple join' figure". |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 
@@ -77,7 +77,7 @@ All await the default-branch apply phase; nothing below was written on this bran
 | Target | `KZ-MRF-3` (two sessions on one worktree) |
 | Edit | Add `changes/results-aow-column-filter` as a source; note the `KZ-BOR-3` mode recurred — a foreign session committed this spec's in-progress `execution.md` and guides under a non-`[SPEC:]` message (`a390717c9`). |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

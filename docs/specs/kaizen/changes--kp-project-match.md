@@ -50,7 +50,7 @@
 | Target | `onecgiar-pr-server/src/api/results/results-knowledge-products/cgspace-discovery/fixtures/README.md` |
 | Edit | Add: "Before adding a facet to `RepositoryAdapterFacets`, confirm the name exists on that host's `GET /discover/facets` response; omit the key when absent so `translateParams` skips it." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

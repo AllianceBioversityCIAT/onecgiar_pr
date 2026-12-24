@@ -46,7 +46,7 @@ No new lesson. Execution was clean. Both friction points share a root cause with
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add source `changes/portfolio-overview-revamp/remove-centers-progress` as a recurrence. The tasks.md Verification again named `npx eslint <files> --quiet` for the client, the client again has no `eslint.config.*` (exit 2), and the RCP-T-1 Implementer substituted `ng lint --lint-file-patterns`. This is the fifth spec. Root `AGENTS.md` already lists `npx ng lint --quiet` for the client, so the specify step is not reading it. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

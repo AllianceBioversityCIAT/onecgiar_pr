@@ -49,7 +49,7 @@
 | Target | `docs/specs/general-setup/requirements.md` (Open Questions / scope guidance) |
 | Edit | An open question that excludes part of the requester's explicit ask MUST be resolved at the approval gate with a rendered or mocked example of each option. It must not be parked "until a third party decides". |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

@@ -305,6 +305,7 @@ GET_resultById(id: number) {
 - Re-enabling WebSocket silently.
 - Hiding admin UI without route guards.
 - Logging tokens, credentials, full request headers, or webhook URLs.
+- **Native DOM alert callbacks and NgZone**: Services injecting raw DOM dialogs (e.g. `CustomizedAlertsFeService`) attach native `addEventListener` listeners that execute outside Angular's zone. Any HTTP request, signal mutation, or reload triggered from these callbacks must be wrapped in `this.zone.run(() => { ... })` to ensure `OnPush` components schedule change detection.
 
 ## Where To Start
 

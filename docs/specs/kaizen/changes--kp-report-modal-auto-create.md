@@ -46,7 +46,7 @@
 | Target | `docs/specs/general-setup/design.md` §2.1 |
 | Edit | After the client-modules bullet, add: "Name the live create surface by tracing the user click (URL + screenshot footer) to the mounted component. A sibling modal with the same fields is out of scope unless that click actually opens it." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

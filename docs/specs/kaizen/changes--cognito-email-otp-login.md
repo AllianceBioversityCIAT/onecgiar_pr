@@ -57,7 +57,7 @@
 | Target | `docs/specs/general-setup/design.md` (Rollout / risks section) |
 | Edit | Add: "For every external system the design depends on (identity provider, cloud account, queue), the spike or Full-depth design MUST record the PROD counterpart: account, region, who holds deploy permissions, and the deploy mechanism. An open PROD-access question blocks the design decision, not the rollout." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -77,7 +77,7 @@
 | Target | `docs/specs/general-setup/design.md` (Rollout section) |
 | Edit | Add: "Rollout steps that include a database migration MUST list 'apply and verify the migration' as an explicit step per environment, naming the command and the verification query." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

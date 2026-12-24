@@ -43,6 +43,7 @@
 | `Depends on` | spec path(s) \| `none` | Serial ordering constraint |
 | `Parallel-safe` | `yes` / `no` | Fleet eligibility — `no` when the child touches the same entities/migrations/components as a sibling |
 | `Status` | `pending` / `active` / `done` / `blocked` | Small vocabulary; detail lives in the child's own docs |
+| `Depends on` | — | Also lists any open spec that must amend this child's requirements before execution (e.g. a cross-spec MUST like `KTO-R-9`). Execution is blocked until that amendment is in the child's docs |
 
 **Closed-set rule:** this table is the exhaustive child set of the spec family. No AKILI command creates a child spec folder without a prior manifest row; adding a row is a HITL-approved manifest edit.
 

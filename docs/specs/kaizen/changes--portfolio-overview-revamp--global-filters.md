@@ -49,7 +49,7 @@
 | Target | `onecgiar-pr-client/src/app/pages/result-framework-reporting/pages/portfolio-overview/CLAUDE.md`, Gotchas, the `spartanBrainMock` bullet |
 | Edit | Append: "The mock must also match each Brain directive's **form**: a structural directive (`BrnCommandEmpty`, `*hlmPopoverPortal`) mocked as an attribute lets `<p brnCommandEmpty>` pass jsdom and throw NG0201 in the browser (global-filters, 2026-10-16)." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -69,4 +69,4 @@
 | Target | KZ-changes--portfolio-overview-revamp--w3-projects-section-2 |
 | Edit | Recurrence: test LOC again about 2× the estimate (≈3,060 lines added against ≈1,500; about 60 % specs). Add `changes/portfolio-overview-revamp/global-filters` as a source and raise the severity to High, because this time the overrun tripped the budget tripwire. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

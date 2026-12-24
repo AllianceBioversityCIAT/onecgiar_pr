@@ -69,4 +69,4 @@
 | Target | `docs/specs/general-setup/design.md` — Frontend / signal effects checklist |
 | Edit | Add: "Client `effect()` blocks that write persistence signals must compare-before-write; pair load and prune in separate effects with `untracked()` for side effects that must not become dependencies." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |

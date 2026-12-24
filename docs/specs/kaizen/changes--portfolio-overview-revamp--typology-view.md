@@ -48,7 +48,7 @@
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add `changes/portfolio-overview-revamp/typology-view` as a recurrence (seventh spec). Every task's lint ran through `ESLINT_USE_FLAT_CONFIG=false npx eslint <files> --quiet` because ESLint 9 finds no flat config in the client (only `.eslintrc.json`). Pin that exact command in root `AGENTS.md` → agent-lean verification table for the client. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

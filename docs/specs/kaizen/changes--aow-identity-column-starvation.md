@@ -80,7 +80,7 @@ All await the default-branch apply phase; nothing below was written on this bran
 | Target | `KZ-OAH-1` |
 | Edit | Recurrence #4 (this spec — `proposal.md` §4, fixed here by changing the mechanism). Raise to **High**. Amend its standardization #1 (`changes--overview-aow-progress-hero.md` P1): replace "any track feeding a column that holds text is `minmax(0,1fr)`" with "a text column carries a floor of its smallest readable width (chip + gap + ≥ 80px of name here), and a row whose width the shell decides keys its ladder on its **container** (`@container`, `@min-/@max-[N]:`), thresholds = Σ min tracks + gaps + row chrome — `minmax(0,…)` is explicit permission to collapse." Add this spec as source. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

@@ -320,7 +320,7 @@ Headline rules:
 
 - Created in `status_id=1` (Editing).
 - Pre-submit validation runs on the server before the transition: required common fields per `AC-6` (`docs/prd.md`), type-specific required fields per module spec.
-- Submit transitions to `status_id=2` (Quality Assessed) or directly to QA queue depending on the configured cycle. QA reviewer transitions to `status_id=3` (Submitted) or back to `1` with comments.
+- Submit transitions to `status_id=3` (Submitted) — the result enters the QA queue. The QA reviewer transitions to `status_id=2` (Quality Assessed) or sends it back to `1` (Editing) with comments.
 - Every transition writes `result-review-history` and may emit notifications via `NotificationModule`.
 
 ### W2. Phase rollover (Versioning)

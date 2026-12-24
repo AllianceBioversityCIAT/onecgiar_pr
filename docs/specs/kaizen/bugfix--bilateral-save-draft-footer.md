@@ -48,7 +48,7 @@
 | Target | `docs/specs/general-setup/design.md` |
 | Edit | In the Premise Ledger section, add: "A citation to another document's changelog/narrative note is not a verification — it is a pointer to someone else's claim. Before a Premise Ledger row is marked verified, the cited behavior MUST be independently reproduced (a command run, a screenshot taken, a direct code read) against the *actual* reported symptom, not against a similarly-worded past incident." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
@@ -58,4 +58,4 @@
 | Target | methodology |
 | Edit | Propose adding to `/akili-specify`'s Premise Ledger citation rules (Phase 1/2, "claims about current behavior cite or mark" block): an explicit prohibition on satisfying a Premise Ledger citation with a secondary source (another doc's changelog/narrative entry) when the row's claim is about current, reproducible behavior — such a row must cite a primary, independently-run verification instead, or carry the `UNVERIFIED` marker. |
 | Severity | High |
-| Status | pending |
+| Status | upstreamed (2026-12-15, docs/specs/kaizen/upstream-2026-12-15.md) |

@@ -62,7 +62,7 @@
 | Target | `KZ-results--program-full-names-labels-1` |
 | Edit | Add `changes/portfolio-overview-revamp/toc-kpi-progress` as a recurrence: client lint again needed `ESLINT_USE_FLAT_CONFIG=false npx eslint <files> --quiet`. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P3
 
@@ -72,7 +72,7 @@
 | Target | `docs/specs/general-setup/family.md` (child table, "Depends on" column guidance) |
 | Edit | "Depends on" also lists any open spec that must amend this child's requirements before execution (e.g. a cross-spec MUST like KTO-R-9). Execution is blocked until that amendment is in the child's docs. |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P4
 

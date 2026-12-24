@@ -70,7 +70,9 @@ A task whose `Red run` is `n/a` (documentation, prose, HITL-only) is never `skip
 - **Estimate:** `S | M | L` (S ≤ 0.5d, M ≤ 1d, L ≤ 2d — split anything larger)
 - **Review:** `skip-eligible | checklist | full | lenses`
 - **Verification:**
-  - **Falsifier:** the concrete observation that would prove this task wrong. Name inputs and the expected outcome — not "tests pass".
+  - **Falsifier:** the concrete observation that would prove this task wrong. Name inputs and the expected outcome — not "tests pass". An **absence** assertion (no operable control, no node, no call) is paired in the same task with a **presence** case under the opposite input. A harness whose default already satisfies the absence — a flag that starts on, a list that starts empty — makes the absence case pass without the change under test; the presence case is the only thing that detects it.
+  - A DoD that specifies a measurement MUST also specify the **condition** it is taken under — viewport, scroll/collapse state, data-loaded state, and page-level vs element-level scope. A number recorded without its condition is not falsifiable, and a true measurement of the wrong quantity is more dangerous than none, because it closes the question.
+  - A task that relocates a component with its own stylesheet adds a computed-style gate (e.g. `getComputedStyle(root).position` or a font/colour the sheet sets) in CT or the live look — a build that compiles is not proof the sheet resolved (`@use` depth fails silently).
   - **Red run:** the command that fails *before* the change and passes after (`npx jest <path>`, `npx cypress run --component --spec <path>`). Write `n/a (no test gate)` when the gate is not a test.
   - **Disqualifier:** the condition under which this task must be abandoned or re-specified rather than patched.
   - **Consumers:** every call site of a shared symbol this task changes. Write `none (no shared symbol changed)` when nothing shared moves.
@@ -83,6 +85,7 @@ A task whose `Red run` is `n/a` (documentation, prose, HITL-only) is never `skip
   - [ ] If API surface changed: Swagger / DTOs updated.
   - [ ] If UX changed: i18n keys added under `src/app/internationalization/`; PrimeNG/`reportingTheme` patterns respected.
   - [ ] If bilateral / platform-report changed: change log entry in `onecgiar-pr-server/docs/bilateral-result-summaries.en.md`.
+  - [ ] When a spec has an approved mockup, at least one task DoD names it as a gate — "matches `mockup/<file>` for <the specific structure>". An approved mockup that no DoD references cannot fail anything, and a Reviewer auditing only the design prose will pass a diff that contradicts it.
 
 ### `<MOD>-T-2` — …
 

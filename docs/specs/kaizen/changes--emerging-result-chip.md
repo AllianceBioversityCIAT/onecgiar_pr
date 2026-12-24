@@ -49,7 +49,7 @@
 | Target | `docs/specs/general-setup/design.md` — tri-state / nullable numeric fields |
 | Edit | Add: "When a DTO field is `0 | 1 | null`, client guards must reject `null`/`undefined` before `Number(x) === 0`; cite `Number(null) === 0` as the canonical trap." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 

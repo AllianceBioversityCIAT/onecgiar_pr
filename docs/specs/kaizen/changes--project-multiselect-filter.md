@@ -50,7 +50,7 @@
 | Target | `docs/specs/general-setup/design.md` — Section on filter design |
 | Edit | Add: "When designing entity/filter controls in a specific organizational scope (e.g. Center, Initiative), derive options from the organizational catalog (e.g. Center Projects), not the result row dataset, so zero-result items remain selectable and contributing foreign items do not pollute the domain." |
 | Severity | High |
-| Status | pending |
+| Status | applied (2026-12-15) |
 
 ### P2
 
